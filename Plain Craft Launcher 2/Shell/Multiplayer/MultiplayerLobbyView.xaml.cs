@@ -1,4 +1,5 @@
 using System.Windows;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -7,6 +8,7 @@ public partial class MultiplayerLobbyView
 {
     private readonly LanWorkspaceView javaView;
     private readonly PaperConnectWorkspaceView bedrockView;
+    private FrameworkElement? activeEditionView;
 
     public MultiplayerLobbyView(bool initialBedrock)
     {
@@ -22,11 +24,22 @@ public partial class MultiplayerLobbyView
 
     private void SelectEdition(bool bedrock)
     {
-        ContentHost.Content = bedrock ? bedrockView : javaView;
+        var nextView = bedrock ? (FrameworkElement)bedrockView : javaView;
+        var changed = !ReferenceEquals(activeEditionView, nextView);
+        activeEditionView = nextView;
+        ContentHost.Content = nextView;
         BtnJava.ColorType = bedrock ? SymbioButton.ColorState.Normal : SymbioButton.ColorState.Highlight;
         BtnBedrock.ColorType = bedrock ? SymbioButton.ColorState.Highlight : SymbioButton.ColorState.Normal;
         LabModeHint.Text = bedrock
             ? "基岩版使用 PaperConnect。开房前请先在 Minecraft 世界中选择「对局域网开放」。"
             : "Java 版使用陶瓦联机。开房前请先启动 Minecraft 并进入世界。";
+
+        if (!changed || !IsLoaded || !MotionPreferences.AllowsAnimation) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (ReferenceEquals(activeEditionView, nextView))
+                SymbioMotion.EnterDepth(nextView, 14, .98, SymbioMotion.Pop);
+            SymbioMotion.EnterDepth(LabModeHint, 4, .99, SymbioMotion.Pop);
+        }));
     }
 }
