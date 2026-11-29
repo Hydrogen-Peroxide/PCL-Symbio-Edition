@@ -177,20 +177,39 @@ public partial class FormMain
     {
         if (!IsBedrockShell)
         {
+            var instance = ModInstanceList.McMcInstanceSelected;
+            if (instance is null && !string.IsNullOrWhiteSpace(States.Game.SelectedInstance) &&
+                !string.IsNullOrWhiteSpace(ModFolder.mcFolderSelected))
+                instance = new McInstance(States.Game.SelectedInstance);
+
+            if (instance is null || !Directory.Exists(instance.PathInstance))
+            {
+                PageChange(PageType.InstanceSelect);
+                return;
+            }
+
+            ModInstanceList.McMcInstanceSelected = instance;
+            InstanceWorkspace.Current = instance;
             PageChange(PageType.InstanceSetup);
             return;
         }
 
-        var version = Config.Launch.BedrockSelectedVersion;
-        if (string.IsNullOrWhiteSpace(version)) version = ModBedrockInstance.SelectedVersionId;
         var versions = ModBedrockInstance.GetLocalVersions();
-        if (string.IsNullOrWhiteSpace(version) ||
-            !versions.Any(item => string.Equals(item, version, StringComparison.OrdinalIgnoreCase)))
+        var configured = Config.Launch.BedrockSelectedVersion;
+        var version = versions.FirstOrDefault(item =>
+            string.Equals(item, configured, StringComparison.OrdinalIgnoreCase));
+        version ??= versions.FirstOrDefault(item =>
+            string.Equals(item, ModBedrockInstance.SelectedVersionId, StringComparison.OrdinalIgnoreCase));
+        version ??= versions.FirstOrDefault();
+        if (version is null)
         {
             PageChange(PageType.BedrockInstanceSelect);
             return;
         }
 
+        // 页面标题和设置子页都以配置项为准；只更新内存选中项会导致标题显示“未知”。
+        ModBedrockInstance.SelectedVersionId = version;
+        BedrockLaunchSession.Current.SelectVersion(version);
         BedrockInstanceWorkspace.CurrentVersion = version;
         ModMain.frmBedrockInstanceLeft ??= new BedrockInstanceNavigation();
         ModMain.frmBedrockInstanceLeft.pageID = PageSubType.VersionSetup;
