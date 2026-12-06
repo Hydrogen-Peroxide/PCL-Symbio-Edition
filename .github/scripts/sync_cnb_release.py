@@ -509,18 +509,18 @@ def sync_one(tag: str) -> None:
         if PRUNE:
             prune_assets(release_id, files)
 
-    log(f"=== {tag} 同步完成：{len(files)} 个附件 → {RELEASES_URL} ===")
+        log(f"=== {tag} 同步完成：{len(files)} 个附件 → {RELEASES_URL} ===")
 
-    if tag == MANIFEST_TAG:
-        log("这是更新清单自身的 Release，跳过清单生成")
-        return
-    # 清单只是给启动器提速的附属产物，写失败不应让整次发布失败
-    if not prerequisites_ok():
-        return
-    try:
-        write_manifest(tag, name, body, prerelease, files)
-    except SyncError as exc:
-        log(f"WARN 更新清单生成失败，本次发布不受影响：{exc}")
+        if tag == MANIFEST_TAG:
+            log("这是更新清单自身的 Release，跳过清单生成")
+            return
+        # 清单只是给启动器提速的附属产物，写失败不应让整次发布失败
+        if not prerequisites_ok():
+            return
+        try:
+            write_manifest(tag, name, body, prerelease, files)
+        except SyncError as exc:
+            log(f"WARN 更新清单生成失败，本次发布不受影响：{exc}")
 
 
 def prerequisites_ok() -> bool:
