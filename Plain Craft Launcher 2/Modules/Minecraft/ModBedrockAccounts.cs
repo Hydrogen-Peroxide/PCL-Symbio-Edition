@@ -24,6 +24,8 @@ internal static class ModBedrockAccounts
 
         [JsonPropertyName("gamertag")] public string Gamertag { get; set; } = "";
 
+        [JsonPropertyName("avatar_url")] public string AvatarUrl { get; set; } = "";
+
         /// <summary>EncryptHelper 加密后的 refresh_token；为空表示只能使用缓存会话。</summary>
         [JsonPropertyName("refresh_token")]
         public string ProtectedRefreshToken { get; set; } = "";
@@ -160,6 +162,29 @@ internal static class ModBedrockAccounts
         return entry;
     }
 
+    /// <summary>头像缺失时用当前有效会话向 Xbox 查询并保存游戏头像地址。</summary>
+    internal static async Task EnsureAvatarAsync(Entry entry, BLoaderXUserBridge.Session session,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.AvatarUrl)) return;
+        try
+        {
+            var avatarUrl = await BLoaderXUserLogin.GetGameDisplayPicAsync(session, cancellationToken)
+                .ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(avatarUrl)) return;
+
+            lock (Sync)
+            {
+                entry.AvatarUrl = avatarUrl;
+                Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"[Bedrock] 获取账号 {entry.Gamertag} 的 Xbox 头像失败", ModBase.LogLevel.Debug);
+        }
+    }
+
     /// <summary>切换当前使用的账号；返回该账号可用的会话（必要时自动续期）。</summary>
     internal static async Task<BLoaderXUserBridge.Session> SetActiveAsync(string xuid,
         CancellationToken cancellationToken = default)
@@ -217,12 +242,16 @@ internal static class ModBedrockAccounts
 
         if (BLoaderXUserBridge.CurrentSession is { } live &&
             live.XblXuid == entry.Xuid && IsUsable(live))
+        {
+            await EnsureAvatarAsync(entry, live, cancellationToken);
             return live;
+        }
 
         var cached = ReadCachedSession(entry);
         if (cached is not null && IsUsable(cached))
         {
             BLoaderXUserBridge.SetSession(cached);
+            await EnsureAvatarAsync(entry, cached, cancellationToken);
             return cached;
         }
 
@@ -233,6 +262,7 @@ internal static class ModBedrockAccounts
         {
             var refreshed = await BLoaderXUserLogin.RefreshAsync(refreshToken, cancellationToken);
             SaveLogin(refreshed);
+            await EnsureAvatarAsync(entry, refreshed.Session, cancellationToken);
             return refreshed.Session;
         }
 
@@ -242,6 +272,7 @@ internal static class ModBedrockAccounts
         {
             var renewed = await BLoaderXUserLogin.RenewXstsAsync(credential, cancellationToken);
             SaveLogin(renewed);
+            await EnsureAvatarAsync(entry, renewed.Session, cancellationToken);
             return renewed.Session;
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PCL.Core.App.Localization;
@@ -13,6 +14,8 @@ public partial class LanWorkspaceView
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _busy;
     private bool _refreshing;
+    private bool _startingService;
+    private bool _runtimeFound;
     private int attachment;
     private string _roomCode = "";
     private string _address = "";
@@ -24,6 +27,7 @@ public partial class LanWorkspaceView
         Loaded += async (_, _) =>
         {
             attachment++;
+            _runtimeFound = ModTerracotta.IsInstalled();
             _timer.Start();
             await RefreshAsync();
         };
@@ -37,24 +41,48 @@ public partial class LanWorkspaceView
     /// <summary>当前玩家的名字，交给陶瓦用于在房间里标识自己。</summary>
     private static string? PlayerName => ModProfile.selectedProfile?.Username;
 
-    private async void BtnStart_Click(object sender, System.Windows.RoutedEventArgs e)
+    /// <summary>玩家主动下载缺少的 Terracotta 联机文件。</summary>
+    private async void BtnRuntime_Click(object sender, System.Windows.RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || _runtimeFound) return;
         _busy = true;
+        BarRuntime.Visibility = System.Windows.Visibility.Visible;
+        BarRuntime.Value = 0;
+        LabRuntime.Text = Lang.Text("Tools.Lan.Runtime.Downloading");
         SetButtons();
+
+        var progress = new Progress<double>(value =>
+        {
+            BarRuntime.Value = value;
+            LabRuntime.Text = Lang.Text("Tools.Lan.Runtime.DownloadingProgress", value * 100d);
+        });
+
         try
         {
-            await ModTerracotta.StartAsync();
-            HintService.Hint(Lang.Text("Tools.Lan.Started"), HintType.Success);
+            _runtimeFound = await ModTerracotta.EnsureInstalledAsync(progress);
+            if (_runtimeFound)
+            {
+                HintService.Hint(Lang.Text("Tools.Lan.Runtime.Downloaded"), HintType.Success);
+                LabRuntime.Text = Lang.Text("Tools.Lan.Runtime.Ready");
+                BarRuntime.Value = 1;
+            }
+            else
+            {
+                LabRuntime.Text = Lang.Text("Tools.Lan.Runtime.DownloadFailed");
+            }
         }
         catch (Exception ex)
         {
-            ModBase.Log(ex, "[Terracotta] 启动联机失败", ModBase.LogLevel.Hint,
-                userSummary: Lang.Text("Tools.Lan.StartFailed", ex.Message));
+            ModBase.Log(ex, "[Terracotta] 玩家下载联机文件失败", ModBase.LogLevel.Hint,
+                userSummary: Lang.Text("Tools.Lan.Runtime.DownloadFailed"));
+            LabRuntime.Text = Lang.Text("Tools.Lan.Runtime.DownloadFailed");
         }
         finally
         {
             _busy = false;
+            BarRuntime.Visibility = _runtimeFound
+                ? System.Windows.Visibility.Collapsed
+                : System.Windows.Visibility.Visible;
             await RefreshAsync();
         }
     }
@@ -83,27 +111,14 @@ public partial class LanWorkspaceView
         ModBase.OpenWebsite(url);
     }
 
-    private async void BtnHost_Click(object sender, System.Windows.RoutedEventArgs e)
+    private async void BtnHost_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
         if (!IsMinecraftRunning())
         {
-            HintService.Hint("未检测到 Minecraft 正在运行，请先打开 Minecraft 并进入已开放局域网的世界。",
-                HintType.Info);
+            HintService.Hint(Lang.Text("Tools.Lan.Host.Caption"), HintType.Info);
             return;
         }
-        _busy = true;
-        SetButtons();
-        try
-        {
-            if (!await ModTerracotta.HostAsync(TextRoom.Text, PlayerName))
-                HintService.Hint(Lang.Text("Tools.Lan.HostFailed"), HintType.Error);
-        }
-        finally
-        {
-            _busy = false;
-            await RefreshAsync();
-        }
+        await EnterRoomAsync(true);
     }
 
     private static bool IsMinecraftRunning()
@@ -119,12 +134,22 @@ public partial class LanWorkspaceView
         }
     }
 
-    private async void BtnJoin_Click(object sender, System.Windows.RoutedEventArgs e)
+    private async void BtnJoin_Click(object sender, RoutedEventArgs e) => await EnterRoomAsync(false);
+
+    private async void Room_KeyDown(object sender, KeyEventArgs e)
     {
-        if (_busy) return;
-        var room = TextRoom.Text.Trim();
-        if (string.IsNullOrEmpty(room))
+        if (e.Key != Key.Enter || !BtnJoin.IsEnabled) return;
+        e.Handled = true;
+        await EnterRoomAsync(false);
+    }
+
+    private async Task EnterRoomAsync(bool host)
+    {
+        if (_busy || !(host ? BtnHost : BtnJoin).IsEnabled) return;
+        var room = (host ? HostRoom.Text : TextRoom.Text).Trim();
+        if (!host && room.Length == 0)
         {
+            TextRoom.Focus();
             HintService.Hint(Lang.Text("Tools.Lan.RoomRequired"), HintType.Info);
             return;
         }
@@ -133,11 +158,31 @@ public partial class LanWorkspaceView
         SetButtons();
         try
         {
-            if (!await ModTerracotta.JoinAsync(room, PlayerName))
-                HintService.Hint(Lang.Text("Tools.Lan.JoinFailed"), HintType.Error);
+            if (!ModTerracotta.IsRunning)
+            {
+                _startingService = true;
+                StatusRow.Visibility = Visibility.Visible;
+                LabState.Text = Lang.Text("Tools.Lan.State.Starting");
+                LabDetail.Text = "";
+                await ModTerracotta.StartAsync();
+                _startingService = false;
+            }
+            var success = host
+                ? await ModTerracotta.HostAsync(room, PlayerName)
+                : await ModTerracotta.JoinAsync(room, PlayerName);
+            if (!success)
+                HintService.Hint(Lang.Text(host ? "Tools.Lan.HostFailed" : "Tools.Lan.JoinFailed"), HintType.Error);
+        }
+        catch (Exception ex)
+        {
+            _runtimeFound = ModTerracotta.IsInstalled();
+            var message = _startingService ? Lang.Text("Tools.Lan.StartFailed", ex.Message)
+                : Lang.Text(host ? "Tools.Lan.HostFailed" : "Tools.Lan.JoinFailed");
+            ModBase.Log(ex, "[Terracotta] 进入房间失败", ModBase.LogLevel.Hint, userSummary: message);
         }
         finally
         {
+            _startingService = false;
             _busy = false;
             await RefreshAsync();
         }
@@ -173,7 +218,7 @@ public partial class LanWorkspaceView
             // 请求不通说明服务已经没了，回到未启动状态
             if (running && state is null) running = false;
 
-            if (version != attachment || !IsLoaded) return;
+            if (version != attachment || !IsLoaded || _startingService) return;
             var code = state?["state"]?.ToString() ?? string.Empty;
             LabState.Text = code switch
             {
@@ -192,27 +237,22 @@ public partial class LanWorkspaceView
             {
                 "host-scanning" => Lang.Text("Tools.Lan.State.Scanning.Hint"),
                 "guest-ok" => Lang.Text("Tools.Lan.State.GuestOk.Hint", state?["url"]?.ToString() ?? ""),
-                "exception" => "未检测到 Minecraft 局域网世界，请先打开 Minecraft 并在世界中选择「对局域网开放」，然后重试。",
+                "exception" => Lang.Text("Tools.Lan.State.Exception.Hint"),
                 _ => running ? Lang.Text("Tools.Lan.State.Ready.Hint") : Lang.Text("Tools.Lan.State.Stopped.Hint")
             };
 
-            var room = state?["room"]?.ToString();
-            if (!string.IsNullOrWhiteSpace(room))
-            {
-                LabRoom.Visibility = System.Windows.Visibility.Visible;
-                LabRoom.Text = Lang.Text("Tools.Lan.RoomCode", room);
-            }
-            else
-            {
-                LabRoom.Visibility = System.Windows.Visibility.Collapsed;
-            }
-
-            BtnStart.IsEnabled = !running && !_busy;
-            BtnStop.IsEnabled = running && !_busy;
+            var inRoom = running && code is not ("waiting" or "");
+            var available = _runtimeFound || running;
+            RoomEntryActions.Visibility = inRoom ? Visibility.Collapsed : Visibility.Visible;
+            ActiveRoom.Visibility = inRoom ? Visibility.Visible : Visibility.Collapsed;
+            StatusRow.Visibility = ModTerracotta.IsRunning ? Visibility.Visible : Visibility.Collapsed;
+            BtnStop.Visibility = StatusRow.Visibility;
+            BtnStop.IsEnabled = !_busy;
             BtnWeb.IsEnabled = running;
-            BtnHost.IsEnabled = running && !_busy && code is "waiting" or "";
-            BtnJoin.IsEnabled = running && !_busy && code is "waiting" or "";
-            BtnCancelRoom.IsEnabled = running && !_busy && code is not ("waiting" or "");
+            BtnHost.IsEnabled = BtnJoin.IsEnabled = available && !inRoom && !_busy;
+            BtnCancelRoom.IsEnabled = inRoom && !_busy;
+            CardRuntime.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+            BtnRuntime.IsEnabled = !available && !_busy;
 
             UpdateLobby(state, running);
         }
@@ -224,11 +264,11 @@ public partial class LanWorkspaceView
 
     private void SetButtons()
     {
-        BtnStart.IsEnabled = false;
         BtnStop.IsEnabled = false;
         BtnHost.IsEnabled = false;
         BtnJoin.IsEnabled = false;
         BtnCancelRoom.IsEnabled = false;
+        BtnRuntime.IsEnabled = false;
     }
 
     private void UpdateLobby(JsonObject? state, bool running)

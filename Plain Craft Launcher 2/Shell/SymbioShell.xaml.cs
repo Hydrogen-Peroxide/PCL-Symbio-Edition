@@ -5,8 +5,11 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using PCL.Core.App;
+using PCL.Core.App.Localization;
 using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
 
@@ -38,13 +41,19 @@ public partial class SymbioShell : UserControl
     private readonly SpringMotion _labelXMotion;
     private readonly SpringMotion _labelOpacityMotion;
     private readonly Button[] _dockButtons;
+    private readonly GuideStep[] _guideSteps;
 
     private SymbioShellState _state = new();
     private bool _stateApplied;
     private bool _indicatorPlaced;
     private bool _labelPlaced;
     private bool _layoutPending;
+    private int _guideIndex;
+    private bool _guideOpen;
+    private bool _guideAnimating;
     private ImageSource? _fallbackInstanceIcon;
+
+    private readonly record struct GuideStep(string TitleKey, string BodyKey, Func<FrameworkElement?> Target);
 
     public event Action<SymbioDestination>? NavigationRequested;
     public event Action<bool>? EditionRequested;
@@ -63,6 +72,14 @@ public partial class SymbioShell : UserControl
     public SymbioShell()
     {
         InitializeComponent();
+        _guideSteps =
+        [
+            new("Symbio.Guide.Welcome.Title", "Symbio.Guide.Welcome.Body", static () => null),
+            new("Symbio.Guide.Edition.Title", "Symbio.Guide.Edition.Body", () => EditionHost),
+            new("Symbio.Guide.Launch.Title", "Symbio.Guide.Launch.Body", () => HeroHost),
+            new("Symbio.Guide.Navigation.Title", "Symbio.Guide.Navigation.Body", () => DockLayer),
+            new("Symbio.Guide.Account.Title", "Symbio.Guide.Account.Body", () => AccountChip)
+        ];
         InitializeDockPlacement();
         _dockButtons = [DockLaunch, DockDownload, DockLan, DockSkinLibrary, DockSetup, DockTools];
         foreach (var button in _dockButtons) AttachPressSquish(button);
@@ -78,6 +95,245 @@ public partial class SymbioShell : UserControl
         SizeChanged += (_, _) => ScheduleLayout();
         EditionItems.SizeChanged += (_, _) => ScheduleLayout();
         ApplyState(_state, true);
+    }
+
+    internal void ShowGuide()
+    {
+        if (_guideOpen) return;
+        if (!IsLoaded)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ShowGuide));
+            return;
+        }
+
+        _guideIndex = 0;
+        _guideOpen = true;
+        GuideOverlay.Visibility = Visibility.Visible;
+        GuideOverlay.IsHitTestVisible = true;
+        GuideOverlay.Focus();
+        UpdateGuide();
+        PlayGuideEnter();
+    }
+
+    private void UpdateGuide()
+    {
+        if (!_guideOpen) return;
+
+        var step = _guideSteps[_guideIndex];
+        GuideEyebrow.Text = Lang.Text("Symbio.Guide.Eyebrow");
+        GuideTitle.Text = Lang.Text(step.TitleKey);
+        GuideBody.Text = Lang.Text(step.BodyKey);
+        GuideStepText.Text = Lang.Text("Symbio.Guide.Step", _guideIndex + 1, _guideSteps.Length);
+        GuideSkipButton.Content = Lang.Text("Symbio.Guide.Skip");
+        GuideNextButton.Content = Lang.Text(_guideIndex == _guideSteps.Length - 1
+            ? "Symbio.Guide.Finish"
+            : "Symbio.Guide.Next");
+        PositionGuide();
+    }
+
+    private bool IsChoosingStyle => GuideStyleContent.Visibility == Visibility.Visible;
+
+    private void PositionGuide()
+    {
+        const double inset = 24d;
+        var panelHeight = Math.Max(0d, ActualHeight - DetachedDockBand);
+        var availableWidth = Math.Max(0d, ActualWidth - inset * 2);
+        var availableHeight = Math.Max(0d, panelHeight - inset * 2);
+        if (availableWidth == 0 || availableHeight == 0) return;
+
+        GuideCard.Width = Math.Min(IsChoosingStyle ? 720d : 420d, availableWidth);
+        GuideCard.MaxHeight = availableHeight;
+        GuideCard.Measure(new Size(GuideCard.Width, availableHeight));
+        var cardWidth = GuideCard.DesiredSize.Width;
+        var cardHeight = GuideCard.DesiredSize.Height;
+        var targetRect = IsChoosingStyle ? null : GetGuideTargetRect(_guideSteps[_guideIndex].Target());
+
+        var x = (ActualWidth - cardWidth) / 2d;
+        var y = (panelHeight - cardHeight) / 2d;
+        GuideSpotlight.Visibility = targetRect.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        if (targetRect is { } rect)
+        {
+            Canvas.SetLeft(GuideSpotlight, rect.Left);
+            Canvas.SetTop(GuideSpotlight, rect.Top);
+            GuideSpotlight.Width = rect.Width;
+            GuideSpotlight.Height = rect.Height;
+
+            if (_guideIndex == 1)
+            {
+                x = rect.Left + (rect.Width - cardWidth) / 2d;
+                y = rect.Bottom + 12d;
+            }
+            else if (_guideIndex == 2)
+            {
+                x = rect.Right + 16d;
+                y = rect.Top;
+            }
+            else if (_guideIndex == 3)
+            {
+                y = DockAtTop ? rect.Bottom + 12d : rect.Top - cardHeight - 12d;
+            }
+            else if (_guideIndex == 4)
+            {
+                x = rect.Right - cardWidth;
+                y = rect.Bottom + 12d;
+            }
+        }
+
+        Canvas.SetLeft(GuideCard, Math.Clamp(x, inset, Math.Max(inset, ActualWidth - cardWidth - inset)));
+        Canvas.SetTop(GuideCard, Math.Clamp(y, inset, Math.Max(inset, panelHeight - cardHeight - inset)));
+    }
+
+    private Rect? GetGuideTargetRect(FrameworkElement? target)
+    {
+        if (target is not { IsVisible: true, ActualWidth: > 0, ActualHeight: > 0 })
+            return null;
+        try
+        {
+            var rect = target.TransformToVisual(GuideOverlay).TransformBounds(new Rect(target.RenderSize));
+            rect.Inflate(6, 4);
+            rect.Intersect(new Rect(GuideOverlay.RenderSize));
+            return rect.IsEmpty ? null : rect;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void CompleteGuide()
+    {
+        _guideOpen = false;
+        _guideAnimating = false;
+        States.UI.SymbioGuideCompleted = true;
+        GuideOverlay.IsHitTestVisible = false;
+        GuideOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void FinishGuideTransition()
+    {
+        _guideAnimating = false;
+        GuideCard.IsEnabled = true;
+        if (!_guideOpen) return;
+
+        if (IsChoosingStyle)
+            GuideStylePicker.FocusCurrent();
+        else
+            GuideNextButton.Focus();
+    }
+
+    private void PlayGuideEnter()
+    {
+        if (!_guideOpen) return;
+        GuideCard.BeginAnimation(UIElement.OpacityProperty, null);
+        GuideCardScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        GuideCardScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        GuideCardTranslation.BeginAnimation(TranslateTransform.YProperty, null);
+
+        if (ShouldSnap)
+        {
+            GuideCard.Opacity = 1;
+            GuideCardScale.ScaleX = GuideCardScale.ScaleY = 1;
+            GuideCardTranslation.Y = 0;
+            FinishGuideTransition();
+            return;
+        }
+
+        _guideAnimating = true;
+        GuideOverlay.Focus();
+        GuideCard.IsEnabled = false;
+        GuideCard.Opacity = 0;
+        GuideCardScale.ScaleX = GuideCardScale.ScaleY = .96;
+        GuideCardTranslation.Y = 14;
+
+        var duration = new Duration(TimeSpan.FromMilliseconds(260));
+        var opacity = new DoubleAnimation(0, 1, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        opacity.Completed += (_, _) => FinishGuideTransition();
+        GuideCard.BeginAnimation(UIElement.OpacityProperty, opacity);
+        GuideCardScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(.96, 1, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        GuideCardScale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(.96, 1, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        GuideCardTranslation.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(14, 0, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+    }
+
+    private void PlayGuideExit(Action completed)
+    {
+        if (ShouldSnap)
+        {
+            completed();
+            return;
+        }
+
+        _guideAnimating = true;
+        GuideOverlay.Focus();
+        GuideCard.IsEnabled = false;
+        var duration = new Duration(TimeSpan.FromMilliseconds(130));
+        var opacity = new DoubleAnimation(0, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+        opacity.Completed += (_, _) =>
+        {
+            if (_guideOpen) completed();
+        };
+        GuideCard.BeginAnimation(UIElement.OpacityProperty, opacity);
+        GuideCardTranslation.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(0, -8, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } });
+    }
+
+    private void GuideNextButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_guideAnimating) return;
+        PlayGuideExit(() =>
+        {
+            if (_guideIndex == _guideSteps.Length - 1)
+            {
+                GuideStepContent.Visibility = Visibility.Collapsed;
+                GuideStyleContent.Visibility = Visibility.Visible;
+                PositionGuide();
+            }
+            else
+            {
+                _guideIndex++;
+                UpdateGuide();
+            }
+            PlayGuideEnter();
+        });
+    }
+
+    private void GuideSkipButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_guideAnimating) CompleteGuide();
+    }
+
+    private void GuideStyleRequested(object? sender, bool useLegacy)
+    {
+        if (!_guideOpen || _guideAnimating) return;
+
+        if (useLegacy && (Window.GetWindow(this) is not FormMain main || !LegacyLauncherSwitch.TrySwitchToLegacy(main)))
+        {
+            GuideStyleError.Text = Lang.Text("Setup.Ui.Style.SwitchFailed");
+            GuideStyleError.Visibility = Visibility.Visible;
+            PositionGuide();
+            return;
+        }
+
+        CompleteGuide();
+    }
+
+    private void GuideOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void GuideOverlay_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CompleteGuide();
+            e.Handled = true;
+        }
+    }
+
+    private void GuideOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_guideOpen)
+            PositionGuide();
     }
 
     private bool ShouldSnap => !IsLoaded || !MotionPreferences.AllowsAnimation;

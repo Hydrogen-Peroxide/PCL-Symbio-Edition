@@ -29,8 +29,8 @@
         <Description>Minecraft 鍚姩鍣?(浣滆€? 榫欒吘鐚穬; Symbio Edition)</Description>
         <Product>Plain Craft Launcher Symbio Edition</Product>
         <Copyright>Copyright 漏 榫欒吘鐚穬 2016. All Rights Reserved.</Copyright>
-        <AssemblyVersion>2.17.16</AssemblyVersion>
-        <FileVersion>2.17.16</FileVersion>
+        <AssemblyVersion>2.18.0</AssemblyVersion>
+        <FileVersion>2.18.0</FileVersion>
         <NoWarn>
             41999;42016;42017;42018;42019;42020;42021;42022;42032;42036;42314;
             VSTHRD002;VSTHRD003;VSTHRD110;VSTHRD200
@@ -123,4 +123,24 @@
         <Content Include="LICENSE-APACHE-2.0" />
         <Content Include="THIRD-PARTY\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+    <Target Name="BuildLegacyLauncher" BeforeTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+        <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)../LegacyLauncher/Plain Craft Launcher 2.csproj&quot; -c $(Configuration) -p:Platform=$(Platform) -p:SelfContained=false -p:PublishSingleFile=false --nologo" />
+    </Target>
+    <Target Name="CopyLegacyLauncher" AfterTargets="Build">
+        <PropertyGroup>
+            <LegacyLauncherOutputRoot>$(MSBuildThisFileDirectory)..\LegacyLauncher\bin\$(Configuration)\$(TargetFramework)\</LegacyLauncherOutputRoot>
+        </PropertyGroup>
+        <ItemGroup>
+            <LegacyLauncherFiles Include="$(LegacyLauncherOutputRoot)*.*" />
+            <LegacyLauncherFiles Include="$(LegacyLauncherOutputRoot)$(RuntimeIdentifier)\*.*" Condition="'$(RuntimeIdentifier)' != ''" />
+        </ItemGroup>
+        <Copy SourceFiles="@(LegacyLauncherFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'@(LegacyLauncherFiles)' != ''" />
+    </Target>
+    <Target Name="PublishLegacyLauncher" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true'">
+        <PropertyGroup>
+            <LegacyLauncherPublishDir>$(IntermediateOutputPath)LegacyLauncherPublish</LegacyLauncherPublishDir>
+        </PropertyGroup>
+        <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../LegacyLauncher/Plain Craft Launcher 2.csproj&quot; -c $(Configuration) -p:Platform=$(Platform) --self-contained false -p:PublishSingleFile=false -o &quot;$(LegacyLauncherPublishDir)&quot; --nologo" />
+        <Copy SourceFiles="$(LegacyLauncherPublishDir)\PCL-Symbio-Legacy.dll" DestinationFiles="$(PublishDir)PCL-Symbio-Legacy.dll" SkipUnchangedFiles="true" Condition="Exists('$(LegacyLauncherPublishDir)\PCL-Symbio-Legacy.dll') And '$(PublishDir)' != ''" />
+    </Target>
 </Project>

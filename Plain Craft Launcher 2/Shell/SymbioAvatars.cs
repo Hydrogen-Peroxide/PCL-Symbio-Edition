@@ -17,14 +17,20 @@ internal static class SymbioAvatars
         return File.Exists(file) ? Load(file) : null;
     }
 
-    /// <summary>The Windows account picture cached for a Bedrock gamertag.</summary>
-    public static ImageSource? Bedrock(string? gamertag)
+    /// <summary>The Xbox game avatar for a Bedrock account, with the Windows picture as fallback.</summary>
+    public static ImageSource? Bedrock(string? gamertag, string? avatarUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(gamertag)) return null;
-        if (BedrockCache.TryGetValue(gamertag, out var cached)) return cached;
-        var path = ModBedrockAvatar.Resolve(gamertag);
-        var image = path is null ? null : Load(path);
-        BedrockCache[gamertag] = image;
+        if (string.IsNullOrWhiteSpace(gamertag) && string.IsNullOrWhiteSpace(avatarUrl)) return null;
+        var cacheKey = $"{gamertag}|{avatarUrl}";
+        if (BedrockCache.TryGetValue(cacheKey, out var cached)) return cached;
+        var image = string.IsNullOrWhiteSpace(avatarUrl) ? null : Load(avatarUrl);
+        if (image is null && !string.IsNullOrWhiteSpace(gamertag))
+        {
+            var path = ModBedrockAvatar.Resolve(gamertag);
+            image = path is null ? null : Load(path);
+        }
+
+        BedrockCache[cacheKey] = image;
         return image;
     }
 
@@ -40,7 +46,7 @@ internal static class SymbioAvatars
             image.Freeze();
             return image;
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException or ArgumentException or InvalidOperationException or System.Net.WebException)
         {
             return null;
         }

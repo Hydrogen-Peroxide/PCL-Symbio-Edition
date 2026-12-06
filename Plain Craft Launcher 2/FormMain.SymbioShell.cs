@@ -24,23 +24,13 @@ public partial class FormMain
     /// <summary>RefreshShell 的合并标记：1 表示本帧已排过一次刷新。</summary>
     private int shellRefreshPending;
 
-    /// <summary>
-    ///     Dock 位置暂时锁定为「窗口外悬浮」：窗口内模式下 Dock 会覆盖面板底部，联动动效也还没稳定，
-    ///     所以设置页里的「Dock 位置」开关一并关掉。想恢复可切换的开关，把这里改成 false 即可。
-    /// </summary>
-    private const bool DockPlacementLocked = true;
-
-    /// <summary>锁定时使用的 Dock 位置：1 = 窗口外悬浮。</summary>
-    private const int LockedDockPlacement = 1;
-
     /// <summary>右下角悬浮按钮与面板边缘的间距（与 FormMain.xaml 里 PanExtraButtons 的 Margin 保持一致）。</summary>
     private const double ExtraButtonMargin = 14;
 
     /// <summary>外置 Dock 时，扩展按钮与主面板底边之间的安全间距。</summary>
     private const double ExtraButtonInsideGap = 10;
 
-    private static bool IsDetachedDock(int placement) =>
-        (DockPlacementLocked ? LockedDockPlacement : placement) == 1;
+    private static bool IsDetachedDock(int placement) => placement == 1;
 
     internal SymbioShell? Stage => shell;
     internal bool BedrockMode { get; private set; }
@@ -162,7 +152,7 @@ public partial class FormMain
 
         // Detached dock: the window shape becomes main panel + dock island (see SymbioShell.Dock.cs).
         view.WindowShapeChanged += (_, _) => UpdateWindowShape();
-        view.DockDetached = IsDetachedDock(Config.Preference.DockPlacement);
+        ApplyDockPlacement(Config.Preference.DockPlacement);
 
         // The left page frame becomes the sheet's secondary column; PanMain keeps only the right page.
         var sidebarFrame = (Border)PanMainLeft.Parent;
@@ -171,6 +161,11 @@ public partial class FormMain
         view.SetPageContent(PanMain);
         // 窗口刚创建：必须同帧拿到正确状态，不能等 Background 派发
         RefreshShellNow();
+        view.Loaded += (_, _) =>
+        {
+            if (!States.UI.SymbioGuideCompleted)
+                view.ShowGuide();
+        };
     }
 
     private void OpenShellInstanceSettings()
@@ -400,11 +395,12 @@ public partial class FormMain
         };
     }
 
-    /// <summary>Applies the dock placement setting (0 = inside the window, 1 = detached floating dock).</summary>
+    /// <summary>Applies the dock placement setting (0 = bottom, 1 = detached, 2 = top).</summary>
     internal void ApplyDockPlacement(int placement)
     {
         if (shell is null) return;
         shell.DockDetached = IsDetachedDock(placement);
+        shell.DockAtTop = placement == 2;
         UpdateWindowShape();
     }
 
@@ -449,7 +445,7 @@ public partial class FormMain
         {
             var active = ModBedrockAccounts.Active;
             if (active is null) return ("未登录", "基岩版 · Xbox", null);
-            return (active.Gamertag, "基岩版 · Xbox", SymbioAvatars.Bedrock(active.Gamertag));
+            return (active.Gamertag, "基岩版 · Xbox", SymbioAvatars.Bedrock(active.Gamertag, active.AvatarUrl));
         }
 
         var profile = ModProfile.selectedProfile;
@@ -559,7 +555,8 @@ public partial class FormMain
                 }).GetAwaiter().GetResult();
 
                 // Persist the account: a memory-only session falls back to the system Xbox account after restart.
-                ModBedrockAccounts.SaveLogin(result);
+                var account = ModBedrockAccounts.SaveLogin(result);
+                ModBedrockAccounts.EnsureAvatarAsync(account, result.Session).GetAwaiter().GetResult();
                 if (string.IsNullOrWhiteSpace(result.RefreshToken))
                     ModBase.Log("[Bedrock] 本次登录未取得 refresh_token，账号将按票据有效期缓存，过期后需重新登录",
                         ModBase.LogLevel.Debug);

@@ -18,15 +18,12 @@
                     Background="{DynamicResource SyCardFill}" BorderBrush="{DynamicResource SyCardStroke}" BorderThickness="1">
                 <StackPanel>
                     <Grid Width="72" Height="72" HorizontalAlignment="Center">
-                        <Ellipse Fill="{DynamicResource SyControl}" Stroke="{DynamicResource SyControlStroke}" />
+                        <Border Background="{DynamicResource SyControl}" BorderBrush="{DynamicResource SyControlStroke}"
+                                BorderThickness="1" />
                         <TextBlock x:Name="CurrentGlyph" Text="?" FontSize="28" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="{DynamicResource SyTextSecondary}" />
-                        <Image x:Name="CurrentAvatar" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="NearestNeighbor">
-                            <Image.Clip>
-                                <EllipseGeometry Center="36,36" RadiusX="36" RadiusY="36" />
-                            </Image.Clip>
-                        </Image>
+                        <Image x:Name="CurrentAvatar" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="NearestNeighbor" />
                     </Grid>
                     <TextBlock x:Name="CurrentName" Text="未登录" Margin="0,14,0,0" HorizontalAlignment="Center"
                                FontFamily="{StaticResource SyDisplayFontFamily}"

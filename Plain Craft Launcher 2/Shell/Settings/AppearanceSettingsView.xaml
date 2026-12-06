@@ -2,6 +2,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:PCL"
+    xmlns:core="clr-namespace:PCL;assembly=PCL.Core"
     xmlns:val="https://ce.pclc.cc/core/utils/validate"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -37,6 +38,8 @@
         <ScrollViewer Grid.Row="1" local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="36,4,36,32" MaxWidth="1000">
+            <TextBlock Style="{StaticResource SySectionHeader}" Margin="1,8,0,8" Text="{DynamicResource Setup.Ui.Style.Title}" />
+            <core:ShellStylePicker Margin="0,0,0,12" StyleRequested="ShellStyleRequested" />
 
             <!-- ============ Basics ============ -->
             <StackPanel x:Name="CardLauncher">
@@ -70,14 +73,13 @@
                                             ColorType="Highlight" Click="BtnLauncherDonate_Click" />
                     </StackPanel>
                 </Border>
-                <!-- Dock 位置开关：暂时关掉。Dock 固定为「窗口外悬浮」（见 FormMain.SymbioShell.cs 的 DockPlacementLocked），
-                     窗口内模式会把右下角悬浮按钮压进被裁掉的透明带里，联动动效也未稳定。 -->
-                <local:SettingsCard x:Name="CardDockPlacement" Visibility="Collapsed"
+                <local:SettingsCard x:Name="CardDockPlacement"
                                     Icon="lucide/layout-dashboard" Header="{DynamicResource Setup.Ui.Dock.Placement}"
                                     Description="{DynamicResource Setup.Ui.Dock.Placement.Description}" ActionWidth="220">
                     <local:SymbioSelect x:Name="ComboDockPlacement" SelectionChanged="ComboDockPlacement_SelectionChanged">
                         <local:SelectOption Content="{DynamicResource Setup.Ui.Dock.Placement.Inside}" />
                         <local:SelectOption Content="{DynamicResource Setup.Ui.Dock.Placement.Detached}" IsSelected="True" />
+                        <local:SelectOption Content="{DynamicResource Setup.Ui.Dock.Placement.Top}" />
                     </local:SymbioSelect>
                 </local:SettingsCard>
                 <local:SettingsCard Icon="lucide/image" Header="{DynamicResource Setup.Ui.Basic.ShowLogo}">
@@ -312,85 +314,85 @@
                 <TextBlock Margin="1,0,0,8" Text="{DynamicResource Setup.Ui.FeatureHide.Description}" TextWrapping="Wrap"
                            Foreground="{DynamicResource SyTextSecondary}" />
                 <local:SettingsExpander Icon="lucide/layout-dashboard" Header="{DynamicResource Setup.Ui.FeatureHide.MainPage}">
-                    <local:SettingsRow Stacked="True" Padding="58,10,16,12">
-                        <WrapPanel>
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Download}"
+                    <Border Padding="20,8,12,8">
+                        <WrapPanel ItemWidth="156">
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Download}"
                                                x:Name="CheckHiddenPageDownload" Tag="UiHiddenPageDownload" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Settings}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Settings}"
                                                x:Name="CheckHiddenPageSetup" Tag="UiHiddenPageSetup" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Tools}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Tools}"
                                                x:Name="CheckHiddenPageTools" Tag="UiHiddenPageTools" Change="CheckBoxChange" />
                         </WrapPanel>
-                    </local:SettingsRow>
+                    </Border>
                 </local:SettingsExpander>
                 <local:SettingsExpander Icon="lucide/settings" Header="{DynamicResource Setup.Ui.FeatureHide.SubSetup}">
-                    <local:SettingsRow Stacked="True" Padding="58,10,16,12">
-                        <WrapPanel>
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Launch}"
+                    <Border Padding="20,8,12,8">
+                        <WrapPanel ItemWidth="156">
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Launch}"
                                                x:Name="CheckHiddenSetupLaunch" Tag="UiHiddenSetupLaunch" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="Java" x:Name="CheckHiddenSetupJava" Tag="UiHiddenSetupJava" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.GameManage}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Java}" x:Name="CheckHiddenSetupJava" Tag="UiHiddenSetupJava" Change="CheckBoxChange" />
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.GameManage}"
                                                x:Name="CheckHiddenSetupGameManage" Tag="UiHiddenSetupGameManage" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Ui}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Ui}"
                                                x:Name="CheckHiddenSetupUI" Tag="UiHiddenSetupUi" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Language}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Language}"
                                                x:Name="CheckHiddenSetupLauncherLanguage" Tag="UiHiddenSetupLauncherLanguage" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Misc}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Misc}"
                                                x:Name="CheckHiddenLauncherMisc" Tag="UiHiddenSetupLauncherMisc" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.About}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.About}"
                                                x:Name="CheckHiddenSetupAbout" Tag="UiHiddenSetupAbout" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Feedback}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Feedback}"
                                                x:Name="CheckHiddenSetupFeedback" Tag="UiHiddenSetupFeedback" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Log}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Log}"
                                                x:Name="CheckHiddenSetupLog" Tag="UiHiddenSetupLog" Change="CheckBoxChange" />
                         </WrapPanel>
-                    </local:SettingsRow>
+                    </Border>
                 </local:SettingsExpander>
                 <local:SettingsExpander Icon="lucide/wrench" Header="{DynamicResource Setup.Ui.FeatureHide.SubTools}">
-                    <local:SettingsRow Stacked="True" Padding="58,10,16,12">
-                        <WrapPanel>
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Toolbox}"
+                    <Border Padding="20,8,12,8">
+                        <WrapPanel ItemWidth="156">
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Toolbox}"
                                                x:Name="CheckHiddenToolsTest" Tag="UiHiddenToolsTest" Change="CheckBoxChange" />
                         </WrapPanel>
-                    </local:SettingsRow>
+                    </Border>
                 </local:SettingsExpander>
                 <local:SettingsExpander Icon="lucide/box" Header="{DynamicResource Setup.Ui.FeatureHide.SubInstance}">
-                    <local:SettingsRow Stacked="True" Padding="58,10,16,12">
-                        <WrapPanel>
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Edit}"
+                    <Border Padding="20,8,12,8">
+                        <WrapPanel ItemWidth="156">
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Edit}"
                                                x:Name="CheckHiddenVersionEdit" Tag="UiHiddenVersionEdit" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Export}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Export}"
                                                x:Name="CheckHiddenVersionExport" Tag="UiHiddenVersionExport" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Save}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Save}"
                                                x:Name="CheckHiddenVersionSave" Tag="UiHiddenVersionSave" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Screenshot}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Screenshot}"
                                                x:Name="CheckHiddenVersionScreenshot" Tag="UiHiddenVersionScreenshot" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="Mod" x:Name="CheckHiddenVersionMod" Tag="UiHiddenVersionMod" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.ResourcePack}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Mod}" x:Name="CheckHiddenVersionMod" Tag="UiHiddenVersionMod" Change="CheckBoxChange" />
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.ResourcePack}"
                                                x:Name="CheckHiddenVersionResourcePack" Tag="UiHiddenVersionResourcePack" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Shader}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Shader}"
                                                x:Name="CheckHiddenVersionShader" Tag="UiHiddenVersionShader" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Schematic}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Schematic}"
                                                x:Name="CheckHiddenVersionSchematic" Tag="UiHiddenVersionSchematic" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Server}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.Server}"
                                                x:Name="CheckHiddenVersionServer" Tag="UiHiddenVersionServer" Change="CheckBoxChange" />
                         </WrapPanel>
-                    </local:SettingsRow>
+                    </Border>
                 </local:SettingsExpander>
                 <local:SettingsExpander Icon="lucide/list-x" Header="{DynamicResource Setup.Ui.FeatureHide.SpecificFeature}">
-                    <local:SettingsRow Stacked="True" Padding="58,10,16,12">
-                        <WrapPanel>
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.InstanceSelect}"
+                    <Border Padding="20,8,12,8">
+                        <WrapPanel ItemWidth="156">
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.InstanceSelect}"
                                                x:Name="CheckHiddenFunctionSelect" Tag="UiHiddenFunctionSelect"
                                                ToolTip="{DynamicResource Setup.Ui.FeatureHide.Item.InstanceSelect.ToolTip}" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.ModUpdate}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.ModUpdate}"
                                                x:Name="CheckHiddenFunctionModUpdate" Tag="UiHiddenFunctionModUpdate"
                                                ToolTip="{DynamicResource Setup.Ui.FeatureHide.Item.ModUpdate.ToolTip}" Change="CheckBoxChange" />
-                            <local:SymbioCheck Margin="0,0,24,6" Text="{DynamicResource Setup.Ui.FeatureHide.Item.FeatureHide}"
+                            <local:SymbioCheck Margin="0,3,8,3" MinHeight="30" HorizontalAlignment="Left" Text="{DynamicResource Setup.Ui.FeatureHide.Item.FeatureHide}"
                                                x:Name="CheckHiddenFunctionHidden" Tag="UiHiddenFunctionHidden"
                                                ToolTip="{DynamicResource Setup.Ui.FeatureHide.Item.FeatureHide.ToolTip}" Change="CheckBoxChange" />
                         </WrapPanel>
-                    </local:SettingsRow>
+                    </Border>
                 </local:SettingsExpander>
             </StackPanel>
         </StackPanel>

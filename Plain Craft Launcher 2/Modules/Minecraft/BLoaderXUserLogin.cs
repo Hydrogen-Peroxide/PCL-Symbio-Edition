@@ -103,6 +103,42 @@ public static class BLoaderXUserLogin
         return new LoginResult(session, null, credential);
     }
 
+    /// <summary>按 BedrockBoot 的方式读取当前 Xbox 账号的游戏头像。</summary>
+    public static async Task<string?> GetGameDisplayPicAsync(BLoaderXUserBridge.Session session,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(session.XblXuid) ||
+            string.IsNullOrWhiteSpace(session.XblUhs) ||
+            string.IsNullOrWhiteSpace(session.XblToken)) return null;
+
+        var endpoint = $"https://profile.xboxlive.com/users/xuid({Uri.EscapeDataString(session.XblXuid)})" +
+                       "/profile/settings?settings=Gamertag,GameDisplayPicRaw";
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        request.Headers.TryAddWithoutValidation("Authorization", $"XBL3.0 x={session.XblUhs};{session.XblToken}");
+        request.Headers.TryAddWithoutValidation("x-xbl-contract-version", "3");
+        request.Headers.TryAddWithoutValidation("Accept-Language", "zh-CN");
+        request.Headers.TryAddWithoutValidation("User-Agent", AndroidUserAgent);
+
+        using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode) return null;
+
+        var root = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
+        var profile = root?["profileUsers"]?.AsArray().FirstOrDefault()?.AsObject();
+        var settings = profile?["settings"]?.AsArray();
+        var value = settings?.FirstOrDefault(item =>
+            string.Equals(item?["id"]?.ToString(), "GameDisplayPicRaw", StringComparison.Ordinal))?["value"]?.ToString();
+        if (string.IsNullOrWhiteSpace(value)) return null;
+
+        var resized = value.Replace("w=64", "w=424", StringComparison.OrdinalIgnoreCase)
+            .Replace("w=208", "w=424", StringComparison.OrdinalIgnoreCase)
+            .Replace("h=64", "h=424", StringComparison.OrdinalIgnoreCase)
+            .Replace("h=208", "h=424", StringComparison.OrdinalIgnoreCase);
+        if (resized.Contains("format=", StringComparison.OrdinalIgnoreCase)) return resized;
+
+        var separator = resized.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        return $"{resized}{separator}format=png&w=424&h=424";
+    }
+
     private static async Task<(BLoaderXUserBridge.Session Session, SisuCredential Credential)> BuildSessionAsync(
         string msaToken,
         CancellationToken cancellationToken)

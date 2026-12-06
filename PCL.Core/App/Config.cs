@@ -126,6 +126,12 @@ public static partial class Config
         /// 更新源。默认 CNB 优先，失败时自动回退 GitHub。
         /// </summary>
         [ConfigItem<LauncherUpdateSource>("SystemUpdateSource", LauncherUpdateSource.CnbFirst, ConfigSource.Local)] public partial LauncherUpdateSource UpdateSource { get; set; }
+
+        /// <summary>
+        /// Mirror 酱 CDK，用于旧版界面兼容原有更新设置。
+        /// </summary>
+        [ConfigItem<string>("SystemMirrorChyanKey", "", ConfigSource.Local)] public partial string MirrorChyanKey { get; set; }
+
     }
 
     /// <summary>
@@ -164,10 +170,14 @@ public static partial class Config
         [ConfigItem<bool>("UiLogoLeft", false, ConfigSource.Local)] public partial bool TopBarLeftAlign { get; set; }
 
         /// <summary>
-        /// Dock 位置：0 = 窗口内底部，1 = 窗口外悬浮（与主面板分离的独立磨砂玻璃 Dock）。
-        /// 默认值改为 1（窗口外悬浮）：窗口内模式会把右下角悬浮按钮压进被裁掉的透明带里，联动动效也还不稳定。
+        /// Dock 位置：0 = 窗口内底部，1 = 窗口外悬浮，2 = 窗口内顶部。
         /// </summary>
         [ConfigItem<int>("UiDockPlacement", 1, ConfigSource.Local)] public partial int DockPlacement { get; set; }
+
+        /// <summary>
+        /// 是否使用旧版启动器界面。
+        /// </summary>
+        [ConfigItem<bool>("UiShellLegacy", false, ConfigSource.Local)] public partial bool UseLegacyShell { get; set; }
 
         /// <summary>
         /// PaperConnect 基岩版联机使用的共享节点（EasyTier peer）地址，空格或逗号分隔。

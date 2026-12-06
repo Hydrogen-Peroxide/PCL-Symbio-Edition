@@ -198,6 +198,9 @@ public static partial class States
         /// <summary>是否显示启动日志卡片（Java 版启动页 / 基岩版启动页共用）。</summary>
         [ConfigItem<bool>("UiShowLaunchLog", true)] public partial bool ShowLaunchLog { get; set; }
 
+        /// <summary>是否已经完成 Symbio 新界面引导。</summary>
+        [ConfigItem<bool>("UiSymbioGuideCompleted", false, ConfigSource.Local)] public partial bool SymbioGuideCompleted { get; set; }
+
     }
 
     /// <summary>

@@ -66,6 +66,19 @@ public partial class FormMain
     private bool isWindowLoadFinished;
     private readonly DragHelper _helper = new();
 
+    internal bool IsShellWindowReady => isWindowLoadFinished;
+
+    internal void InitializeForShellSwitch()
+    {
+        FormMain_Loaded();
+    }
+
+    internal void CloseForShellSwitch()
+    {
+        windowCloseRequested = true;
+        Close();
+    }
+
     public FormMain()
     {
         ModBase.applicationStartTick = TimeUtils.GetTimeTick();
@@ -100,10 +113,20 @@ public partial class FormMain
         // 注册拖拽事件（不能直接加 Handles，否则没用；#6340）
         AddHandler(DragDrop.DragEnterEvent, new DragEventHandler(HandleDrag), true);
         AddHandler(DragDrop.DragOverEvent, new DragEventHandler(HandleDrag), true);
-        // 注册 MsgBox 事件
-        MsgBoxWrapper.OnShow += ModMain.MsgBoxWrapper_OnShow;
-        // 注册 Hint 事件
-        HintWrapper.OnShow += HintService.HintWrapper_OnShow;
+        // 切换界面后，提示与模态对话框应由当前可见窗口接收。
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                MsgBoxWrapper.OnShow += ModMain.MsgBoxWrapper_OnShow;
+                HintWrapper.OnShow += HintService.HintWrapper_OnShow;
+            }
+            else
+            {
+                MsgBoxWrapper.OnShow -= ModMain.MsgBoxWrapper_OnShow;
+                HintWrapper.OnShow -= HintService.HintWrapper_OnShow;
+            }
+        };
         // 加载 UI
         InitializeComponent();
         InitializeWindowMotion();
@@ -201,6 +224,8 @@ public partial class FormMain
         {
             ModAnimation.EndStartupGate();
             isWindowLoadFinished = true;
+            if (Config.Preference.UseLegacyShell && Application.Current.MainWindow == this)
+                LegacyLauncherSwitch.TrySwitchToLegacy(this);
             ModBase.Log($"[System] DPI：{ModBase.dpi}，系统版本：{Environment.OSVersion.VersionString}，PCL 位置：{Basics.ExecutablePath}");
         }));
         ModMain.TimerMainStart();
@@ -378,6 +403,11 @@ public partial class FormMain
     // 关闭
     private void FormMain_Closing(object sender, CancelEventArgs e)
     {
+        if (windowCloseRequested || Lifecycle.HasShutdownStarted)
+        {
+            e.Cancel = false;
+            return;
+        }
         EndProgram(true);
         e.Cancel = true;
     }

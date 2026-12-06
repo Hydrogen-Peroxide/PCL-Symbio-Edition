@@ -245,6 +245,8 @@ public static class ModProfile
                         Name = EncryptHelper.SecretDecrypt((string?)Profile["name"]),
                         Password = EncryptHelper.SecretDecrypt((string?)Profile["password"]),
                         ClientToken = EncryptHelper.SecretDecrypt((string?)Profile["clientToken"]),
+                        Discovery = (string?)Profile["discovery"] ?? "",
+                        OAuthClientId = (string?)Profile["oauthClientId"] ?? "",
                         Desc = (string)Profile["desc"],
                         SkinHeadId = (string)Profile["skinHeadId"]
                     };
@@ -350,6 +352,7 @@ public static class ModProfile
                             { "serverName", Profile.ServerName }, { "name", EncryptHelper.SecretEncrypt(Profile.Name) },
                             { "password", EncryptHelper.SecretEncrypt(Profile.Password) },
                             { "clientToken", EncryptHelper.SecretEncrypt(Profile.ClientToken) },
+                            { "discovery", Profile.Discovery }, { "oauthClientId", Profile.OAuthClientId },
                             { "desc", Profile.Desc }, { "skinHeadId", Profile.SkinHeadId }
                         };
                     else

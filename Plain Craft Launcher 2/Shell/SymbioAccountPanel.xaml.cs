@@ -111,7 +111,10 @@ public partial class SymbioAccountPanel
             foreach (var entry in ModBedrockAccounts.All)
                 AccountItems.Children.Add(CreateBedrockRow(entry));
             var active = ModBedrockAccounts.Active;
-            SetCurrent(active?.Gamertag, active is null ? "基岩版 · 未登录" : "基岩版 · Xbox", SymbioAvatars.Bedrock(active?.Gamertag));
+            SetCurrent(active?.Gamertag, active is null ? "基岩版 · 未登录" : "基岩版 · Xbox",
+                active is null ? null : SymbioAvatars.Bedrock(active.Gamertag, active.AvatarUrl));
+            if (active is not null && string.IsNullOrWhiteSpace(active.AvatarUrl))
+                _ = RefreshBedrockAvatarAsync(active);
             EmptyText.Text = "还没有基岩版账号。登录后，基岩版 GDK 启动会使用这个 Xbox 身份。";
         }
         else
@@ -142,6 +145,20 @@ public partial class SymbioAccountPanel
         CurrentAvatar.Source = avatar;
         CurrentGlyph.Text = string.IsNullOrWhiteSpace(name) ? "?" : name[..1].ToUpperInvariant();
         CurrentGlyph.Visibility = avatar is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task RefreshBedrockAvatarAsync(ModBedrockAccounts.Entry entry)
+    {
+        try
+        {
+            var session = await ModBedrockAccounts.EnsureActiveSessionAsync().ConfigureAwait(false);
+            if (session is null) return;
+            await Dispatcher.InvokeAsync(() => Refresh(false));
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"[Bedrock] 刷新账号 {entry.Gamertag} 的 Xbox 头像失败", ModBase.LogLevel.Debug);
+        }
     }
 
     private Border CreateJavaRow(ModProfile.McProfile profile)
@@ -202,7 +219,7 @@ public partial class SymbioAccountPanel
     {
         var isActive = ModBedrockAccounts.IsActive(entry);
         Border? row = null;
-        row = CreateRow(entry.Gamertag, $"XUID {entry.Xuid}", SymbioAvatars.Bedrock(entry.Gamertag), isActive,
+        row = CreateRow(entry.Gamertag, $"XUID {entry.Xuid}", SymbioAvatars.Bedrock(entry.Gamertag, entry.AvatarUrl), isActive,
             async () =>
             {
                 // Switching renews the session right away so the next launch can use it directly.
@@ -304,8 +321,8 @@ public partial class SymbioAccountPanel
     private static FrameworkElement CreateAvatar(string name, ImageSource? avatar, double size)
     {
         var host = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
-        var disc = new System.Windows.Shapes.Ellipse();
-        disc.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "SyControl");
+        var disc = new Border();
+        disc.SetResourceReference(Border.BackgroundProperty, "SyControl");
         host.Children.Add(disc);
         if (avatar is null)
         {
@@ -324,8 +341,7 @@ public partial class SymbioAccountPanel
             var image = new Image
             {
                 Source = avatar,
-                Stretch = Stretch.UniformToFill,
-                Clip = new EllipseGeometry(new Point(size / 2, size / 2), size / 2, size / 2)
+                Stretch = Stretch.UniformToFill
             };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
             host.Children.Add(image);

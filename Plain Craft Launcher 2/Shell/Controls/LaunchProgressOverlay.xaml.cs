@@ -55,7 +55,7 @@ public partial class LaunchProgressOverlay
 
         LoadLaunching.State.LoadingState = LoadingStatus.Run;
         Visibility = Visibility.Visible;
-        SymbioMotion.ScaleReveal(this, true);
+        UiAnim.RunOnce(this, () => SymbioMotion.ScaleReveal(this, true));
     }
 
     /// <summary>推进进度条与「当前步骤」。</summary>

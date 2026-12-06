@@ -33,7 +33,7 @@
                       ToolTipService.ShowDuration="20000">
                     <StackPanel HorizontalAlignment="Center">
                         <Grid Width="64" Height="64" HorizontalAlignment="Center">
-                            <Ellipse x:Name="ShapeAvatar" Fill="{DynamicResource SyAccentText}" />
+                            <Rectangle x:Name="ShapeAvatar" Fill="{DynamicResource SyAccentText}" />
                             <TextBlock x:Name="LabAvatar" Text="?" FontSize="26" FontWeight="Bold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{DynamicResource SyTextOnAccent}" />

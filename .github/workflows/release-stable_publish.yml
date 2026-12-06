@@ -36,6 +36,7 @@ jobs:
         run: git-cliff --latest -o CHANGELOG.md
 
       - name: Add changelog to release
+        if: github.event.release.body == ''
         uses: softprops/action-gh-release@v2.2.2
         with:
           tag_name: ${{ github.event.release.tag_name }}

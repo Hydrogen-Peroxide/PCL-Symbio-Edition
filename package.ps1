@@ -48,6 +48,12 @@ $outDir = Join-Path $root 'releases\latest'
 $publishDir = Join-Path $outDir 'publish'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
+foreach ($stale in 'PCL-Symbio-Legacy.exe', 'PCL-Symbio-Legacy.dll', 'PCL-Symbio-Legacy.pdb', 'PCL-Symbio-Legacy.deps.json') {
+    $stalePath = Join-Path $outDir $stale
+    if (Test-Path $stalePath) { Remove-Item $stalePath -Force }
+}
+$legacyLocalPath = Join-Path $root 'dist-local\PCL-Symbio-Legacy.exe'
+if (Test-Path $legacyLocalPath) { Remove-Item $legacyLocalPath -Force }
 
 # ---- 密钥（仅 CI 同款 4 项，从 local-secrets.ps1 正则解析，不 dot-source）----
 $keep = @('PCL_BEDROCK_RELEASE_CIK', 'PCL_BEDROCK_PREVIEW_CIK', 'PCL_MS_CLIENT_ID', 'PCL_CURSEFORGE_API_KEY')
@@ -85,6 +91,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCOD
 
 $built = Join-Path $publishDir 'Plain Craft Launcher 2.exe'
 if (-not (Test-Path $built)) { throw "没有找到产物：$built" }
+& (Join-Path $root 'scripts/pack-legacy-ui.ps1') -PublishDir $publishDir
 
 # ---- 固定文件名（覆盖；被正在运行的实例占用时降级为带时间戳的副本）----
 $exeTarget = Join-Path $outDir "$name.exe"
@@ -108,14 +115,6 @@ if (-not $NoZip) {
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     New-Item -ItemType Directory -Path $stage | Out-Null
     Copy-Item -LiteralPath $exeTarget -Destination $stage
-    Copy-Item -LiteralPath (Join-Path $outDir "$name.exe.sha256") -Destination $stage
-    Copy-Item -LiteralPath (Join-Path $publishDir 'THIRD-PARTY') -Destination $stage -Recurse -ErrorAction SilentlyContinue
-    @"
-$name（$(Get-Date -Format 'yyyy-MM-dd HH:mm')）
-提交 $env:PCL_GITHUB_SHA
-SHA256 $hash
-运行前请先关闭已有实例（单实例检测）。
-"@ | Set-Content -LiteralPath (Join-Path $stage '打包说明.txt') -Encoding utf8
     $zip = Join-Path $outDir "$name.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal

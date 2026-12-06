@@ -67,7 +67,7 @@ public sealed class SymbioSlider : Slider
     {
         if (hint?.Child is not FrameworkElement child) return;
         child.RenderTransformOrigin = new Point(0.5, 1);
-        SymbioMotion.EnterDepth(child, 4, .97, SymbioMotion.Pop);
+        UiAnim.RunOnce(child, () => SymbioMotion.EnterDepth(child, 4, .97, SymbioMotion.Pop));
     }
 
     protected override void OnValueChanged(double oldValue, double newValue)

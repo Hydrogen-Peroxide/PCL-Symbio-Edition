@@ -84,7 +84,7 @@ public partial class DownloadTasksView
         });
         cards.Add(id, card);
         Tasks.Children.Insert(0, card);
-        SymbioMotion.EnterDepth(card, rise: 8, fromScale: .99);
+        UiAnim.RunOnce(card, () => SymbioMotion.EnterDepth(card, rise: 8, fromScale: .99));
         return card;
     }
 

@@ -38,7 +38,7 @@ public sealed class SymbioSelect : ComboBox
     {
         if (dropDown is null) return;
         dropDown.RenderTransformOrigin = new Point(0.5, 0);
-        SymbioMotion.EnterDepth(dropDown, 6, .97, SymbioMotion.Pop);
+        UiAnim.RunOnce(dropDown, () => SymbioMotion.EnterDepth(dropDown, 6, .97, SymbioMotion.Pop));
     }
 
     private void NotifyText(object sender, RoutedEventArgs e)

@@ -46,6 +46,8 @@
     <SolidColorBrush x:Key="SyCardFill" Color="#B3FFFFFF" />
     <SolidColorBrush x:Key="SyCardStroke" Color="#0F000000" />
     <SolidColorBrush x:Key="SyLayerFill" Color="#80FFFFFF" />
+    <SolidColorBrush x:Key="SyGuideScrim" Color="#8C000000" />
+    <SolidColorBrush x:Key="SyGuideHighlight" Color="#18005FB8" />
     <SolidColorBrush x:Key="SyAcrylicTint" Color="#D9F9F9F9" />
     <SolidColorBrush x:Key="SyFrostFill" Color="#C7F7F8FA" />
     <SolidColorBrush x:Key="SyFrostHover" Color="#C7FDFDFD" />

@@ -167,12 +167,12 @@ public sealed class FloatingIconAction : ElevatedActionBase
         var pulse = new Border { CornerRadius = new CornerRadius(8), IsHitTestVisible = false };
         pulse.SetResourceReference(Border.BackgroundProperty, "SyAccentHover");
         host.Children.Add(pulse);
-        SymbioMotion.Spring(pulse, "dockPulse", () => 0, value =>
+        UiAnim.RunOnce(pulse, () => SymbioMotion.Spring(pulse, "dockPulse", () => 0, value =>
         {
             var scale = SymbioMotion.Scale(pulse);
             scale.ScaleX = scale.ScaleY = 1 + .25 * value;
             pulse.Opacity = .5 * (1 - Math.Clamp(value, 0, 1));
-        }, 1, SymbioMotion.Pop, completed: () => host.Children.Remove(pulse));
+        }, 1, SymbioMotion.Pop, completed: () => host.Children.Remove(pulse)));
     });
 }
 

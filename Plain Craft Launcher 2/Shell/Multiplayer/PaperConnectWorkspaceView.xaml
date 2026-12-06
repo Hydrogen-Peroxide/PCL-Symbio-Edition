@@ -1,129 +1,94 @@
 <local:WorkspacePage x:Class="PCL.PaperConnectWorkspaceView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="clr-namespace:PCL" PanScroll="{Binding ElementName=PanBack}">
-    <Grid Margin="{StaticResource SePageScrollMargin}">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250" />
-            <ColumnDefinition />
-        </Grid.ColumnDefinitions>
-
-        <!-- 左侧：状态与操作 -->
-        <Border Margin="0,0,12,0" CornerRadius="{StaticResource SyRadiusOverlay}"
-                Background="{DynamicResource SyFrostFill}" BorderBrush="{DynamicResource SyFrostEdge}" BorderThickness="1">
-            <Grid Margin="0,10,0,14">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="1*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0" Margin="13,6,13,0">
-                    <TextBlock Text="联机状态" Opacity="0.6" FontSize="12" Margin="0,0,0,6" />
-                    <TextBlock x:Name="LabState" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" Text="未联机" />
-                    <TextBlock x:Name="LabDetail" Margin="0,6,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
-                               Text="创建房间后把联机码发给朋友，双方运行基岩版即可互连。" />
+    xmlns:local="clr-namespace:PCL">
+    <StackPanel>
+        <StackPanel x:Name="CardRuntime" Margin="0,0,0,14" Visibility="Collapsed">
+            <DockPanel>
+                <local:SymbioButton x:Name="BtnRuntime" DockPanel.Dock="Right" Height="30" Padding="12,0" Margin="10,0,0,0"
+                    Text="{DynamicResource Tools.Lan.Runtime.Download}" Click="BtnRuntime_Click" />
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{DynamicResource Tools.Lan.Welcome.Bedrock.Hint}" />
+            </DockPanel>
+            <ProgressBar x:Name="BarRuntime" Margin="0,6,0,2" Height="3" Maximum="1" Visibility="Collapsed" />
+            <TextBlock x:Name="LabRuntime" Visibility="{Binding Visibility, ElementName=BarRuntime}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel x:Name="ReadyPanel">
+            <DockPanel x:Name="StatusRow" Margin="0,0,0,12" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <local:SymbioButton x:Name="BtnStop" Height="30" Padding="12,0" Text="{DynamicResource Tools.Lan.Bedrock.Disconnect}" Click="BtnStop_Click" Visibility="Collapsed" />
                 </StackPanel>
-
-                <StackPanel Grid.Row="1" Margin="13,14,13,0">
-                    <local:SymbioButton x:Name="BtnHost" Height="34" ColorType="Highlight" HorizontalAlignment="Stretch"
-                                        Text="创建房间" Click="BtnHost_Click" />
-                    <local:SymbioButton x:Name="BtnJoin" Height="32" Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                        Text="加入房间" Click="BtnJoin_Click" />
-                    <local:SymbioButton x:Name="BtnStop" Height="32" Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                        Text="断开联机" Click="BtnStop_Click" IsEnabled="False" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="LabState" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="LabDetail" FontSize="12" Foreground="{DynamicResource SyTextSecondary}" TextWrapping="Wrap" />
                 </StackPanel>
-
-                <StackPanel Grid.Row="2" Margin="13,18,13,0" VerticalAlignment="Top">
-                    <TextBlock Text="联机码" Opacity="0.6" FontSize="12" Margin="0,0,0,6" />
-                    <local:SymbioTextField x:Name="TextRoom" Height="32" HintText="P/NNNN-NNNN-SSSS-SSSS" />
-                    <TextBlock Text="游戏端口" Opacity="0.6" FontSize="12" Margin="0,12,0,6" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <local:SymbioTextField x:Name="TextPort" Height="32" HintText="点「自动检测」或填 19132" />
-                        <local:SymbioButton Grid.Column="1" x:Name="BtnDetectPort" Height="32" Padding="12,0"
-                                            Margin="8,0,0,0" Text="自动检测" Click="BtnDetectPort_Click" />
-                    </Grid>
-                    <TextBlock x:Name="LabDetectedWorld" Margin="0,4,0,0" FontSize="11" Opacity="0.75"
-                               TextWrapping="Wrap" Visibility="Collapsed" />
-                    <TextBlock Text="共享节点（留空用默认）" Opacity="0.6" FontSize="12" Margin="0,12,0,6" />
-                    <local:SymbioTextField x:Name="TextPeers" Height="32" HintText="留空 = et1.fuis.top / 225284.xyz / center.node.1tmc.top" />
-                    <TextBlock Margin="0,8,0,0" FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                               Text="房主填写基岩版「对局域网开放」的端口，默认 19132。共享节点留空时用内置公共节点；局域网直连可把房主页面上的 tcp:// 地址填进来。" />
-                    <local:SymbioCheck x:Name="CheckTun" Margin="0,14,0,0"
-                                       Style="{StaticResource SyToggleSwitch}" Text="增强模式（TUN）"
-                                       Change="Tun_Change" />
-                    <TextBlock Margin="0,6,0,0" FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                               Text="增强模式会创建虚拟网卡，帮助基岩版的局域网广播穿过隧道。使用 NetherNet 房间时建议开启，需要以管理员身份运行启动器。" />
-                </StackPanel>
-
-                <TextBlock x:Name="LabRoom" Grid.Row="3" Margin="13,10,13,6" FontSize="12.5" FontWeight="Bold"
-                           TextWrapping="Wrap" Visibility="Collapsed" />
-            </Grid>
-        </Border>
-
-        <!-- 右侧：房间信息、玩家、说明 -->
-        <ScrollViewer Grid.Column="1" x:Name="PanBack" local:ScrollInput.Enabled="True"
-                      Style="{StaticResource SyScrollViewer}" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-
-                <local:WorkspaceCard Margin="0,0,0,15" Title="当前房间">
-                    <StackPanel Margin="21,36,21,18">
-                        <TextBlock x:Name="LabRoomCode" FontSize="26" FontWeight="Bold" TextWrapping="Wrap"
-                                   Text="还没有加入或创建房间" />
-                        <TextBlock x:Name="LabRoomHint" Margin="0,8,0,0" FontSize="12.5" Opacity="0.75"
-                                   TextWrapping="Wrap"
-                                   Text="创建房间 → 复制联机码发给朋友 → 朋友填入联机码加入。" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                            <local:SymbioButton x:Name="BtnCopyCode" Height="30" Padding="14,0" Text="复制联机码"
-                                                Click="BtnCopyCode_Click" IsEnabled="False" />
-                            <local:SymbioButton x:Name="BtnCopyAddress" Height="30" Padding="14,0" Margin="10,0,0,0"
-                                                Text="复制连接地址" Click="BtnCopyAddress_Click" IsEnabled="False" />
-                        </StackPanel>
+            </DockPanel>
+            <StackPanel x:Name="RoomEntryActions">
+                <TextBlock FontSize="15" FontWeight="SemiBold" Text="{DynamicResource Tools.Lan.Join}" />
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <local:SymbioTextField x:Name="TextRoom" Height="32" HintText="{DynamicResource Tools.Lan.Join.CodeHint}"
+                        AutomationProperties.Name="{DynamicResource Tools.Lan.Join.CodeHint}" KeyDown="Room_KeyDown" />
+                    <local:SymbioButton x:Name="BtnJoin" Grid.Column="1" Margin="8,0,0,0" Padding="14,0" Height="32"
+                        Text="{DynamicResource Tools.Lan.Join}" ColorType="Highlight" Click="BtnJoin_Click" />
+                </Grid>
+                <Border Margin="0,14,0,12" Height="1" Background="{DynamicResource SyFrostEdge}" />
+                <DockPanel>
+                    <local:SymbioButton x:Name="BtnHost" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="14,0" Height="32"
+                        Text="{DynamicResource Tools.Lan.Host}" Click="BtnHost_Click" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Tools.Lan.Host.World}" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock Text="{DynamicResource Tools.Lan.Host.Caption}" Margin="0,2,0,0"
+                            FontSize="12" Foreground="{DynamicResource SyTextSecondary}" TextWrapping="Wrap" />
                     </StackPanel>
-                </local:WorkspaceCard>
-
-                <local:WorkspaceCard Margin="0,0,0,15" Title="房间成员">
-                    <StackPanel Margin="21,36,21,18">
-                        <TextBlock x:Name="LabPlayerCount" FontSize="12.5" Opacity="0.75" Margin="0,0,0,8"
-                                   Text="还没有成员" />
-                        <StackPanel x:Name="PanelPlayers" />
-                    </StackPanel>
-                </local:WorkspaceCard>
-
-                <!-- 缺少 EasyTier 时的引导，默认隐藏；点按钮自动下载，不用跳官网 -->
-                <local:WorkspaceCard x:Name="CardRuntime" Margin="0,0,0,15" Title="缺少联机运行文件" Visibility="Collapsed">
-                    <StackPanel Margin="21,36,21,18">
-                        <TextBlock x:Name="LabRuntime" FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
-                                   Text="PaperConnect 需要 EasyTier 运行文件（easytier-core.exe / easytier-cli.exe）。点下面的按钮会自动下载并解压，无需手动去官网。" />
-                        <local:SymbioButton x:Name="BtnRuntime" Height="30" Padding="14,0" Margin="0,12,0,0"
-                                            HorizontalAlignment="Left" ColorType="Highlight"
-                                            Text="自动下载联机组件" Click="BtnRuntime_Click" />
-                        <ProgressBar x:Name="BarRuntime" Height="4" Margin="0,10,0,0" Minimum="0" Maximum="1"
-                                     Visibility="Collapsed" />
-                    </StackPanel>
-                </local:WorkspaceCard>
-
-                <local:WorkspaceCard Margin="0,0,0,15" Title="使用说明">
-                    <StackPanel Margin="21,36,21,18">
-                        <TextBlock FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
-                                   Text="房主：先在基岩版里进入世界并「对局域网开放」，记住端口，回到这里创建房间，把联机码发给朋友。" />
-                        <TextBlock Margin="0,10,0,0" FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
-                                   Text="房客：填入联机码加入，连接成功后基岩版直接连接 127.0.0.1:游戏端口 即可，隧道已把房主的端口转发到本机。" />
-                        <TextBlock Margin="0,10,0,0" FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
-                                   Text="同一局域网内也可以直接互连；跨公网时依赖 EasyTier 公共中继，首次连接可能需要十几秒。" />
-                    </StackPanel>
-                </local:WorkspaceCard>
-
-                <TextBlock Margin="6,0,6,20" FontSize="11" Opacity="0.65" TextWrapping="Wrap"
-                           Text="联机协议：PaperConnect（Round-Studio，协议规范见 docs.roundstudio.top）· 组网：EasyTier（MIT）· 本启动器自行实现协议，不内置第三方程序集。" />
+                </DockPanel>
             </StackPanel>
-        </ScrollViewer>
-    </Grid>
+            <Border x:Name="ActiveRoom" Style="{DynamicResource LobbyActionCard}" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="LabRoomCode" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="LabRoomHint" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <local:SymbioButton x:Name="BtnCopyCode" Height="30" Padding="12,0" Text="{DynamicResource Tools.Lan.CopyCode}" Click="BtnCopyCode_Click" />
+                        <local:SymbioButton x:Name="BtnCopyAddress" Height="30" Padding="12,0" Text="{DynamicResource Tools.Lan.CopyAddress}" Click="BtnCopyAddress_Click" Margin="6,0,0,0" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <StackPanel Margin="0,14,0,0">
+                <TextBlock FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" Text="{DynamicResource Tools.Lan.ConnectionOptions}" />
+                <TextBlock Text="{DynamicResource Tools.Lan.Bedrock.Port}" Margin="0,0,0,4" />
+                <local:SymbioTextField x:Name="TextPort" Height="32" Margin="0,0,0,6" HintText="{DynamicResource Tools.Lan.Bedrock.PortHint}" />
+                <local:SymbioButton x:Name="BtnDetectPort" Height="30" Padding="12,0" Text="{DynamicResource Tools.Lan.Bedrock.Detect}" Click="BtnDetectPort_Click" HorizontalAlignment="Left" />
+                <TextBlock x:Name="LabDetectedWorld" Margin="0,4,0,0" FontSize="11" Opacity="0.75"
+                    TextWrapping="Wrap" Visibility="Collapsed" />
+                <TextBlock Text="{DynamicResource Tools.Lan.Bedrock.Peers}" Opacity="0.6" FontSize="12" Margin="0,12,0,6" />
+                <local:SymbioTextField x:Name="TextPeers" Height="32" HintText="{DynamicResource Tools.Lan.Bedrock.PeersHint}" />
+                <TextBlock Margin="0,8,0,0" FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                    Text="{DynamicResource Tools.Lan.Bedrock.PortHelp}" />
+                <local:SymbioCheck x:Name="CheckTun" Margin="0,14,0,0" MinHeight="26" HorizontalAlignment="Left"
+                    Text="{DynamicResource Tools.Lan.Bedrock.Tun}" AutomationProperties.Name="{DynamicResource Tools.Lan.Bedrock.Tun}"
+                    Change="Tun_Change" />
+                <TextBlock Margin="0,6,0,0" FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                    Text="{DynamicResource Tools.Lan.Bedrock.TunHelp}" />
+            </StackPanel>
+            <StackPanel x:Name="MembersSection" Margin="0,14,0,0">
+                <TextBlock FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" Text="{DynamicResource Tools.Lan.Bedrock.Members}" />
+                <TextBlock x:Name="LabPlayerCount" FontSize="12.5" Opacity="0.75" Margin="0,0,0,8"
+                    Text="{DynamicResource Tools.Lan.Bedrock.NoMembers}" />
+                <StackPanel x:Name="PanelPlayers" />
+            </StackPanel>
+        </StackPanel>
+        <StackPanel Margin="0,14,0,0">
+            <TextBlock FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" Text="{DynamicResource Tools.Lan.Help}" />
+            <TextBlock FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
+                Text="{DynamicResource Tools.Lan.Bedrock.HostHelp}" />
+            <TextBlock Margin="0,10,0,0" FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
+                Text="{DynamicResource Tools.Lan.Bedrock.JoinHelp}" />
+            <TextBlock Margin="0,10,0,0" FontSize="12.5" TextWrapping="Wrap" LineHeight="21"
+                Text="{DynamicResource Tools.Lan.Bedrock.RelayHelp}" />
+            <TextBlock Margin="0,10,0,0" FontSize="11" Opacity="0.65" TextWrapping="Wrap"
+                Text="{DynamicResource Tools.Lan.Bedrock.Attribution}" />
+        </StackPanel>
+    </StackPanel>
 </local:WorkspacePage>

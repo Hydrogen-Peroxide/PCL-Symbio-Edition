@@ -27,6 +27,7 @@ public partial class NotificationToast
 
     private bool _dragPending;
     private bool _isDragging;
+    private bool _showQueued;
     private Point _dragStartPoint;
     private double _dragStartTranslateX;
     private FrameworkElement? _dragReference;
@@ -62,6 +63,27 @@ public partial class NotificationToast
     public bool IsDismissing { get; private set; }
 
     public void Show()
+    {
+        // 新加入面板的控件尚未完成 Loaded 时，SpringMotion 会认为它不可见并直接跳到终态。
+        if (!IsLoaded)
+        {
+            if (_showQueued) return;
+            _showQueued = true;
+            Loaded += ShowAfterLoaded;
+            return;
+        }
+
+        ShowCore();
+    }
+
+    private void ShowAfterLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= ShowAfterLoaded;
+        _showQueued = false;
+        ShowCore();
+    }
+
+    private void ShowCore()
     {
         if (Parent is not Panel) return;
         if (Window.GetWindow(this) is { ActualWidth: > 0 } window) MaxWidth = window.ActualWidth * .9;

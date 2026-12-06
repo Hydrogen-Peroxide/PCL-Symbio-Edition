@@ -29,11 +29,9 @@ public partial class MultiplayerLobbyView
         var changed = !ReferenceEquals(activeEditionView, nextView);
         activeEditionView = nextView;
         ContentHost.Content = nextView;
-        BtnJava.ColorType = bedrock ? SymbioButton.ColorState.Normal : SymbioButton.ColorState.Highlight;
-        BtnBedrock.ColorType = bedrock ? SymbioButton.ColorState.Highlight : SymbioButton.ColorState.Normal;
-        LabModeHint.Text = bedrock
-            ? "基岩版使用 PaperConnect。开房前请先在 Minecraft 世界中选择「对局域网开放」。"
-            : "Java 版使用陶瓦联机。开房前请先启动 Minecraft 并进入世界。";
+        BtnJava.IsChecked = !bedrock;
+        BtnBedrock.IsChecked = bedrock;
+        if (changed) LobbyScroll.ScrollToTop();
 
         if (!changed || !IsLoaded) return;
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>

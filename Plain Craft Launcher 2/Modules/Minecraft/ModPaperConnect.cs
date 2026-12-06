@@ -547,12 +547,7 @@ internal static class ModPaperConnect
     internal static async Task<string> HostAsync(string playerName, int gamePort = DefaultGamePort)
     {
         if (IsRunning) throw new InvalidOperationException("已经在联机中，请先断开。");
-        // 缺组件就自动补齐，不再直接把用户挡在门外
-        if (!LocateEasyTier())
-        {
-            SetStatus("正在准备联机组件…");
-            if (!await EnsureEasyTierAsync()) throw new FileNotFoundException("联机组件下载失败，请重试或检查网络。");
-        }
+        if (!LocateEasyTier()) throw new FileNotFoundException("请先下载联机组件。");
 
         IsBusy = true;
         LastError = null;
@@ -652,12 +647,7 @@ internal static class ModPaperConnect
         if (IsRunning) throw new InvalidOperationException("已经在联机中，请先断开。");
         var normalized = Normalize(code);
         if (!RoomCodeGenerator.IsValidFormat(normalized)) throw new ArgumentException("联机码格式不正确。");
-        // 缺组件就自动补齐，不再直接把用户挡在门外
-        if (!LocateEasyTier())
-        {
-            SetStatus("正在准备联机组件…");
-            if (!await EnsureEasyTierAsync()) throw new FileNotFoundException("联机组件下载失败，请重试或检查网络。");
-        }
+        if (!LocateEasyTier()) throw new FileNotFoundException("请先下载联机组件。");
 
         IsBusy = true;
         LastError = null;

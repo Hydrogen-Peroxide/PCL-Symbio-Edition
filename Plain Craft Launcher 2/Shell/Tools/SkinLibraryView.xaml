@@ -4,110 +4,121 @@
                    xmlns:local="clr-namespace:PCL"
                    xmlns:controls="clr-namespace:PCL.Core.UI.Controls;assembly=PCL.Core"
                    PanScroll="{Binding ElementName=PanBack}">
-    <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" x:Name="PanBack" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="24,28">
-                <StackPanel Margin="0,0,0,22">
-                    <TextBlock Text="皮肤库" FontSize="28" FontWeight="SemiBold"
+    <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" x:Name="PanBack"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,28">
+            <Grid Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Tools.SkinLibrary.Title}" FontSize="28" FontWeight="SemiBold"
                                Foreground="{DynamicResource SyText}" />
-                    <TextBlock Text="管理本地皮肤，预览模型并应用到当前账号。"
-                               Margin="0,6,0,0" FontSize="13"
-                               Foreground="{DynamicResource SyTextSecondary}" />
+                    <TextBlock Text="{DynamicResource Tools.SkinLibrary.CurrentSkin}" Margin="0,5,0,0"
+                               FontSize="13" Foreground="{DynamicResource SyTextSecondary}" />
                 </StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="1.2*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- 当前皮肤：只保留预览与名字，操作按钮挪到左栏顶部 -->
-                    <controls:BlurBorder Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                                         Style="{StaticResource SeFluentCard}" CornerRadius="12" ClipToBounds="True" Padding="12">
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource Tools.SkinLibrary.Current}" FontSize="20" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource SyText}" />
-                        <Border Margin="0,20,0,0" Padding="10" CornerRadius="8" Background="{DynamicResource ColorBrushSemiTransparent}">
-                            <!-- 预览底色不能太深：深色皮肤的手臂、躯干同色，与近黑底色几乎无法区分，会被误看成空隙 -->
-                            <local:SkinPreviewView x:Name="ViewerCurrent" Height="210" />
-                        </Border>
-                        <TextBlock x:Name="LabCurrentName" HorizontalAlignment="Center" Margin="0,10,0,0"
-                                   MaxWidth="200" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource SyTextSecondary}" />
-                        <local:SymbioButton x:Name="BtnRename" Height="34" Margin="0,14,0,0" Padding="12,0"
-                                        HorizontalAlignment="Stretch" Visibility="Collapsed"
-                                        Text="{DynamicResource Tools.SkinLibrary.Rename}"
-                                        Click="BtnRename_Click" />
-                        <local:SymbioButton x:Name="BtnRemove" Height="34" Margin="0,8,0,0" Padding="12,0"
-                                        HorizontalAlignment="Stretch" ColorType="Red" Visibility="Collapsed"
-                                        Text="{DynamicResource Tools.SkinLibrary.RemoveFromLibrary}"
-                                        Click="BtnRemove_Click" />
+                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,6"
+                        CornerRadius="{StaticResource SyRadiusControl}"
+                        Background="{DynamicResource SyControl}" BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="PNG" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SyTextSecondary}" />
+                        <TextBlock Text=" 64×32 / 64×64" FontSize="11" Foreground="{DynamicResource SyTextTertiary}" />
                     </StackPanel>
-                    </controls:BlurBorder>
+                </Border>
+            </Grid>
 
-                    <!-- 皮肤库 -->
-                    <controls:BlurBorder Grid.Column="0" Margin="0,0,0,0" Padding="20"
-                                         Style="{StaticResource SeFluentCard}" CornerRadius="12" ClipToBounds="True">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,4">
-                            <TextBlock Text="我的皮肤" FontSize="20" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource SyText}" />
-                            <TextBlock Text="导入 PNG 皮肤后，点击卡片即可预览和应用。"
-                                       Margin="0,30,0,0" FontSize="12"
-                                       Foreground="{DynamicResource SyTextSecondary}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.35*" MinWidth="420" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="0.85*" MinWidth="260" />
+                </Grid.ColumnDefinitions>
+
+                <controls:BlurBorder Grid.Column="0" Padding="18" Style="{StaticResource SeFluentCard}"
+                                     CornerRadius="14" ClipToBounds="True">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.Section.Skins}" FontSize="20"
+                                           FontWeight="SemiBold" Foreground="{DynamicResource SyText}" />
+                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.AddNew}" Margin="0,4,0,0"
+                                           FontSize="12" Foreground="{DynamicResource SyTextSecondary}" />
+                            </StackPanel>
+                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                <local:SymbioIconButton x:Name="BtnRefresh" SvgIcon="lucide/refresh-cw"
+                                                        Style="{StaticResource SeIconButton}" CornerRadius="8"
+                                                        ToolTip="{DynamicResource Tools.SkinLibrary.Refresh}"
+                                                        Click="BtnRefresh_Click" />
+                                <local:SymbioIconButton x:Name="BtnOpenFolder" SvgIcon="lucide/folder-open"
+                                                        Style="{StaticResource SeIconButton}" Margin="6,0,0,0"
+                                                        CornerRadius="8" ToolTip="{DynamicResource Tools.SkinLibrary.OpenFolder}"
+                                                        Click="BtnOpenFolder_Click" />
+                            </StackPanel>
                         </Grid>
-                        <!-- 顶部工具栏 -->
-                        <Grid Margin="0,18,0,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="34" />
-                                <RowDefinition Height="42" />
-                            </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="1" Margin="0,18,0,0">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="180" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-
-                            <Grid Grid.Row="0" Grid.Column="0" Width="180" Height="34" HorizontalAlignment="Left"
+                            <Grid Width="220" Height="34" HorizontalAlignment="Left"
                                   ToolTip="{DynamicResource Tools.SkinLibrary.SlimModel.ToolTip}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="6" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <local:SymbioButton x:Name="BtnClassicModel" Height="34" CornerRadius="8" Style="{StaticResource SePillButton}"
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <local:SymbioButton x:Name="BtnClassicModel" Height="34" CornerRadius="8"
+                                                    Style="{StaticResource SePillButton}"
+                                                    Padding="4,0"
                                                     Text="{DynamicResource Launch.Skin.Model.Steve}" Click="BtnModel_Click" />
-                                    <local:SymbioButton x:Name="BtnSlimModel" Grid.Column="2" Height="34" CornerRadius="8" Style="{StaticResource SePillButton}"
+                                <local:SymbioButton x:Name="BtnSlimModel" Grid.Column="2" Height="34" CornerRadius="8"
+                                                    Style="{StaticResource SePillButton}"
+                                                    Padding="4,0"
                                                     Text="{DynamicResource Launch.Skin.Model.Alex}" Click="BtnModel_Click" />
                             </Grid>
-                            <local:SymbioButton x:Name="BtnPrimary" Grid.Row="1" Grid.Column="0" Height="34"
-                                            HorizontalAlignment="Left" CornerRadius="8"
-                                            Margin="0,8,0,0" Padding="12,0" VerticalAlignment="Top"
-                                            ColorType="Highlight"
-                                            Text="{DynamicResource Tools.SkinLibrary.AddToLibrary}"
-                                            Click="BtnPrimary_Click" />
-
-                            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <local:SymbioIconButton x:Name="BtnRefresh" SvgIcon="lucide/refresh-cw"
-                                                    Style="{StaticResource SeIconButton}"
-                                                    CornerRadius="8"
-                                                    ToolTip="{DynamicResource Tools.SkinLibrary.Refresh}"
-                                                    Click="BtnRefresh_Click" />
-                                <local:SymbioIconButton x:Name="BtnOpenFolder" SvgIcon="lucide/folder-open"
-                                                    Style="{StaticResource SeIconButton}" Margin="6,0,0,0" CornerRadius="8"
-                                                    ToolTip="{DynamicResource Tools.SkinLibrary.OpenFolder}"
-                                                    Click="BtnOpenFolder_Click" />
-                            </StackPanel>
+                            <local:SymbioButton x:Name="BtnPrimary" Grid.Column="2" Height="34" Padding="14,0"
+                                                CornerRadius="8" ColorType="Highlight"
+                                                Text="{DynamicResource Tools.SkinLibrary.AddToLibrary}"
+                                                Click="BtnPrimary_Click" />
                         </Grid>
-                        <Border Margin="0,18,0,0" Padding="14" CornerRadius="10"
+
+                        <Border Grid.Row="2" Margin="0,16,0,0" Padding="14" CornerRadius="12"
                                 Background="{DynamicResource ColorBrushSemiTransparent}">
-                            <WrapPanel x:Name="PanSkinList" HorizontalAlignment="Left" />
+                            <StackPanel>
+                                <WrapPanel x:Name="PanSkinList" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="LabEmpty" Text="{DynamicResource Tools.SkinLibrary.Empty}"
+                                           Margin="4,12,4,0" TextWrapping="Wrap" FontSize="12"
+                                           Foreground="{DynamicResource SyTextSecondary}" />
+                            </StackPanel>
                         </Border>
-                        <TextBlock x:Name="LabEmpty" Text="{DynamicResource Tools.SkinLibrary.Empty}"
-                                   Margin="4,12,0,0" TextWrapping="Wrap" FontSize="12"
-                                   HorizontalAlignment="Left"
+                    </Grid>
+                </controls:BlurBorder>
+
+                <controls:BlurBorder Grid.Column="2" Padding="18" Style="{StaticResource SeFluentCard}"
+                                     CornerRadius="14" ClipToBounds="True" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource Tools.SkinLibrary.Current}" FontSize="20" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SyText}" />
+                        <Border Margin="0,16,0,0" Padding="12" CornerRadius="12"
+                                Background="{DynamicResource ColorBrushSemiTransparent}">
+                            <local:SkinPreviewView x:Name="ViewerCurrent" Height="250" />
+                        </Border>
+                        <TextBlock x:Name="LabCurrentName" HorizontalAlignment="Center" Margin="0,12,0,0"
+                                   MaxWidth="220" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource SyTextSecondary}" />
+                        <local:SymbioButton x:Name="BtnRename" Height="34" Margin="0,14,0,0" Padding="12,0"
+                                            HorizontalAlignment="Stretch" Visibility="Collapsed"
+                                            Text="{DynamicResource Tools.SkinLibrary.Rename}" Click="BtnRename_Click" />
+                        <local:SymbioButton x:Name="BtnRemove" Height="34" Margin="0,8,0,0" Padding="12,0"
+                                            HorizontalAlignment="Stretch" ColorType="Red" Visibility="Collapsed"
+                                            Text="{DynamicResource Tools.SkinLibrary.RemoveFromLibrary}" Click="BtnRemove_Click" />
                     </StackPanel>
-                    </controls:BlurBorder>
-                </Grid>
+                </controls:BlurBorder>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </local:WorkspacePage>

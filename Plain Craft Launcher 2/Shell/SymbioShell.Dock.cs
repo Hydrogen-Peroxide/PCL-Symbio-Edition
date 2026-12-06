@@ -15,7 +15,9 @@ public partial class SymbioShell
     public const double DetachedDockGap = 10;
 
     private const double InsideDockMargin = 14;
+    private const double InsideDockTopMargin = 14;
     private const double InsideSheetBottom = 80;
+    private const double InsideSheetTop = 80;
     private const double InsideHeroBottom = 92;
     private const double PanelRadius = 8;
 
@@ -42,6 +44,18 @@ public partial class SymbioShell
         }
     }
 
+    /// <summary>Places the dock above the page surface while keeping it inside the launcher window.</summary>
+    public bool DockAtTop
+    {
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            ApplyDockPlacement();
+        }
+    }
+
     private void InitializeDockPlacement()
     {
         DockSurface.SizeChanged += (_, _) => WindowShapeChanged?.Invoke(this, EventArgs.Empty);
@@ -51,8 +65,15 @@ public partial class SymbioShell
     private void ApplyDockPlacement()
     {
         var dockBand = DockHeight + DetachedDockGap; // dock height + gap below the panel
-        DockLayer.Margin = new Thickness(0, 0, 0, DockDetached ? 0 : InsideDockMargin);
-        SheetLayer.Margin = SheetLayer.Margin with { Bottom = DockDetached ? dockBand + 12 : InsideSheetBottom };
+        DockLayer.VerticalAlignment = DockAtTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        DockLayer.Margin = DockAtTop
+            ? new Thickness(0, InsideDockTopMargin, 0, 0)
+            : new Thickness(0, 0, 0, DockDetached ? 0 : InsideDockMargin);
+        SheetLayer.Margin = SheetLayer.Margin with
+        {
+            Top = DockAtTop ? InsideSheetTop : 8,
+            Bottom = DockDetached ? dockBand + 12 : InsideSheetBottom
+        };
         HeroHost.Margin = HeroHost.Margin with { Bottom = DockDetached ? dockBand + 24 : InsideHeroBottom };
         // The dock's drop shadow would be cut off by the window shape; a detached dock relies on its stroke.
         DockShadow.Visibility = DockDetached ? Visibility.Collapsed : Visibility.Visible;

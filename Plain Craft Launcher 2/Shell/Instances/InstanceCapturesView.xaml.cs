@@ -241,7 +241,7 @@ public partial class InstanceCapturesView : IRefreshable
                 stackPanel.Children.Add(btnCopy);
                 PanList.Children.Add(myCard);
                 myCard.Opacity = 0d;
-                SymbioMotion.Fade(myCard, 1);
+                UiAnim.RunOnce(myCard, () => SymbioMotion.Fade(myCard, 1));
             }
             catch (Exception ex)
             {

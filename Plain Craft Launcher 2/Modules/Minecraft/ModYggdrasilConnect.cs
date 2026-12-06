@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
+using PCL.Core.App.Localization;
 using PCL.Core.IO.Net;
 using PCL.Core.IO.Net.Http;
 using PCL.Core.Minecraft.IdentityModel.Extensions.YggdrasilConnect;
@@ -21,6 +22,9 @@ public static class ModYggdrasilConnect
     ///     验证服务器根节点里声明 OpenID Discovery 地址的字段名
     /// </summary>
     private const string DiscoveryFeatureKey = "feature.openid_configuration_url";
+    public const string LittleSkinRoot = "https://littleskin.cn/api/yggdrasil";
+    private const string LittleSkinOAuth = "https://open.littleskin.cn";
+    private const string LittleSkinDiscovery = LittleSkinOAuth + "/.well-known/openid-configuration";
 
     /// <summary>
     ///     Yggdrasil Connect 官方公共客户端 ID 的内置表（按域名），与上游保持一致
@@ -54,7 +58,16 @@ public static class ModYggdrasilConnect
     ///     登录结果
     /// </summary>
     public sealed record LoginResult(string UserName, string Uuid, string AccessToken, string RefreshToken,
-        string IdToken, long Expires);
+        string ClientToken, long Expires);
+
+    public sealed record PlayerProfile(string Name, string Uuid);
+
+    internal static bool IsLittleSkin(string? server)
+    {
+        var root = GetRoot(server);
+        return string.Equals(root, LittleSkinRoot, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(root, "https://littlesk.in/api/yggdrasil", StringComparison.OrdinalIgnoreCase);
+    }
 
     #region 地址处理
 
@@ -70,7 +83,7 @@ public static class ModYggdrasilConnect
     /// <summary>
     ///     把用户输入的地址规范化为验证服务器根地址
     /// </summary>
-    public static string GetRoot(string server)
+    public static string GetRoot(string? server)
     {
         var value = (server ?? "").Trim().TrimEnd('/');
         return value.EndsWith("/authserver", StringComparison.OrdinalIgnoreCase)
@@ -102,7 +115,10 @@ public static class ModYggdrasilConnect
         try
         {
             var root = GetRoot(server);
-            if (!Uri.TryCreate(root, UriKind.Absolute, out var rootUri)) return null;
+            if (IsLittleSkin(root))
+                return new ServerInfo(GetAuthServer(LittleSkinRoot), LittleSkinRoot, LittleSkinDiscovery,
+                    BuiltInClientIds["littleskin.cn"]);
+            if (!IsHttps(root) || !Uri.TryCreate(root, UriKind.Absolute, out var rootUri)) return null;
 
             string? discovery;
             string? serverName = null;
@@ -118,13 +134,12 @@ public static class ModYggdrasilConnect
                             ?? json[DiscoveryFeatureKey]?.ToString();
             }
 
-            if (string.IsNullOrWhiteSpace(discovery)) return null;
-            if (!Uri.TryCreate(discovery, UriKind.Absolute, out var discoveryUri)) return null;
+            if (!IsHttps(discovery)) return null;
 
             var clientId = GetBuiltInClientId(rootUri.Host);
             if (string.IsNullOrWhiteSpace(clientId))
             {
-                using var response = await HttpRequest.Create(discoveryUri.ToString())
+                using var response = await HttpRequest.Create(discovery!)
                     .SendAsync(cancellationToken: token).ConfigureAwait(false);
                 if (!response.IsSuccess) return null;
                 var body = await response.AsStringAsync().ConfigureAwait(false);
@@ -135,7 +150,7 @@ public static class ModYggdrasilConnect
             if (string.IsNullOrWhiteSpace(clientId)) return null;
 
             ModBase.Log($"[Auth] {rootUri.Host} 支持 Yggdrasil Connect（serverName = {serverName ?? "未知"}）");
-            return new ServerInfo(GetAuthServer(server), root, discoveryUri.ToString(), clientId!);
+            return new ServerInfo(GetAuthServer(server), root, discovery!, clientId!);
         }
         catch (OperationCanceledException)
         {
@@ -159,55 +174,154 @@ public static class ModYggdrasilConnect
     /// <param name="onDeviceCode">拿到设备代码后的回调，用于提示用户在网页输入授权码并展示验证地址</param>
     /// <param name="token">取消令牌</param>
     public static async Task<LoginResult> LoginAsync(ServerInfo info, Action<DeviceCodeData> onDeviceCode,
+        Func<IReadOnlyList<PlayerProfile>, PlayerProfile?> chooseProfile,
         CancellationToken token = default)
     {
-        var client = await CreateClientAsync(info, token).ConfigureAwait(false);
-        var code = await client.GetCodePairAsync(RequestedScopes, token).ConfigureAwait(false);
-        if (code is null) throw new Exception("验证服务器没有返回设备授权信息");
-        if (code.IsError) throw new Exception(code.ErrorDescription ?? code.Error ?? "验证服务器拒绝了设备授权请求");
-        if (string.IsNullOrWhiteSpace(code.DeviceCode)) throw new Exception("验证服务器没有返回设备代码");
-
-        onDeviceCode(code);
-
-        var interval = Math.Clamp(code.Interval ?? 5, 1, 60);
-        var deadline = DateTime.UtcNow.AddSeconds(Math.Max(30, code.ExpiresIn ?? 300));
-        while (true)
+        if (IsLittleSkin(info.Root))
         {
-            if (DateTime.UtcNow >= deadline) throw new Exception("授权超时，请重新发起网页登录");
-            await Task.Delay(TimeSpan.FromSeconds(interval), token).ConfigureAwait(false);
-
-            var result = await client.AuthorizeWithDeviceAsync(code, token).ConfigureAwait(false);
-            if (result is null) continue;
-            if (result.IsError)
+            var littleSkinClient = new SimpleOAuthClient(new OAuthClientOptions
             {
-                switch (result.Error)
+                ClientId = info.ClientId,
+                RedirectUri = "",
+                GetClient = () => NetworkService.GetClient(),
+                Headers = new Dictionary<string, string> { ["Accept"] = "application/json" },
+                Meta = new EndpointMeta
+                {
+                    AuthorizeEndpoint = "",
+                    DeviceEndpoint = LittleSkinOAuth + "/oauth/device_code",
+                    TokenEndpoint = LittleSkinOAuth + "/oauth/token"
+                }
+            });
+            // Minecraft 令牌可通过 Yggdrasil 刷新，因此无需申请长期访问 LittleSkin API 的权限。
+            var authorization = await AuthorizeAsync(littleSkinClient,
+                ["Yggdrasil.PlayerProfiles.Read", "Yggdrasil.MinecraftToken.Create"], onDeviceCode, token)
+                .ConfigureAwait(false);
+            return await ExchangeLittleSkinTokenAsync(authorization.AccessToken!, chooseProfile, token)
+                .ConfigureAwait(false);
+        }
+
+        var client = await CreateClientAsync(info, token).ConfigureAwait(false);
+        var result = await AuthorizeAsync(client, RequestedScopes, onDeviceCode, token).ConfigureAwait(false);
+        var (name, uuid) = ReadProfileFromIdToken(result.IdToken);
+        if (string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(name))
+            throw WebLoginError("InvalidProfile");
+        return new LoginResult(name, uuid, result.AccessToken!, result.RefreshToken ?? "", uuid,
+            DateTimeOffset.UtcNow.AddSeconds(result.ExpiresIn ?? 3600).ToUnixTimeMilliseconds());
+    }
+
+    private static async Task<AuthorizeResult> AuthorizeAsync(IOAuthClient client, string[] scopes,
+        Action<DeviceCodeData> onDeviceCode, CancellationToken token)
+    {
+        var code = await client.GetCodePairAsync(scopes, token).ConfigureAwait(false);
+        if (code?.IsError == true)
+            throw WebLoginError("Rejected", code.ErrorDescription ?? code.Error);
+        if (code is null || string.IsNullOrWhiteSpace(code.DeviceCode) || string.IsNullOrWhiteSpace(code.UserCode) ||
+            !IsHttps(code.VerificationUri))
+            throw WebLoginError("InvalidResponse");
+
+        var interval = TimeSpan.FromSeconds(Math.Max(1, code.Interval ?? 5));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(code.ExpiresIn ?? 300, 1, 86400)));
+        onDeviceCode(code);
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(interval, deadline.Token).ConfigureAwait(false);
+                var result = await client.AuthorizeWithDeviceAsync(code, deadline.Token).ConfigureAwait(false);
+                switch (result?.Error)
                 {
                     case "authorization_pending":
                         continue;
                     case "slow_down":
-                        interval = Math.Min(interval + 5, 60);
+                        interval += TimeSpan.FromSeconds(5);
                         continue;
                     case "access_denied":
-                        throw new Exception("你取消了网页授权");
+                        throw WebLoginError("Denied");
                     case "expired_token":
-                        throw new Exception("授权码已过期，请重新发起网页登录");
+                        throw WebLoginError("Expired");
                     default:
-                        ModBase.Log($"[Auth] 设备代码轮询返回 {result.Error}：{result.ErrorDescription}");
-                        continue;
+                        if (result?.IsError == true)
+                            throw WebLoginError("Rejected", result.ErrorDescription ?? result.Error);
+                        if (string.IsNullOrWhiteSpace(result?.AccessToken))
+                            throw WebLoginError("InvalidResponse");
+                        return result;
                 }
             }
-
-            if (string.IsNullOrWhiteSpace(result.AccessToken)) throw new Exception("验证服务器没有返回访问令牌");
-            var (name, uuid) = ReadProfileFromIdToken(result.IdToken);
-            if (string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(name))
-                throw new Exception("验证服务器没有返回游戏角色信息");
-            ModBase.Log($"[Auth] Yggdrasil Connect 授权成功（{name}）");
-            return new LoginResult(name!, uuid!, result.AccessToken!,
-                result.RefreshToken ?? "",
-                result.IdToken ?? "",
-                DateTimeOffset.UtcNow.AddSeconds(result.ExpiresIn ?? 3600).ToUnixTimeMilliseconds());
+        }
+        catch (Exception ex) when (deadline.IsCancellationRequested && ex is OperationCanceledException or TimeoutException)
+        {
+            token.ThrowIfCancellationRequested();
+            throw WebLoginError("Expired");
         }
     }
+
+    private static async Task<LoginResult> ExchangeLittleSkinTokenAsync(string accessToken,
+        Func<IReadOnlyList<PlayerProfile>, PlayerProfile?> chooseProfile, CancellationToken token)
+    {
+        var profilesJson = await SendLittleSkinAsync(
+            HttpRequest.Create(LittleSkinRoot + "/sessionserver/session/minecraft/profile"), accessToken, token)
+            .ConfigureAwait(false);
+        if (profilesJson is not JsonArray profiles)
+            throw WebLoginError("InvalidResponse");
+        if (profiles.Count == 0)
+            throw WebLoginError("NoProfiles");
+
+        var players = new List<PlayerProfile>(profiles.Count);
+        foreach (var node in profiles)
+        {
+            if (ReadProfile(node) is not { } player)
+                throw WebLoginError("InvalidProfile");
+            players.Add(player);
+        }
+
+        token.ThrowIfCancellationRequested();
+        var selected = players.Count == 1 ? players[0] : chooseProfile(players);
+        if (selected is null)
+            throw new OperationCanceledException(Lang.Text("Launch.Account.Auth.Cancelled"));
+        token.ThrowIfCancellationRequested();
+
+        var payload = new JsonObject { ["uuid"] = selected.Uuid };
+        var result = await SendLittleSkinAsync(
+            HttpRequest.CreatePost(LittleSkinRoot + "/authserver/oauth")
+                .WithContent(new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json")),
+            accessToken, token).ConfigureAwait(false);
+        if (result is not JsonObject login || ReadProfile(login["selectedProfile"]) is not { } issued ||
+            issued.Uuid != selected.Uuid || string.IsNullOrWhiteSpace(login["accessToken"]?.ToString()) ||
+            string.IsNullOrWhiteSpace(login["clientToken"]?.ToString()))
+            throw WebLoginError("InvalidResponse");
+
+        return new LoginResult(issued.Name, issued.Uuid, login["accessToken"]!.ToString(), "",
+            login["clientToken"]!.ToString(), 0);
+    }
+
+    private static async Task<JsonNode?> SendLittleSkinAsync(HttpRequestMessage request, string accessToken,
+        CancellationToken token)
+    {
+        using var response = await request.WithBearerToken(accessToken).WithHeader("Accept", "application/json")
+            .SendAsync(retryTimes: 0, cancellationToken: token).ConfigureAwait(false);
+        var body = await response.AsJsonAsync<JsonNode>(cancellationToken: token).ConfigureAwait(false);
+        if (!response.IsSuccess || body is JsonObject error &&
+            (error.ContainsKey("error") || error["code"]?.ToString() == "403"))
+        {
+            var detail = (body as JsonObject)?["errorMessage"]?.ToString() ?? response.StatusCode.ToString();
+            throw WebLoginError("Rejected", detail);
+        }
+        return body;
+    }
+
+    private static PlayerProfile? ReadProfile(JsonNode? node) =>
+        node is JsonObject profile && Guid.TryParseExact(profile["id"]?.ToString(), "N", out var uuid) &&
+        profile["name"]?.ToString() is { } name && !string.IsNullOrWhiteSpace(name)
+            ? new PlayerProfile(name, uuid.ToString("N"))
+            : null;
+
+    internal static bool IsHttps(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        string.IsNullOrEmpty(uri.UserInfo);
+
+    private static InvalidOperationException WebLoginError(string key, params object?[] args) =>
+        new(Lang.Text("Launch.Account.Auth.WebLogin." + key, args));
 
     /// <summary>
     ///     用保存的 refresh_token 静默续期。失败时返回 <see langword="null" />，由调用方回退或提示重新登录。
@@ -229,6 +343,8 @@ public static class ModYggdrasilConnect
             if (result is null || result.IsError || string.IsNullOrWhiteSpace(result.AccessToken)) return null;
 
             var (name, uuid) = ReadProfileFromIdToken(result.IdToken);
+            if (!string.IsNullOrWhiteSpace(uuid) && !string.Equals(uuid, fallbackUuid, StringComparison.OrdinalIgnoreCase))
+                return null;
             if (string.IsNullOrWhiteSpace(uuid)) uuid = fallbackUuid;
             if (string.IsNullOrWhiteSpace(name)) name = fallbackName;
             if (string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(name)) return null;
@@ -236,7 +352,7 @@ public static class ModYggdrasilConnect
             ModBase.Log($"[Auth] Yggdrasil Connect 静默续期成功（{name}）");
             return new LoginResult(name!, uuid!, result.AccessToken!,
                 string.IsNullOrWhiteSpace(result.RefreshToken) ? refreshToken : result.RefreshToken,
-                result.IdToken ?? "",
+                uuid!,
                 DateTimeOffset.UtcNow.AddSeconds(result.ExpiresIn ?? 3600).ToUnixTimeMilliseconds());
         }
         catch (OperationCanceledException)

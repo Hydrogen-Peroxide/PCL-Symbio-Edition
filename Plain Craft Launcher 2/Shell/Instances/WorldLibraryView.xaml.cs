@@ -310,7 +310,8 @@ public partial class WorldLibraryView : IRefreshable
     private void PopupVersion_Opened(object sender, EventArgs e)
     {
         AnimateVersionChevron(270d);
-        SymbioMotion.EnterDepth(PanVersionPopup, 8, .97, SymbioMotion.Pop);
+        UiAnim.RunOnce(PanVersionPopup,
+            () => SymbioMotion.EnterDepth(PanVersionPopup, 8, .97, SymbioMotion.Pop));
         Dispatcher.BeginInvoke(new Action(() => checkedVersionItem?.BringIntoView()), DispatcherPriority.Background);
     }
 

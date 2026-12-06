@@ -111,7 +111,7 @@ public partial class AppearanceSettingsView
             ComboBlurType.SelectedIndex = Config.Preference.Blur.KernelType;
             CheckLockWindowSize.Checked = Config.Preference.LockWindowSize;
             CheckDisableMotion.Checked = Config.Preference.DisableAllMotion;
-            ComboDockPlacement.SelectedIndex = Math.Clamp(Config.Preference.DockPlacement, 0, 1);
+            ComboDockPlacement.SelectedIndex = Math.Clamp(Config.Preference.DockPlacement, 0, 2);
 
             // 背景图片
             SliderBackgroundOpacity.StepValue = Config.Preference.Background.WallpaperOpacity;
@@ -280,6 +280,12 @@ public partial class AppearanceSettingsView
         var sender = (SymbioCheck)senderRaw;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.Checked);
+    }
+
+    private void ShellStyleRequested(object? sender, bool useLegacy)
+    {
+        if (useLegacy && (Window.GetWindow(this) is not FormMain main || !LegacyLauncherSwitch.TrySwitchToLegacy(main)))
+            HintService.Hint(Lang.Text("Setup.Ui.Style.SwitchFailed"), HintType.Error);
     }
 
     private void TextBoxChange(object senderRaw, RoutedEventArgs e)

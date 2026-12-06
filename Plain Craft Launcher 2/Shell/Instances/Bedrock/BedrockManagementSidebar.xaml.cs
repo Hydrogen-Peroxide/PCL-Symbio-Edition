@@ -150,7 +150,7 @@ public partial class BedrockManagementSidebar
         var launcherAccount = ModBedrockAccounts.Active;
         if (launcherAccount is not null)
         {
-            ApplyAvatar(launcherAccount.Gamertag);
+            ApplyAvatar(launcherAccount.Gamertag, launcherAccount.AvatarUrl);
             LabGamertag.Text = launcherAccount.Gamertag;
             LabAccountMail.Text = $"XUID {launcherAccount.Xuid}";
             BtnSwitchAccount.ToolTip = Lang.Text("Bedrock.Account.SwitchShort");
@@ -208,13 +208,13 @@ public partial class BedrockManagementSidebar
     }
 
     /// <summary>
-    ///     用 Windows 本地接口取到的头像替换圆形底图；取不到时回退为首字母 + 纯色底。
-    ///     图片会先缓存到本地目录，避免每次都读系统文件。
+    ///     优先显示 Xbox 游戏头像，旧账号或接口不可用时回退到 Windows 本地头像。
     /// </summary>
-    private void ApplyAvatar(string? seed)
+    private void ApplyAvatar(string? seed, string? avatarUrl = null)
     {
-        var path = ModBedrockAvatar.Resolve(seed);
-        if (path is null)
+        var xboxAvatar = string.IsNullOrWhiteSpace(avatarUrl) ? null : SymbioAvatars.Load(avatarUrl);
+        var path = xboxAvatar is null ? ModBedrockAvatar.Resolve(seed) : null;
+        if (xboxAvatar is null && path is null)
         {
             ShapeAvatar.Fill = (System.Windows.Media.Brush)FindResource("SyAccentText");
             LabAvatar.Visibility = Visibility.Visible;
@@ -223,20 +223,26 @@ public partial class BedrockManagementSidebar
 
         try
         {
-            var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-            bitmap.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache;
-            bitmap.UriSource = new Uri(path);
-            bitmap.EndInit();
-            bitmap.Freeze();
+            var bitmap = xboxAvatar;
+            if (bitmap is null)
+            {
+                var localBitmap = new System.Windows.Media.Imaging.BitmapImage();
+                localBitmap.BeginInit();
+                localBitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                localBitmap.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache;
+                localBitmap.UriSource = new Uri(path!);
+                localBitmap.EndInit();
+                localBitmap.Freeze();
+                bitmap = localBitmap;
+            }
+
             ShapeAvatar.Fill = new System.Windows.Media.ImageBrush(bitmap)
             {
                 Stretch = System.Windows.Media.Stretch.UniformToFill
             };
             
             LabAvatar.Visibility = Visibility.Collapsed;
-ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug);
+            ModBase.Log($"[Bedrock] 已载入头像：{avatarUrl ?? path}", ModBase.LogLevel.Debug);
         }
         catch (Exception ex)
         {
@@ -435,7 +441,7 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
         Grid.SetRowSpan(PanInstanceSettings, Grid.GetRowSpan(contentHost));
         if (!host.Children.Contains(PanInstanceSettings)) host.Children.Add(PanInstanceSettings);
 
-        SymbioMotion.EnterDepth(PanInstanceSettings);
+        UiAnim.RunOnce(PanInstanceSettings, () => SymbioMotion.EnterDepth(PanInstanceSettings));
     }
 
     /// <summary>关闭后把面板塞回左栏，避免影响下一次显示。</summary>

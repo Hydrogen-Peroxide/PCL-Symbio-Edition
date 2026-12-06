@@ -82,7 +82,14 @@ internal static class AccountSignIn
     public static async Task LoginWithBrowserAsync(ModYggdrasilConnect.ServerInfo info,
         Action<PCL.Core.Minecraft.IdentityModel.OAuth.DeviceCodeData> showCode)
     {
-        var result = await ModYggdrasilConnect.LoginAsync(info, showCode);
+        var result = await ModYggdrasilConnect.LoginAsync(info, showCode, profiles =>
+        {
+            var choices = profiles.Select(profile => (IMyRadio)new SymbioRadio { Text = profile.Name }).ToList();
+            var selected = ModBase.RunInUiWait(() => ModMain.MyMsgBoxSelect(choices,
+                Lang.Text("Launch.Account.Auth.WebLogin.ProfileChoiceTitle"),
+                Lang.Text("Common.Action.Continue"), Lang.Text("Common.Action.Cancel")));
+            return selected is >= 0 and < int.MaxValue && selected < profiles.Count ? profiles[selected.Value] : null;
+        });
         var name = info.Root;
         try
         {
@@ -96,7 +103,7 @@ internal static class AccountSignIn
         {
             Type = ModLaunch.McLoginType.Auth, Uuid = result.Uuid, Username = result.UserName,
             Server = info.AuthServer, ServerName = name, Name = "", Password = "",
-            AccessToken = result.AccessToken, RefreshToken = result.RefreshToken, ClientToken = result.Uuid,
+            AccessToken = result.AccessToken, RefreshToken = result.RefreshToken, ClientToken = result.ClientToken,
             Discovery = info.Discovery, OAuthClientId = info.ClientId, Expires = result.Expires, Desc = ""
         });
     }

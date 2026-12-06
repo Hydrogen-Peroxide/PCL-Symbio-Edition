@@ -3,8 +3,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PCL.Core.App;
+using PCL.Core.App.Localization;
 using PCL.Core.Multiplayer;
 using PaperConnect.Core.Entry;
 
@@ -23,19 +25,21 @@ public partial class PaperConnectWorkspaceView
     public PaperConnectWorkspaceView()
     {
         InitializeComponent();
-        ModPaperConnect.Changed += OnChanged;
         timer.Tick += (_, _) => Refresh();
-        Loaded += async (_, _) =>
+        Loaded += (_, _) =>
         {
+            ModPaperConnect.Changed += OnChanged;
             runtimeFound = ModPaperConnect.LocateEasyTier();
             TextPeers.Text = Config.Preference.PaperConnectPeers ?? string.Empty;
             CheckTun.Checked = Config.Preference.PaperConnectTunMode;
             timer.Start();
             Refresh();
-            // 页面打开时自动检测本机基岩版世界，省去手填端口
-            await AutoDetectPortAsync();
         };
-        Unloaded += (_, _) => timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            ModPaperConnect.Changed -= OnChanged;
+            timer.Stop();
+        };
     }
 
     /// <summary>增强模式（TUN）开关：只响应用户操作，避免加载配置时反复写盘。</summary>
@@ -143,6 +147,13 @@ public partial class PaperConnectWorkspaceView
         }
     }
 
+    private void Room_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !BtnJoin.IsEnabled) return;
+        e.Handled = true;
+        BtnJoin_Click(sender, e);
+    }
+
     private async void BtnJoin_Click(object sender, RoutedEventArgs e)
     {
         if (busy) return;
@@ -240,9 +251,14 @@ public partial class PaperConnectWorkspaceView
     private void Refresh()
     {
         IsEnabled = !busy;
-        CardRuntime.Visibility = runtimeFound ? Visibility.Collapsed : Visibility.Visible;
         var running = ModPaperConnect.IsRunning;
         var role = ModPaperConnect.Role;
+        var available = runtimeFound || running;
+        CardRuntime.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+        StatusRow.Visibility = running || busy || !string.IsNullOrWhiteSpace(ModPaperConnect.LastError)
+            ? Visibility.Visible : Visibility.Collapsed;
+        ActiveRoom.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        MembersSection.Visibility = ActiveRoom.Visibility;
 
         LabState.Text = role switch
         {
@@ -259,13 +275,14 @@ public partial class PaperConnectWorkspaceView
         if (!runtimeFound)
         {
             LabState.Text = "缺少联机运行文件";
-            LabDetail.Text = "PaperConnect 需要 EasyTier 运行文件。点击右侧卡片即可自动下载联机组件。";
+            LabDetail.Text = Lang.Text("Tools.Lan.Bedrock.RuntimeHint");
         }
 
-        // 缺组件也允许点：点下去会自动下载组件再继续，不再让用户先自己找运行文件
-        BtnHost.IsEnabled = !busy && !running;
-        BtnJoin.IsEnabled = !busy && !running;
+        BtnHost.IsEnabled = !busy && !running && runtimeFound;
+        BtnJoin.IsEnabled = !busy && !running && runtimeFound;
         BtnStop.IsEnabled = !busy && running;
+        BtnStop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        RoomEntryActions.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
 
         LabRoomCode.Text = role switch
         {
@@ -292,13 +309,6 @@ public partial class PaperConnectWorkspaceView
 
         BtnCopyCode.IsEnabled = !string.IsNullOrEmpty(ModPaperConnect.RoomCode);
         BtnCopyAddress.IsEnabled = !string.IsNullOrEmpty(ModPaperConnect.PlayAddress);
-
-        LabRoom.Visibility = string.IsNullOrEmpty(ModPaperConnect.RoomCode)
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        LabRoom.Text = role == ModPaperConnect.RoomRole.Host
-            ? $"联机码：{ModPaperConnect.RoomCode}"
-            : $"连接地址：{ModPaperConnect.PlayAddress}";
 
         RefreshPlayers();
     }
