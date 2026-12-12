@@ -494,7 +494,7 @@
     <sys:String x:Key="Crash.Suggestion.DuplicateMods">Each mod should be installed only once. Remove the duplicate mods and launch the game again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExportReport">When asking for help, send the crash report file instead of a photo or screenshot of this window.</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExtractedModFile">Remove extracted mod folders from the mods folder, then put the original .jar mod files there and try again.</sys:String>
-    <sys:String x:Key="Crash.Suggestion.CorruptModArchive">Use an archive tool to test the .jar files in this instance’s mods folder, starting with recently added mods. Download fresh copies of any files that fail the test and try again.</sys:String>
+    <sys:String x:Key="Crash.Suggestion.CorruptModArchive">Open the mods folder for this instance. Use the Test command in an archive tool to check the .jar files, starting with recently added mods. Redownload any files that cannot be opened or fail the test before launching the game again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.FileOrContentValidationFailed">Delete the game and related mods, then download them again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.FollowLoaderInstructions">Follow the loader messages above or in the crash report to resolve the problem.</sys:String>
     <sys:String x:Key="Crash.Suggestion.GraphicsDriver.Generic">Try updating or rolling back the graphics driver. If needed, switch to an older Java version.</sys:String>
