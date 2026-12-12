@@ -384,6 +384,7 @@
     <sys:String x:Key="Crash.Reason.DuplicateMods.Known">Duplicate mods were detected:&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.DuplicateMods.Unknown">Duplicate mods may be installed.</sys:String>
     <sys:String x:Key="Crash.Reason.ExtractedModFile">An extracted mod file was detected.</sys:String>
+    <sys:String x:Key="Crash.Reason.CorruptModArchive">Forge could not read a .jar file while scanning for mods. The file may be damaged or incomplete.</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.Generic">Fabric may have provided an error message.</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.WithDetail">Fabric provided the following error message:&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.FabricSolution.Generic">Fabric may have provided a solution.</sys:String>
@@ -493,6 +494,7 @@
     <sys:String x:Key="Crash.Suggestion.DuplicateMods">Each mod should be installed only once. Remove the duplicate mods and launch the game again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExportReport">When asking for help, send the crash report file instead of a photo or screenshot of this window.</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExtractedModFile">Remove extracted mod folders from the mods folder, then put the original .jar mod files there and try again.</sys:String>
+    <sys:String x:Key="Crash.Suggestion.CorruptModArchive">Use an archive tool to test the .jar files in this instance’s mods folder, starting with recently added mods. Download fresh copies of any files that fail the test and try again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.FileOrContentValidationFailed">Delete the game and related mods, then download them again.</sys:String>
     <sys:String x:Key="Crash.Suggestion.FollowLoaderInstructions">Follow the loader messages above or in the crash report to resolve the problem.</sys:String>
     <sys:String x:Key="Crash.Suggestion.GraphicsDriver.Generic">Try updating or rolling back the graphics driver. If needed, switch to an older Java version.</sys:String>

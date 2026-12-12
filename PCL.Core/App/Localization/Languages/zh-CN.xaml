@@ -384,6 +384,7 @@
     <sys:String x:Key="Crash.Reason.DuplicateMods.Known">检测到重复安装的模组：&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.DuplicateMods.Unknown">可能安装了重复的模组。</sys:String>
     <sys:String x:Key="Crash.Reason.ExtractedModFile">检测到已被解压的模组文件。</sys:String>
+    <sys:String x:Key="Crash.Reason.CorruptModArchive">Forge 扫描模组时无法读取某个 .jar 文件，文件可能已损坏或未下载完整。</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.Generic">Fabric 可能已经提供了错误信息。</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.WithDetail">Fabric 提供了以下错误信息：&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.FabricSolution.Generic">Fabric 可能已经提供了解决方案。</sys:String>
@@ -493,6 +494,7 @@
     <sys:String x:Key="Crash.Suggestion.DuplicateMods">每个模组只能安装一次。删除重复的模组后再启动游戏。</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExportReport">需要帮助时，请发送错误报告文件，而不是此窗口的照片或截图。</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExtractedModFile">删除 mods 文件夹中已被解压的模组文件夹，并放入完整的 .jar 模组文件后再试。</sys:String>
+    <sys:String x:Key="Crash.Suggestion.CorruptModArchive">请用压缩软件测试当前实例 mods 文件夹中的 .jar 文件，优先检查最近添加的模组。重新下载无法正常打开的文件后再试。</sys:String>
     <sys:String x:Key="Crash.Suggestion.FileOrContentValidationFailed">删除游戏及相关模组后重新下载。</sys:String>
     <sys:String x:Key="Crash.Suggestion.FollowLoaderInstructions">请根据上述原始错误信息或错误报告中的加载器提示进行处理。</sys:String>
     <sys:String x:Key="Crash.Suggestion.GraphicsDriver.Generic">尝试更新或回退显卡驱动；必要时改用更低版本的 Java。</sys:String>

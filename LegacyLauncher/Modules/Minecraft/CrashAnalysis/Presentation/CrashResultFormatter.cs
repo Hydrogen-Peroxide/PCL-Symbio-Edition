@@ -89,6 +89,11 @@ internal sealed class CrashResultFormatter
                     "Crash.Reason.ExtractedModFile",
                     "Crash.Suggestion.ExtractedModFile");
 
+            case CrashCause.CorruptModArchive:
+                return _Spec(
+                    "Crash.Reason.CorruptModArchive",
+                    "Crash.Suggestion.CorruptModArchive");
+
             case CrashCause.OutOfMemory:
                 return _Spec(
                     "Crash.Reason.OutOfMemory",
