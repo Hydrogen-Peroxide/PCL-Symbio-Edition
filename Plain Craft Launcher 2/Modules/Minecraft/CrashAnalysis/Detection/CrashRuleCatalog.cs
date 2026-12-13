@@ -69,6 +69,14 @@ internal static class CrashRuleCatalog
                 "Extracted mod jars found, loading will NOT continue"
             ],
             CrashCause.ExtractedModFile),
+        _ContainsAll(
+            DetectionPhase.Fatal,
+            CrashLogKind.Game,
+            [
+                "java.util.zip.ZipException: zip END header not found",
+                "net.minecraftforge.fml.loading.ModDirTransformerDiscoverer.visitFile("
+            ],
+            CrashCause.CorruptModArchive),
         _Contains(
             DetectionPhase.Fatal,
             CrashLogKind.Game,
