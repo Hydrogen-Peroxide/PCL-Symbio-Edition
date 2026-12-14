@@ -1,0 +1,60 @@
+<UserControl x:Class="PCL.RoomEntryPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL"
+    xmlns:controls="clr-namespace:PCL.Core.UI.Controls;assembly=PCL.Core"
+    xmlns:svg="clr-namespace:PCL.Core.UI.Controls.SvgIcon;assembly=PCL.Core">
+    <controls:WaterfallPanel LayoutMode="AutoFit" MaxItemWidth="285" ColumnSpacing="12" RowSpacing="10">
+        <Border Style="{DynamicResource LobbyActionCard}" Padding="16,12" MinHeight="140">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Viewbox Width="102" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top"
+                         Margin="0,-6,0,-4" IsHitTestVisible="False">
+                    <Canvas Width="112" Height="32" RenderOptions.EdgeMode="Aliased">
+                        <Path Fill="{DynamicResource SyAccentFill}" Opacity=".45"
+                              Data="M0,27 H8 V30 H0 Z M12,24 H20 V27 H12 Z M24,18 H30 V21 H24 Z M33,12 H39 V15 H33 Z M42,9 H51 V12 H42 Z M54,12 H60 V15 H54 Z M63,15 H69 V18 H63 Z" />
+                        <Path Fill="{DynamicResource SyAccentFill}" Opacity=".72"
+                              Data="M72,14 H80 V11 H88 V8 H96 V5 H104 V2 H112 V8 H109 V14 H106 V20 H103 V26 H100 V32 H97 V29 H94 V26 H91 V23 H88 V20 H96 V17 H99 V14 H102 V11 H96 V14 H90 V17 H84 V20 H78 V17 H72 Z" />
+                        <Path Fill="{DynamicResource SyAccentFill}" Opacity=".38" Data="M84,20 H88 V23 H91 V26 H88 V29 H84 Z" />
+                    </Canvas>
+                </Viewbox>
+                <DockPanel Margin="0,0,104,0">
+                    <svg:SvgIcon Icon="lucide/user-plus" IconBrush="{DynamicResource SyAccentText}"
+                                 Width="19" Height="19" Margin="0,0,9,0" />
+                    <TextBlock Style="{DynamicResource LobbyCardTitle}" Text="{DynamicResource Tools.Lan.Join.FriendRoom}" />
+                </DockPanel>
+                <local:SymbioTextField x:Name="TextRoom" Grid.Row="1" Margin="0,10" MinHeight="34" VerticalAlignment="Center"
+                    HintText="{DynamicResource Tools.Lan.Join.CodeHint}" AutomationProperties.Name="{DynamicResource Tools.Lan.Join.CodeHint}"
+                    KeyDown="Room_KeyDown" />
+                <local:SymbioButton x:Name="BtnJoin" Style="{DynamicResource LobbyButton}" Grid.Row="2" MinHeight="34" ColorType="Highlight"
+                    Text="{DynamicResource Tools.Lan.Join}" />
+            </Grid>
+        </Border>
+        <Border Style="{DynamicResource LobbyActionCard}" Padding="0" MinHeight="140">
+            <Grid>
+                <Border Background="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusOverlay}" Opacity=".065" />
+                <ContentControl ContentTemplate="{StaticResource SyPixelLandscape}" Width="114" HorizontalAlignment="Right"
+                                VerticalAlignment="Top" Margin="0,5,12,0" Focusable="False" IsHitTestVisible="False" />
+                <Grid Margin="16,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,114,0">
+                        <svg:SvgIcon Icon="lucide/gamepad-2" IconBrush="{DynamicResource SyAccentText}"
+                                     Width="19" Height="19" Margin="0,0,9,0" />
+                        <TextBlock Style="{DynamicResource LobbyCardTitle}" Text="{DynamicResource Tools.Lan.Host.World}" />
+                    </DockPanel>
+                    <TextBlock Grid.Row="1" Text="{DynamicResource Tools.Lan.Host.Caption}" VerticalAlignment="Center"
+                               Margin="0,15,0,6" Foreground="{DynamicResource SyTextSecondary}" TextWrapping="Wrap" />
+                    <local:SymbioButton x:Name="BtnHost" Style="{DynamicResource LobbyButton}" Grid.Row="2" MinHeight="34" Text="{DynamicResource Tools.Lan.Host}" />
+                </Grid>
+            </Grid>
+        </Border>
+    </controls:WaterfallPanel>
+</UserControl>

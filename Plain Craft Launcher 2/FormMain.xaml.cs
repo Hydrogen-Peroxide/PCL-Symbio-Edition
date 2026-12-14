@@ -225,7 +225,7 @@ public partial class FormMain
             ModAnimation.EndStartupGate();
             isWindowLoadFinished = true;
             if (Config.Preference.UseLegacyShell && Application.Current.MainWindow == this)
-                LegacyLauncherSwitch.TrySwitchToLegacy(this);
+                LegacyLauncherSwitch.TrySwitchToLegacy(this, isStartup: true);
             ModBase.Log($"[System] DPI：{ModBase.dpi}，系统版本：{Environment.OSVersion.VersionString}，PCL 位置：{Basics.ExecutablePath}");
         }));
         ModMain.TimerMainStart();
@@ -639,6 +639,8 @@ public partial class FormMain
                 ((IRefreshable)pageLeft).Refresh();
             if (pageRight is IRefreshable)
                 ((IRefreshable)pageRight).Refresh();
+            else
+                InlineHomepageRefresh?.Refresh();
             return;
         }
 
@@ -1330,6 +1332,7 @@ public partial class FormMain
         ToolsSaves = 4,
         ToolsDeviceInfo = 6,
         ToolsSchematic = 7,
+        ToolsNetwork = 8,
         ToolsTest = 3,
 
         VersionOverall = 0,
@@ -1838,24 +1841,13 @@ public partial class FormMain
         }
     }
 
-    private DispatcherTimer? workspaceDelay;
     private int workspaceTransition;
-
-    private int CancelWorkspaceTransition()
-    {
-        workspaceDelay?.Stop();
-        workspaceDelay = null;
-        return ++workspaceTransition;
-    }
 
     private void ReturnToShellHome()
     {
-        CancelWorkspaceTransition();
+        workspaceTransition++;
         if (PanMainRight.Child is WorkspacePage previous)
-        {
-            previous.PageOnExit();
-            previous.PageOnForceExit();
-        }
+            previous.DetachFromWorkspace();
         PanMainLeft.Child = PanMainRight.Child = null;
         pageLeft = null;
         pageRight = null;
@@ -1875,23 +1867,19 @@ public partial class FormMain
 
     private void TransitionWorkspace(WorkspaceSidebar? sidebar, WorkspacePage target, bool replaceSidebar)
     {
-        var version = CancelWorkspaceTransition();
-        var outgoing = PanMainRight.Child as WorkspacePage;
-        outgoing?.PageOnExit();
-        if (replaceSidebar)
-        {
-            (PanMainLeft.Child as WorkspaceSidebar)?.TriggerHideAnimation();
-            pageLeft = sidebar;
-        }
+        var version = ++workspaceTransition;
+        if (replaceSidebar) pageLeft = sidebar;
         pageRight = target;
 
-        void Attach()
+        // 等当前输入事件结束再换树，同一轮连点只挂载最后一页。
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (version != workspaceTransition) return;
             ModAnimation.AniBeginControl();
             try
             {
-                outgoing?.PageOnForceExit();
+                (PanMainRight.Child as WorkspacePage)?.DetachFromWorkspace();
+                if (version != workspaceTransition) return;
                 if (replaceSidebar)
                 {
                     PanMainLeft.Child = sidebar;
@@ -1921,24 +1909,7 @@ public partial class FormMain
                 target.PageOnEnter();
                 BtnExtraBack.ShowRefresh();
             }));
-        }
-
-        var speed = ModAnimation.aniSpeed;
-        if (outgoing is null || !MotionPreferences.AllowsAnimation || speed is <= 0 or >= 200)
-        {
-            Attach();
-            return;
-        }
-
-        var delay = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(110 / speed) };
-        workspaceDelay = delay;
-        delay.Tick += (_, _) =>
-        {
-            delay.Stop();
-            if (ReferenceEquals(workspaceDelay, delay)) workspaceDelay = null;
-            Attach();
-        };
-        delay.Start();
+        }));
     }
 
     /// <summary>

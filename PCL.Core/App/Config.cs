@@ -89,6 +89,7 @@ public static partial class Config
             [ConfigItem<int>("ToolDownloadTranslateV2", 1)] public partial int NameFormatV2 { get; set; }
             [ConfigItem<bool>("ToolDownloadIgnoreQuilt", true)] public partial bool IgnoreQuilt { get; set; }
             [ConfigItem<bool>("ToolDownloadAutoInstallDependencies", true)] public partial bool AutoInstallDependencies { get; set; }
+            [ConfigItem<bool>("ToolCheckLocalModDependencies", true)] public partial bool CheckLocalModDependencies { get; set; }
             [ConfigItem<bool>("ToolDownloadClipboard", false)] public partial bool ReadClipboard { get; set; }
             [ConfigItem<int>("ToolDownloadMod", 1)] public partial int CompSourceSolution { get; set; }
             [ConfigItem<int>("ToolModLocalNameStyle", 0)] public partial int UiCompNameSolution { get; set; }
@@ -293,6 +294,12 @@ public static partial class Config
             /// 传说中的主题选择，但是没卵用。
             /// </summary>
             [ConfigItem<int>("UiLauncherTheme", 0, ConfigSource.Local)] public partial int ThemeSelected { get; set; }
+
+            [ConfigItem<SymbioColorScheme>("UiSymbioColorScheme", SymbioColorScheme.FollowTheme, ConfigSource.Local)]
+            public partial SymbioColorScheme ShellColorScheme { get; set; }
+
+            [ConfigItem<string>("UiSymbioCustomColor", "#4C7DDF", ConfigSource.Local)]
+            public partial string ShellCustomColor { get; set; }
         }
 
         /// <summary>

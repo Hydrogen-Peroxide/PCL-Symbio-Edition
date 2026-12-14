@@ -1,6 +1,4 @@
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace PCL;
 
@@ -19,6 +17,14 @@ public partial class MultiplayerLobbyView
         SelectEdition(initialBedrock);
     }
 
+    internal static (FrameworkElement View, Action<bool> SelectEdition) CreateForLegacy(bool initialBedrock)
+    {
+        var lobby = new MultiplayerLobbyView(initialBedrock);
+        lobby.EditionTabs.Visibility = Visibility.Collapsed;
+        lobby.Margin = new Thickness(0, 10, 0, 0);
+        return (lobby, lobby.SelectEdition);
+    }
+
     private void BtnJava_Click(object sender, RoutedEventArgs e) => SelectEdition(false);
 
     private void BtnBedrock_Click(object sender, RoutedEventArgs e) => SelectEdition(true);
@@ -34,27 +40,7 @@ public partial class MultiplayerLobbyView
         if (changed) LobbyScroll.ScrollToTop();
 
         if (!changed || !IsLoaded) return;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (!ReferenceEquals(activeEditionView, nextView)) return;
-
-            var transform = new TranslateTransform(0, 10);
-            ContentHost.Opacity = 0;
-            ContentHost.RenderTransform = transform;
-            ContentHost.RenderTransformOrigin = new Point(.5, .08);
-
-            var duration = new Duration(TimeSpan.FromMilliseconds(220));
-            var storyboard = new Storyboard();
-            var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = new QuadraticEase() };
-            var rise = new DoubleAnimation(10, 0, duration) { EasingFunction = new QuadraticEase() };
-            Storyboard.SetTarget(fade, ContentHost);
-            Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
-            Storyboard.SetTarget(rise, transform);
-            Storyboard.SetTargetProperty(rise, new PropertyPath(TranslateTransform.YProperty));
-            storyboard.Children.Add(fade);
-            storyboard.Children.Add(rise);
-            storyboard.Completed += (_, _) => ContentHost.RenderTransform = null;
-            storyboard.Begin();
-        }));
+        SymbioMotion.Reset(ContentHost);
+        SymbioMotion.EnterDepth(ContentHost, 8, 1, SymbioMotion.Pop);
     }
 }

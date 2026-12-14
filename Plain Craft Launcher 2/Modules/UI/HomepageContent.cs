@@ -13,6 +13,8 @@ internal static class HomepageContent
         States.UI.SavedHomepageUrl = "";
         States.UI.SavedHomepageVersion = "";
         Interlocked.Increment(ref revision);
-        ModBase.RunInUi(() => RefreshRequested?.Invoke());
+        NotifySettingsChanged();
     }
+
+    public static void NotifySettingsChanged() => ModBase.RunInUi(() => RefreshRequested?.Invoke());
 }

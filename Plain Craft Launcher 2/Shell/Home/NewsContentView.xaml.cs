@@ -1,4 +1,5 @@
-using PCL.Core.ViewModel.Homepage;
+using System.Windows;
+using PCL.Core.Model.Tools.News;
 
 namespace PCL;
 
@@ -7,6 +8,8 @@ public partial class NewsContentView : WorkspacePage
     public NewsContentView()
     {
         InitializeComponent();
-        DataContext = new NewsViewModel();
     }
+
+    internal FrameworkElement? FindArticle(NewsItem article) =>
+        Articles.ItemContainerGenerator.ContainerFromItem(article) as FrameworkElement;
 }

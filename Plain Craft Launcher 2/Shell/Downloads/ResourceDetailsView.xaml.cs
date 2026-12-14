@@ -584,7 +584,7 @@ public partial class ResourceDetailsView
 
     private void BtnIntroCopy_Click(object sender, EventArgs e)
     {
-        ModBase.ClipboardSet(_compItem.LabTitle.Text + _compItem.LabTitleRaw.Text);
+        BtnIntroCopy.CopyText(_compItem.LabTitle.Text + _compItem.LabTitleRaw.Text);
     }
 
     private void BtnFavorites_Click(object sender, EventArgs e)
@@ -595,7 +595,7 @@ public partial class ResourceDetailsView
     private void BtnIntroLinkCopy_Click(object sender, EventArgs e)
     {
         ModComp.CompClipboard.currentText = _project.Website;
-        ModBase.ClipboardSet(_project.Website);
+        BtnIntroLinkCopy.CopyText(_project.Website);
     }
 
     // 翻译简介

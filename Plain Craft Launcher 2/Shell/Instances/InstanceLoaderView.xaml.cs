@@ -2463,7 +2463,7 @@ public partial class InstanceLoaderView : IWorkspaceBackAction
             {
                 foreach (JsonObject item in (IEnumerable)stack.Tag)
                     stack.Children.Add(
-                        ModDownloadLib.LabyModDownloadListItem(item, (a, b) => this.LabyMod_Selected((dynamic)a, b)));
+                        ModDownloadLib.LabyModDownloadListItem(item, (a, b) => LabyMod_Selected((SelectionRow)a, b)));
             };
         }
         catch (Exception ex)
@@ -2479,10 +2479,17 @@ public partial class InstanceLoaderView : IWorkspaceBackAction
     // 选择与清除
     public void LabyMod_Selected(SelectionRow sender, EventArgs e)
     {
-        selectedLabyModChannel = ((dynamic)sender.Tag)("channel").ToString();
-        selectedLabyModCommitRef = ((dynamic)sender.Tag)("commitReference").ToString();
-        selectedLabyModVersion =
-            ((dynamic)sender.Tag)("version").ToString() + (selectedLabyModChannel == "snapshot" ? " " + Lang.Text("Download.Version.Type.Snapshot") : " " + Lang.Text("Download.Version.Type.Stable"));
+        if (sender.Tag is not JsonObject release) return;
+        var channel = release["channel"]?.ToString();
+        var commitRef = release["commitReference"]?.ToString();
+        var version = release["version"]?.ToString();
+        if (channel is not ("production" or "snapshot") || string.IsNullOrWhiteSpace(commitRef) ||
+            string.IsNullOrWhiteSpace(version)) return;
+
+        selectedLabyModChannel = channel;
+        selectedLabyModCommitRef = commitRef;
+        selectedLabyModVersion = version + " " + Lang.Text(channel == "snapshot"
+            ? "Download.Version.Type.Snapshot" : "Download.Version.Type.Stable");
         selectedLoaderName = "LabyMod";
         CardLabyMod.IsSwapped = true;
         ReloadSelected();

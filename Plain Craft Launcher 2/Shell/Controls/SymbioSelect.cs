@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -17,28 +18,30 @@ public sealed class SymbioSelect : ComboBox
     public event TextChangedEventHandler? TextChanged;
 
     private SymbioTextField? editor;
-    private Popup? popup;
-    private FrameworkElement? dropDown;
+    private FrameworkElement? chevron;
+    private FrameworkElement? selectionText;
 
     public override void OnApplyTemplate()
     {
         if (editor is not null) editor.ValidatedTextChanged -= NotifyText;
-        if (popup is not null) popup.Opened -= Popup_Opened;
         base.OnApplyTemplate();
         editor = GetTemplateChild("PART_EditableTextBox") as SymbioTextField;
         if (editor is not null) editor.ValidatedTextChanged += NotifyText;
-
-        // 下拉以前是纯 IsOpen 绑定，弹出没有任何过渡；这里接上统一的 EnterDepth
-        popup = GetTemplateChild("PART_Popup") as Popup;
-        dropDown = popup?.Child as FrameworkElement;
-        if (popup is not null) popup.Opened += Popup_Opened;
+        chevron = GetTemplateChild("DropDownChevron") as FrameworkElement;
+        selectionText = GetTemplateChild("SelectionText") as FrameworkElement;
+        UpdateChevron(immediate: true);
     }
 
-    private void Popup_Opened(object? sender, EventArgs e)
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
-        if (dropDown is null) return;
-        dropDown.RenderTransformOrigin = new Point(0.5, 0);
-        UiAnim.RunOnce(dropDown, () => SymbioMotion.EnterDepth(dropDown, 6, .97, SymbioMotion.Pop));
+        base.OnPropertyChanged(e);
+        if (e.Property == IsDropDownOpenProperty) UpdateChevron();
+    }
+
+    private void UpdateChevron(bool immediate = false)
+    {
+        if (chevron is not null)
+            SymbioMotion.SpringRotate(chevron, IsDropDownOpen ? 180 : 0, MotionTokens.Reveal, immediate);
     }
 
     private void NotifyText(object sender, RoutedEventArgs e)
@@ -50,10 +53,35 @@ public sealed class SymbioSelect : ComboBox
     protected override void OnSelectionChanged(SelectionChangedEventArgs e)
     {
         base.OnSelectionChanged(e);
-        if (IsLoaded && !ModAnimation.AniExitsAnyControl()) ModMain.RaiseCustomEvent(this);
+        if (!IsLoaded || ModAnimation.AniExitsAnyControl()) return;
+        if (!IsEditable && selectionText is { IsVisible: true } caption &&
+            e.RemovedItems.Count != 0 && e.AddedItems.Count != 0 && MotionPreferences.AllowsAnimation)
+        {
+            SymbioMotion.Stop(caption, "reveal");
+            caption.Opacity = .25;
+            var offset = SymbioMotion.Translate(caption);
+            SymbioMotion.Reveal(caption, true, value => offset.Y = 8 * (1 - Math.Clamp(value, 0, 1)),
+                MotionTokens.Reveal);
+        }
+        ModMain.RaiseCustomEvent(this);
     }
 
     protected override DependencyObject GetContainerForItemOverride() => new SelectOption();
+}
+
+public sealed class SymbioDropDownPopup : Popup
+{
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        // 在 WPF 处理窗口显隐前读取设置，让原生弹出层管理键盘和鼠标捕获。
+        if (e.Property == IsOpenProperty)
+            SetCurrentValue(PopupAnimationProperty,
+                PlacementTarget is FrameworkElement { IsLoaded: true, IsVisible: true } &&
+                MotionPreferences.AllowsAnimation && !ModAnimation.AniExitsAnyControl()
+                    ? PopupAnimation.Fade
+                    : PopupAnimation.None);
+        base.OnPropertyChanged(e);
+    }
 }
 
 public sealed class SelectOption : ComboBoxItem

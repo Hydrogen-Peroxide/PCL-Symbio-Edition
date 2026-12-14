@@ -2894,6 +2894,9 @@ public static class ModBase
     ///     设置剪贴板。将在另一线程运行，且不会抛出异常。
     /// </summary>
     public static void ClipboardSet(string text, bool showSuccessHint = true)
+        => ClipboardSet(text, showSuccessHint, null);
+
+    internal static void ClipboardSet(string text, bool showSuccessHint, Action? onSuccess)
     {
         RunInThread(() =>
         {
@@ -2919,8 +2922,12 @@ public static class ModBase
                         userSummary: Lang.Text("Common.Hint.CopyFailed"));
                 }
 
-            if (success && showSuccessHint)
-                RunInUi(() => HintService.Hint(Lang.Text("Common.Hint.Copied"), HintType.Success));
+            if (success && (showSuccessHint || onSuccess is not null))
+                RunInUi(() =>
+                {
+                    if (showSuccessHint) HintService.Hint(Lang.Text("Common.Hint.Copied"), HintType.Success);
+                    onSuccess?.Invoke();
+                });
         });
     }
 

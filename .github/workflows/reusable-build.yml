@@ -1,4 +1,4 @@
-name: Build (Reusable)
+﻿name: Build (Reusable)
 
 permissions:
   contents: read
@@ -74,13 +74,8 @@ jobs:
           PCL_GITHUB_SHA: ${{ github.sha }}
           PCL_CNB_TOKEN: ${{ secrets.CNB_READ_TOKEN }}
         run: |
-          dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" \
-          -p:Configuration=${{ inputs.configuration }} -p:Platform=${{ inputs.architecture }} \
-          -p:DeleteExistingFiles=true -o ./artifact --no-self-contained
-
-      - name: Bundle classic UI into launcher
+          ./scripts/publish-launcher.ps1 -PublishDir ./artifact -Configuration "${{ inputs.configuration }}" -Platform "${{ inputs.architecture }}"
         shell: pwsh
-        run: ./scripts/pack-legacy-ui.ps1 -PublishDir ./artifact
 
       - name: Upload the Build Artifact
         uses: actions/upload-artifact@v7

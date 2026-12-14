@@ -21,7 +21,7 @@
             </local:SettingsCard>
             <local:SettingsCard Icon="lucide/gauge" Header="{DynamicResource Setup.Misc.System.MaxFps}"
                                 Description="{DynamicResource Setup.Misc.System.MaxFps.ToolTip}" ActionWidth="240">
-                <local:SymbioSlider x:Name="SliderAniFPS" Tag="UiAniFPS" MaxValue="59" Value="59" Change="SliderChange" />
+                <local:SymbioSlider x:Name="SliderAniFPS" Tag="UiAniFPS" MaxValue="239" Change="SliderChange" />
             </local:SettingsCard>
             <local:SettingsCard Icon="lucide/scroll-text" Header="{DynamicResource Setup.Misc.System.MaxLogLines}"
                                 Description="{DynamicResource Setup.Misc.System.MaxLogLines.ToolTip}" ActionWidth="240">

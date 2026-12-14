@@ -229,15 +229,14 @@ public partial class InstanceCapturesView : IRefreshable
                 };
                 btnDelete.Click += (s, ev) => BtnDelete_Click((SymbioIconTextAction)s, ev);
                 stackPanel.Children.Add(btnDelete);
-                var btnCopy = new SymbioIconTextAction
+                var btnCopy = new CopyFeedbackButton
                 {
                     Name = "BtnCopy",
                     Text = Lang.Text("Common.Action.Copy"),
                     LogoScale = 0.8d,
-                    SvgIcon = "lucide/copy",
                     Tag = i
                 };
-                btnCopy.Click += (s, ev) => BtnCopy_Click((SymbioIconTextAction)s, ev);
+                btnCopy.Click += (_, ev) => BtnCopy_Click(btnCopy, ev);
                 stackPanel.Children.Add(btnCopy);
                 PanList.Children.Add(myCard);
                 myCard.Opacity = 0d;
@@ -271,7 +270,7 @@ public partial class InstanceCapturesView : IRefreshable
         }
     }
 
-    private string GetPathFromSender(SymbioIconTextAction sender)
+    private string GetPathFromSender(Button sender)
     {
         return (string)sender.Tag;
     }
@@ -301,7 +300,7 @@ public partial class InstanceCapturesView : IRefreshable
         }
     }
 
-    private void BtnCopy_Click(SymbioIconTextAction sender, EventArgs e)
+    private void BtnCopy_Click(CopyFeedbackButton sender, EventArgs e)
     {
         var imagePath = GetPathFromSender(sender);
         if (File.Exists(imagePath))
@@ -312,7 +311,7 @@ public partial class InstanceCapturesView : IRefreshable
                 {
                     ModBase.Log("[Screenshot] 尝试复制" + imagePath + "到剪贴板");
                     Clipboard.SetImage(new BitmapImage(new Uri(imagePath)));
-                    HintService.Hint(Lang.Text("Instance.Screenshot.CopiedToClipboard"));
+                    if (!sender.ShowCopied()) HintService.Hint(Lang.Text("Instance.Screenshot.CopiedToClipboard"));
                     tryTime = 6;
                     return;
                 }

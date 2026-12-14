@@ -4,9 +4,7 @@
     本地构建 PCL Symbio Edition，并按 CI 的方式把密钥编译进程序集。
 
 .DESCRIPTION
-    CI（.github/workflows/reusable-build.yml）通过环境变量注入密钥：只有当
-    PCL_WRITE_SECRET 存在时，源生成器 EnvironmentInteropGenerator 才会把所有
-    PCL_* 环境变量编译进程序集。
+    与 CI 共用发布脚本。PCL_WRITE_SECRET=1 时，源生成器只编译启动器需要的配置。
 
     直接在本地执行 dotnet publish 时若没有设置 PCL_WRITE_SECRET，产物中不含任何
     密钥，此时基岩版 GDK（.msixvc）解包会因缺少内容密钥（CIK）而失败。
@@ -24,7 +22,7 @@
     在 local-secrets.ps1 中添加 $env:PCL_CNB_TOKEN = '<令牌>'。
 
 .PARAMETER Configuration
-    Release（默认）或 Debug。
+    Release（默认）、Beta 或 Debug。
 
 .PARAMETER Platform
     x64（默认）或 ARM64。
@@ -36,7 +34,7 @@
     缺少 CIK 时直接报错退出，而不是仅警告。
 
 .PARAMETER Force
-    构建前清理两个项目的 obj/bin。更换密钥后需要清理，否则可能复用旧的生成代码。
+    构建前清理两个项目的 obj/bin。常规密钥变更会自动触发重新编译。
 
 .EXAMPLE
     $env:PCL_BEDROCK_RELEASE_CIK = '<96 位十六进制字符串>'
@@ -47,7 +45,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Release', 'Debug')]
+    [ValidateSet('Release', 'Beta', 'Debug')]
     [string]$Configuration = 'Release',
 
     [ValidateSet('x64', 'ARM64')]
@@ -86,6 +84,7 @@ $localSecrets = Join-Path $root 'local-secrets.ps1'
 if (Test-Path $localSecrets) {
     $secretContent = Get-Content $localSecrets -Raw
     foreach ($match in [regex]::Matches($secretContent, '\$env:(PCL_[A-Za-z0-9_]+)\s*=\s*([''"])([^''"]+)\2')) {
+        if ($match.Groups[1].Value -eq 'PCL_GITHUB_TOKEN') { continue }
         Set-Item -Path ("env:" + $match.Groups[1].Value) -Value $match.Groups[3].Value
     }
 }
@@ -105,9 +104,6 @@ if ($missingCik.Count -gt 0) {
     if ($RequireBedrockCik) { throw $message }
     Write-Warning $message
 }
-
-# 源生成器只读取 PCL_* 环境变量，必须先开启写入开关
-$env:PCL_WRITE_SECRET = '1'
 
 # 与 CI 保持一致：写入当前提交 SHA（缺失时留空）
 if ([string]::IsNullOrWhiteSpace($env:PCL_GITHUB_SHA)) {
@@ -143,52 +139,9 @@ $outPath = if ([System.IO.Path]::IsPathRooted($OutputDir)) { $OutputDir } else {
 
 Write-Host "构建配置：$Configuration / $Platform"
 Write-Host "输出目录：$outPath"
-$injectedSecrets = @(
-    [Environment]::GetEnvironmentVariables().Keys |
-        Where-Object { $_ -like 'PCL_*' -and $_ -ne 'PCL_WRITE_SECRET' -and -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
-)
-Write-Host "已注入密钥：$(if ($injectedSecrets.Count -gt 0) { $injectedSecrets -join '、' } else { '无' })"
 if ($missingCik.Count -gt 0) { Write-Host "缺少密钥：$($missingCik -join '、')" }
-
-# 必须关闭编译服务器复用：EnvironmentInteropGenerator 读取的是「编译器进程」的环境变量，
-# 常驻的 VBCSCompiler 会沿用启动时的旧环境，导致密钥被静默地漏注入（产物能跑，但登录/解包全失败）。
-& $dotnetPath publish 'Plain Craft Launcher 2/Plain Craft Launcher 2.csproj' `
-    "-p:Configuration=$Configuration" `
-    "-p:Platform=$Platform" `
-    '-p:DeleteExistingFiles=true' `
-    '-p:UseSharedCompilation=false' `
-    '-o' $outPath `
-    '--no-self-contained'
-
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish 失败，退出码 $LASTEXITCODE"
-}
-
-# 密钥在产物里是混淆过的（按 64 位分块 + SHA-256 掩码），直接搜明文必然搜不到。
-# 这里用与源生成器相同的算法算出该密钥的种子（16 位十六进制，以 UTF-16 字符串留在程序集里）来确认确实注入。
+& (Join-Path $root 'scripts/publish-launcher.ps1') -PublishDir $outPath -Configuration $Configuration -Platform $Platform -Dotnet $dotnetPath
 $builtExe = Join-Path $outPath 'Plain Craft Launcher 2.exe'
-$probeName = @($injectedSecrets | Where-Object { $_ -notlike '*_CIK' }) | Select-Object -First 1
-if ((Test-Path $builtExe) -and $probeName) {
-    $probeKey = $probeName.Substring(4) # 去掉 PCL_ 前缀，与源生成器保持一致
-    $plainBytes = [System.Text.Encoding]::UTF8.GetBytes([string][Environment]::GetEnvironmentVariable($probeName))
-    $plainHex = -join ($plainBytes | ForEach-Object { $_.ToString('X2') })
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $seedHash = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("PCLSE_SECRET_V1|$probeKey|$plainHex"))
-    }
-    finally {
-        $sha.Dispose()
-    }
-
-    $seed = -join ($seedHash[0..7] | ForEach-Object { $_.ToString('X2') })
-    $binaryText = [System.Text.Encoding]::Unicode.GetString([System.IO.File]::ReadAllBytes($builtExe))
-    if ($binaryText.Contains($seed)) {
-        Write-Host '密钥校验：已写入产物（混淆形式）'
-    }
-    else {
-        Write-Warning '密钥校验失败：产物中未找到注入的密钥种子，请确认构建时 VBCSCompiler 未被复用（清理 obj 后重试）。'
-    }
-}
 
 Write-Host "构建完成：$outPath"
 

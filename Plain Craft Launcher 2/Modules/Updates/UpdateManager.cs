@@ -15,7 +15,9 @@ public static class UpdateManager
     /// <summary>
     ///     CNB 国内镜像仓库，作为国内更新通道使用。
     /// </summary>
-    private const string CnbRepo = "PCL-Symbio/PCL-Symbio-Edition";
+    internal const string CnbRepo = "PCL-Symbio/PCL-Symbio-Edition";
+    internal const string GitHubOwner = "Hydrogen-Peroxide";
+    internal const string GitHubRepo = "PCL-Symbio-Edition";
 
     private static UpdatesWrapperModel _remoteServer;
 
@@ -38,7 +40,7 @@ public static class UpdateManager
             preferred = LauncherUpdateSource.CnbFirst;
         }
 
-        var github = new UpdatesGitHubModel("Hydrogen-Peroxide", "PCL-Symbio-Edition");
+        var github = new UpdatesGitHubModel(GitHubOwner, GitHubRepo);
         var cnb = new UpdatesCnbModel(CnbRepo);
 
         List<IUpdateSource> sources = preferred switch

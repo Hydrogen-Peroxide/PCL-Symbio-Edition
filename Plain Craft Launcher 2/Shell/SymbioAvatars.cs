@@ -7,8 +7,6 @@ namespace PCL;
 /// <summary>Loads the avatar images the shell and the account page show for Java profiles and Bedrock accounts.</summary>
 internal static class SymbioAvatars
 {
-    private static readonly Dictionary<string, ImageSource?> BedrockCache = new();
-
     /// <summary>The cached skin head of a Java profile, if the launcher has already rendered it.</summary>
     public static ImageSource? Java(ModProfile.McProfile? profile)
     {
@@ -17,21 +15,11 @@ internal static class SymbioAvatars
         return File.Exists(file) ? Load(file) : null;
     }
 
-    /// <summary>The Xbox game avatar for a Bedrock account, with the Windows picture as fallback.</summary>
-    public static ImageSource? Bedrock(string? gamertag, string? avatarUrl = null)
+    public static ImageSource? Bedrock(ModBedrockAccounts.Entry entry)
     {
-        if (string.IsNullOrWhiteSpace(gamertag) && string.IsNullOrWhiteSpace(avatarUrl)) return null;
-        var cacheKey = $"{gamertag}|{avatarUrl}";
-        if (BedrockCache.TryGetValue(cacheKey, out var cached)) return cached;
-        var image = string.IsNullOrWhiteSpace(avatarUrl) ? null : Load(avatarUrl);
-        if (image is null && !string.IsNullOrWhiteSpace(gamertag))
-        {
-            var path = ModBedrockAvatar.Resolve(gamertag);
-            image = path is null ? null : Load(path);
-        }
-
-        BedrockCache[cacheKey] = image;
-        return image;
+        if (entry.Avatar is { } image) return image;
+        ModBedrockAccounts.QueueAvatar(entry);
+        return null;
     }
 
     public static ImageSource? Load(string source)

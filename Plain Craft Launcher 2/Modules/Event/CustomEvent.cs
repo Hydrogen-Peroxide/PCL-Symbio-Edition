@@ -173,7 +173,8 @@ namespace PCL
         /// </summary>
         private static void _Refresh(string arg, EventType _)
         {
-            if (ModMain.frmMain?.pageRight is IRefreshable refreshable)
+            var main = ModMain.frmMain;
+            if ((main?.InlineHomepageRefresh ?? main?.pageRight as IRefreshable) is { } refreshable)
             {
                 ModBase.RunInUiWait(() => refreshable.Refresh());
                 if (string.IsNullOrEmpty(arg))

@@ -1,0 +1,12 @@
+<local:MyPageLeft x:Class="PCL.PageLanLeft"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="clr-namespace:PCL">
+    <StackPanel x:Name="PanItem" Margin="0,12,0,0">
+        <!-- 侧栏入场会占用列表项的 RenderTransform，悬停时只做颜色和透明度动画。 -->
+        <local:MyListItem x:Name="ItemJava" Type="RadioBox" IsScaleAnimationEnabled="False" MinPaddingRight="35" Height="36"
+                          Title="{DynamicResource Download.Left.Java}" LogoScale="0.98" SvgIcon="lucide/boxes" />
+        <local:MyListItem x:Name="ItemBedrock" Type="RadioBox" IsScaleAnimationEnabled="False" MinPaddingRight="35" Height="36"
+                          Title="{DynamicResource Download.Left.BedrockVersion}" LogoScale="0.98" SvgIcon="lucide/box" />
+    </StackPanel>
+</local:MyPageLeft>

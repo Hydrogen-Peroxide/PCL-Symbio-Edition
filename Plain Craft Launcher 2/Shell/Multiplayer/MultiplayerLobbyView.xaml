@@ -2,54 +2,80 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:PCL"
+    xmlns:svg="clr-namespace:PCL.Core.UI.Controls.SvgIcon;assembly=PCL.Core"
     PanScroll="{Binding ElementName=LobbyScroll}">
     <local:WorkspacePage.Resources>
-        <Style x:Key="LobbyEditionTab" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{DynamicResource SyTextSecondary}" />
+        <Style x:Key="LobbyButton" TargetType="local:SymbioButton" BasedOn="{StaticResource SyActionButton}">
+            <Style.Resources>
+                <Style TargetType="TextBlock" />
+            </Style.Resources>
+        </Style>
+        <Style x:Key="LobbyActionCard" TargetType="Border">
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="CornerRadius" Value="{StaticResource SyRadiusOverlay}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource SyFrostFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SyFrostEdge}" />
+        </Style>
+        <Style x:Key="LobbyCardTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SyText}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="LobbyDetailsToggle" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource SyFocusVisual}" />
+            <Setter Property="Foreground" Value="{DynamicResource SyText}" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Grid Background="Transparent" MinHeight="32">
-                            <Border x:Name="TabFace" CornerRadius="6" Padding="12,4" Margin="0,0,0,3">
-                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
-                            </Border>
-                            <Border x:Name="Indicator" Height="2" Width="22" VerticalAlignment="Bottom"
-                                    CornerRadius="1" Background="{DynamicResource SyAccentText}" Visibility="Hidden" />
-                        </Grid>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Face" Background="{DynamicResource SyFrostFill}" CornerRadius="{StaticResource SyRadiusOverlay}"
+                                BorderBrush="{DynamicResource SyFrostEdge}" BorderThickness="1" MinHeight="40">
+                            <Grid>
+                                <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusOverlay}" />
+                                <DockPanel Margin="14,6">
+                                    <svg:SvgIcon Icon="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource SyIcon}" />
+                                    <Path x:Name="Arrow" DockPanel.Dock="Right" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                          VerticalAlignment="Center" Data="M0,0 L5,5 L10,0" RenderTransformOrigin=".5,.5" />
+                                    <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" Margin="9,0" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Grid>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabFace" Property="Background" Value="{DynamicResource SySubtleHover}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource SyFrostHover}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource SyText}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource SyAccentFill}" />
+                                <Setter TargetName="Arrow" Property="RenderTransform">
+                                    <Setter.Value><RotateTransform Angle="180" /></Setter.Value>
+                                </Setter>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="LobbyActionCard" TargetType="Border">
-            <Setter Property="Padding" Value="16,12" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource SyFrostFill}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SyFrostEdge}" />
-        </Style>
     </local:WorkspacePage.Resources>
-    <ScrollViewer x:Name="LobbyScroll" local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}"
-                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="16,4,16,10" MaxWidth="780">
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                <RadioButton x:Name="BtnJava" Style="{StaticResource LobbyEditionTab}"
+    <Grid MaxWidth="848" Margin="20,2,20,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Border x:Name="EditionTabs" BorderBrush="{DynamicResource SyDivider}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+            <WrapPanel>
+                <RadioButton x:Name="BtnJava" Style="{StaticResource SyWorkspaceTab}" Tag="lucide/monitor"
                              Content="{DynamicResource Tools.Lan.Edition.Java}" ToolTip="{DynamicResource Tools.Lan.Edition.JavaHint}"
                              Click="BtnJava_Click" />
-                <RadioButton x:Name="BtnBedrock" Style="{StaticResource LobbyEditionTab}" Margin="4,0,0,0"
+                <RadioButton x:Name="BtnBedrock" Style="{StaticResource SyWorkspaceTab}" Tag="lucide/box" Margin="6,0,0,0"
                              Content="{DynamicResource Tools.Lan.Edition.Bedrock}" ToolTip="{DynamicResource Tools.Lan.Edition.BedrockHint}"
                              Click="BtnBedrock_Click" />
-            </StackPanel>
-            <ContentControl x:Name="ContentHost" HorizontalContentAlignment="Stretch" />
-        </StackPanel>
-    </ScrollViewer>
+            </WrapPanel>
+        </Border>
+        <ScrollViewer Grid.Row="1" x:Name="LobbyScroll" local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ContentControl x:Name="ContentHost" Margin="0,0,6,12" HorizontalContentAlignment="Stretch" />
+        </ScrollViewer>
+    </Grid>
 </local:WorkspacePage>

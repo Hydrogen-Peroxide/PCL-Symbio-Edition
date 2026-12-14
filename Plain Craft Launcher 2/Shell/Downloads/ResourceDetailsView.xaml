@@ -23,15 +23,13 @@
                                                 BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="1"
                                                 SvgIcon="lucide/globe"
                                                 Margin="0,0,3,0" HorizontalAlignment="Left" />
-                        <local:SymbioIconTextAction x:Name="BtnIntroCopy"
+                        <local:CopyFeedbackButton x:Name="BtnIntroCopy"
                                                 Text="{DynamicResource Download.Comp.Detail.CopyName}"
                                                 BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="1"
-                                                SvgIcon="lucide/copy"
                                                 Margin="0,0,3,0" HorizontalAlignment="Left" />
-                        <local:SymbioIconTextAction x:Name="BtnIntroLinkCopy"
+                        <local:CopyFeedbackButton x:Name="BtnIntroLinkCopy"
                                                 Text="{DynamicResource Download.Comp.Detail.CopyLink}"
                                                 BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="1"
-                                                SvgIcon="lucide/copy"
                                                 Margin="0,0,3,0" HorizontalAlignment="Left" />
                         <local:SymbioIconTextAction x:Name="BtnTranslate"
                                                 Text="{DynamicResource Download.Comp.Detail.TranslateDescription}"

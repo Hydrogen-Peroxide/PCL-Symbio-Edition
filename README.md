@@ -182,6 +182,7 @@ dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
 - [PCL](https://github.com/Meloong-Git/PCL) — 原作者 龙腾猫跃
 - [PCL CE](https://github.com/PCL-Community/PCL-CE) — 社区维护分支，本项目的直接上游
 - [PCL Living Fork](https://github.com/DDZmumo/PCL-Living-Fork) — DDZmumo 维护的 PCL 分支，百宝箱彩蛋的查找、下载与切换流程改写自其 `SymbioLauncherSwitch`（MPL-2.0）
+- 启动器动效参考了 [UI Moments](https://github.com/guanmo-ai/ui-moments) 的 Leaf Tabs、Ripple Pad、Ink Switch、Tide Progress、Copy Button、Like Burst、Stroke Checklist、Odometer Stepper、Download Ring、Signal Return、Paper Fold、Code Shake、Notch Slider、Detent Dial、Plan Picker、Flip Coin、Step Track、Bell Toggle、Magnet Grid、Jelly Cube、Scrub Wave 和 Domino Row。
 - [BedrockBoot](https://github.com/Round-Studio/BedrockBoot) 与 [BedrockLauncher.Core](https://github.com/Round-Studio/BedrockLauncher.Core) — Round Studio 开发的基岩版项目（GPL-3.0），本项目基岩版安装、解密与启动方案的移植参考，来源与适用范围见 [NOTICE](NOTICE)
 - [BLoader](https://github.com/Chlna6666/BLoader) — Chlna6666 开发的基岩版 Mod 加载器（GPL-3.0），随启动器分发并注入，许可证见 [THIRD-PARTY/BLoader/LICENSE](<Plain Craft Launcher 2/THIRD-PARTY/BLoader/LICENSE>)
 - [LeviLamina](https://github.com/LiteLDev/LeviLamina) 与 [lip](https://github.com/LiteLDev/lip) — 按游戏版本通过官方 lip 安装的 LeviLamina 客户端（LGPL-3.0 / GPL-3.0），不随本项目分发

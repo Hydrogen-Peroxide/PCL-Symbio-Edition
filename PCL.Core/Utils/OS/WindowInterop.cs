@@ -40,6 +40,32 @@ public static partial class WindowInterop
     // Get the primary monitor handle
     private const int MONITOR_DEFAULTTOPRIMARY = 1;
 
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetDC(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial int GetDeviceCaps(IntPtr dc, int index);
+
+    public static int GetPrimaryRefreshRate()
+    {
+        const int verticalRefresh = 116;
+        var dc = GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero) return 60;
+        try
+        {
+            var rate = GetDeviceCaps(dc, verticalRefresh);
+            // 某些虚拟显示驱动用 0 或 1 表示未知刷新率。
+            return rate > 1 ? rate : 60;
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, dc);
+        }
+    }
+
     [LibraryImport("shcore.dll", EntryPoint = "GetDpiForMonitor")]
     private static partial int GetDpiForMonitor(
         IntPtr hMonitor,

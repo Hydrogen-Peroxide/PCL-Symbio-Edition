@@ -7,7 +7,7 @@
                    PanScroll="{Binding ElementName=PanBack}">
     <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="{StaticResource SePageScrollMargin}" Grid.IsSharedSizeScope="True">
-            <local:WorkspaceCard Margin="0,15" Title="{DynamicResource Tools.Test.Title}">
+            <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Tools.Test.Title}">
                 <WrapPanel Margin="25,40,21,5" ItemHeight="50">
                     <local:SymbioButton x:Name="BtnClear" MinWidth="120" Text="{DynamicResource Tools.Test.Clean.Title}"
                                     ToolTip="{DynamicResource Tools.Test.Clean.ToolTip}" Margin="0,0,15,15"

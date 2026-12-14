@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using PCL.Core.App;
 using PCL.Core.App.Configuration;
 using PCL.Core.UI;
@@ -44,14 +45,19 @@ public partial class AppearanceSettingsView
     });
 
     public new bool isLoaded;
+    private Color? _savedShellCustomColor;
+    private Color? _draftShellCustomColor;
+    private bool _updatingShellColor;
 
     public AppearanceSettingsView()
     {
         InitializeComponent();
+        LoadShellColorOptions();
         Loaded += AppearanceSettingsView_Loaded;
         Loaded += (_, _) =>
         {
             ModSetup.AppearanceOptionsChanged += RefreshAppearanceOptions;
+            LocalizationService.LanguageChanged += LoadShellColorOptions;
             ShellNavigation.VisibilityChanged += RefreshVisibility;
             LauncherBackground.CatalogChanged += RefreshBackgroundOptions;
             ModVideoBack.GamingStateChanged += RefreshVideoState;
@@ -61,7 +67,9 @@ public partial class AppearanceSettingsView
         };
         Unloaded += (_, _) =>
         {
+            ShellCustomColorPopup.IsOpen = false;
             ModSetup.AppearanceOptionsChanged -= RefreshAppearanceOptions;
+            LocalizationService.LanguageChanged -= LoadShellColorOptions;
             ShellNavigation.VisibilityChanged -= RefreshVisibility;
             LauncherBackground.CatalogChanged -= RefreshBackgroundOptions;
             ModVideoBack.GamingStateChanged -= RefreshVideoState;
@@ -149,7 +157,7 @@ public partial class AppearanceSettingsView
                 Config.Preference.Homepage.SelectedPresetConfig.Reset();
             }
 
-            ((SymbioRadio)FindName("RadioCustomType" + Config.Preference.Homepage.Type)).Checked = true;
+            (FindName("RadioCustomType" + Config.Preference.Homepage.Type) as SymbioRadio ?? RadioCustomType0).Checked = true;
             TextCustomNet.Text = Config.Preference.Homepage.CustomUrl;
             RefreshAppearanceOptions();
 
@@ -214,6 +222,8 @@ public partial class AppearanceSettingsView
 
     private void RefreshAppearanceOptions()
     {
+        if (_savedShellCustomColor != SymbioPalette.CustomColor) LoadShellColorOptions();
+        else RefreshShellColorSelection();
         PanBlurValue.Visibility = Config.Preference.Blur.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         var title = ThemeService.CurrentTheme == ColorTheme.HmclBlue ? 4 : (int)Config.Preference.WindowTitleType;
         CheckLogoLeft.Visibility = title == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -233,6 +243,102 @@ public partial class AppearanceSettingsView
         CustomEventService.SetEventType(HintCustom, homepage == 2 ? EventType.OpenUrl : EventType.None);
         CustomEventService.SetEventData(HintCustom, homepage == 2
             ? "https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/wiki" : "");
+    }
+
+    private void LoadShellColorOptions()
+    {
+        var color = SymbioPalette.CustomColor;
+        ShellColorOptions.ItemsSource = SymbioPalette.GetOptions().ToArray();
+        if (_savedShellCustomColor != color)
+        {
+            _savedShellCustomColor = color;
+            SetShellCustomColorDraft(color, formatHex: true);
+        }
+        RefreshShellColorSelection();
+    }
+
+    private void RefreshShellColorSelection()
+    {
+        var scheme = SymbioPalette.SelectedScheme;
+        ShellColorOptions.SelectedValue = scheme;
+        var isCustom = scheme == SymbioColorScheme.Custom;
+        if (!isCustom) ShellCustomColorPopup.IsOpen = false;
+        ShellCustomColorEditor.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShellColorOptions_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ListBox { IsLoaded: true, SelectedValue: SymbioColorScheme scheme } ||
+            ModAnimation.AniExitsAnyControl() || scheme == SymbioPalette.SelectedScheme) return;
+        Config.Preference.Theme.ShellColorScheme = scheme;
+    }
+
+    private void SetShellCustomColorDraft(Color color, bool formatHex)
+    {
+        _updatingShellColor = true;
+        try
+        {
+            if (formatHex) ShellCustomColorHex.Text = SymbioPalette.FormatColor(color);
+            ShellVisualColorPicker.SelectedColor = color;
+        }
+        finally { _updatingShellColor = false; }
+
+        UpdateShellCustomColorPreview(color);
+    }
+
+    private void UpdateShellCustomColorPreview(Color? color)
+    {
+        _draftShellCustomColor = color;
+        ShellCustomColorError.Visibility = color is null ? Visibility.Visible : Visibility.Collapsed;
+        ShellCustomColorApply.IsEnabled = color is { } value && value != _savedShellCustomColor;
+        if (color is { } preview) ShellCustomColorPreview.Background = SymbioPalette.CreateCustomSwatch(preview);
+    }
+
+    private void ShellCustomColorHex_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_updatingShellColor) return;
+        if (SymbioPalette.TryParseColor(ShellCustomColorHex.Text, out var color))
+            SetShellCustomColorDraft(color, formatHex: false);
+        else
+            UpdateShellCustomColorPreview(null);
+    }
+
+    private void ShellCustomColorPickerButton_Click(object sender, RoutedEventArgs e) =>
+        ShellCustomColorPopup.IsOpen = !ShellCustomColorPopup.IsOpen;
+
+    private void ShellCustomColorPopup_Opened(object? sender, EventArgs e) => ShellVisualColorPicker.FocusColorPlane();
+
+    private void ShellCustomColorPopup_Closed(object? sender, EventArgs e) => ShellVisualColorPicker.ResetInteraction();
+
+    private void ShellVisualColorPicker_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        ShellCustomColorPopup.IsOpen = false;
+        ShellCustomColorPickerButton.Focus();
+    }
+
+    private void ShellVisualColorPicker_ColorPicked(object? sender, EventArgs e)
+    {
+        if (_updatingShellColor || _savedShellCustomColor is null) return;
+        SetShellCustomColorDraft(ShellVisualColorPicker.SelectedColor, formatHex: true);
+    }
+
+    private void ShellCustomColorHex_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        ApplyShellCustomColor();
+    }
+
+    private void ShellCustomColorApply_Click(object sender, RoutedEventArgs e) => ApplyShellCustomColor();
+
+    private void ApplyShellCustomColor()
+    {
+        if (_draftShellCustomColor is not { } color) return;
+        ShellCustomColorPopup.IsOpen = false;
+        if (_savedShellCustomColor == color) SetShellCustomColorDraft(color, formatHex: true);
+        else Config.Preference.Theme.ShellCustomColor = SymbioPalette.FormatColor(color);
     }
 
     private void RefreshVisibility()

@@ -15,7 +15,7 @@
             <RowDefinition />
         </Grid.RowDefinitions>
         <!-- Fixed page header: title and section jump links -->
-        <StackPanel Margin="36,24,36,4" MaxWidth="1000">
+        <StackPanel Margin="36,6,36,4" MaxWidth="1000">
             <TextBlock Style="{StaticResource SyPageTitle}" Margin="0,0,0,8" Text="{DynamicResource Setup.Left.Item.Ui}" />
             <WrapPanel Margin="-8,0,0,0">
                 <local:SymbioButton Tag="CardLauncher" Text="{DynamicResource Setup.Ui.Basic.Title}"
@@ -50,6 +50,97 @@
                         <local:SelectOption Content="{DynamicResource Setup.Ui.Theme.Dark}" />
                         <local:SelectOption Content="{DynamicResource Setup.Ui.Theme.FollowSystem}" /> <!-- default -->
                     </local:SymbioSelect>
+                </local:SettingsCard>
+                <local:SettingsCard Icon="lucide/palette" Stacked="True"
+                                    Header="{DynamicResource Setup.Ui.SymbioColor.Title}"
+                                    Description="{DynamicResource Setup.Ui.SymbioColor.Description}">
+                    <StackPanel>
+                        <ListBox x:Name="ShellColorOptions" SelectedValuePath="Scheme" SelectionChanged="ShellColorOptions_SelectionChanged"
+                                 AutomationProperties.Name="{DynamicResource Setup.Ui.SymbioColor.Title}"
+                                 KeyboardNavigation.DirectionalNavigation="Contained">
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter />
+                                </ControlTemplate>
+                            </ListBox.Template>
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Width" Value="104" />
+                                    <Setter Property="Margin" Value="0,0,6,6" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SyText}" />
+                                    <Setter Property="FocusVisualStyle" Value="{StaticResource SyFocusVisual}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    <Setter Property="ToolTip" Value="{Binding Name}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="SwatchCard" Background="{DynamicResource SyControl}"
+                                                        BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="2"
+                                                        CornerRadius="{StaticResource SyRadiusControl}" Padding="6">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="SwatchCard" Property="Background" Value="{DynamicResource SyControlHover}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="SwatchCard" Property="BorderBrush" Value="{DynamicResource SyAccentFill}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Border Height="22" CornerRadius="4" Background="{Binding Swatch}" />
+                                        <TextBlock Text="{Binding Name}" Margin="0,5,0,0"
+                                                   FontSize="{StaticResource SyFontCaption}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel x:Name="ShellCustomColorEditor" Visibility="Collapsed" Margin="0,6,0,0">
+                            <WrapPanel>
+                                <Button x:Name="ShellCustomColorPickerButton" Style="{StaticResource SyButton}" Padding="7,0,10,0"
+                                        MinHeight="34" Margin="0,0,8,4" Click="ShellCustomColorPickerButton_Click"
+                                        AutomationProperties.Name="{DynamicResource Setup.Ui.SymbioColor.Pick}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="ShellCustomColorPreview" Width="29" Height="20" CornerRadius="3"
+                                                BorderThickness="1" BorderBrush="{DynamicResource SyControlStroke}" Margin="0,0,7,0"
+                                                ToolTip="{DynamicResource Setup.Ui.SymbioColor.Preview}" />
+                                        <TextBlock Text="{DynamicResource Setup.Ui.SymbioColor.Pick}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <local:SymbioTextField x:Name="ShellCustomColorHex" Width="116" MinHeight="34" Margin="0,0,8,4"
+                                                       HintText="{DynamicResource Setup.Ui.SymbioColor.HexPlaceholder}"
+                                                       AutomationProperties.Name="{DynamicResource Setup.Ui.SymbioColor.Hex}"
+                                                       TextChanged="ShellCustomColorHex_TextChanged"
+                                                       PreviewKeyDown="ShellCustomColorHex_KeyDown" />
+                                <local:SymbioButton x:Name="ShellCustomColorApply" Padding="12,5" MinHeight="34" Margin="0,0,0,4"
+                                                    Text="{DynamicResource Setup.Ui.SymbioColor.Apply}"
+                                                    Click="ShellCustomColorApply_Click" />
+                            </WrapPanel>
+                            <TextBlock x:Name="ShellCustomColorError" Visibility="Collapsed" Margin="0,2,0,4"
+                                       Text="{DynamicResource Setup.Ui.SymbioColor.InvalidHex}"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource SyCritical}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <Popup x:Name="ShellCustomColorPopup" PlacementTarget="{Binding ElementName=ShellCustomColorPickerButton}"
+                                   Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True"
+                                   Opened="ShellCustomColorPopup_Opened" Closed="ShellCustomColorPopup_Closed">
+                                <local:SymbioColorPicker x:Name="ShellVisualColorPicker" ColorPicked="ShellVisualColorPicker_ColorPicked"
+                                                         PreviewKeyDown="ShellVisualColorPicker_KeyDown" />
+                            </Popup>
+                        </StackPanel>
+                    </StackPanel>
                 </local:SettingsCard>
                 <local:SettingsExpander Icon="lucide/sparkles" Header="{DynamicResource Setup.Ui.Theme.LightColor}" IsExpanded="True">
                     <local:SettingsExpander.HeaderAction>

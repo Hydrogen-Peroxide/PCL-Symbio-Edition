@@ -16,6 +16,12 @@ public class FolderPathValidatorTest
     [DataRow(@" C:\Test ", false)]
     [DataRow(@"C:\不该 (fe~3", false)]
     [DataRow(@"C:\CON\AUX", false)]
+    [DataRow(@"C:\Games\aux", false)]
+    [DataRow(@"C:\Games\CoN.txt\world", false)]
+    [DataRow(@"C:/Games/Lpt1.save.zip", false)]
+    [DataRow(@"C:\Games\CONSOLE\AUXiliary", true)]
+    [DataRow(@".\Games\..\Instances", true)]
+    [DataRow(@"\\server\share\NUL", false)]
     [DataRow(@"C:\权御天下\关注洛天依LuoTianyi0712谢谢喵!!!", true)]
     [DataRow(@"C:\初音ミクの消失\关注初音未来初音ミクHatsuneMiku0831谢谢喵!!!", true)]
     public void TestFolderPathValidate(string folderPath, bool expected)

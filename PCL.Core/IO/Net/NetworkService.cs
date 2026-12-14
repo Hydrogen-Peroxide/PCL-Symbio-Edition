@@ -54,6 +54,7 @@ public partial class NetworkService
 
     public const string ModrinthApi = "modrinth_api";
 
+    public const string DownloadProbe = "download_probe";
 
     #endregion
     
@@ -74,6 +75,13 @@ public partial class NetworkService
         // 默认的 HTTP Client
         
         services.AddHttpClient(Default);
+        services.AddHttpClient(DownloadProbe).ConfigurePrimaryHttpMessageHandler(() =>
+        {
+            var handler = _GetSocketsHttpHandler();
+            // 读完样本即关闭响应，避免服务器忽略 Range 时继续读安装包。
+            handler.MaxResponseDrainSize = 0;
+            return handler;
+        });
         
         // CurseForge
 

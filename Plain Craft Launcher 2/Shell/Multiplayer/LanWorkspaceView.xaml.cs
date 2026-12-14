@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Threading;
 using PCL.Core.App.Localization;
 
@@ -136,20 +135,13 @@ public partial class LanWorkspaceView
 
     private async void BtnJoin_Click(object sender, RoutedEventArgs e) => await EnterRoomAsync(false);
 
-    private async void Room_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter || !BtnJoin.IsEnabled) return;
-        e.Handled = true;
-        await EnterRoomAsync(false);
-    }
-
     private async Task EnterRoomAsync(bool host)
     {
-        if (_busy || !(host ? BtnHost : BtnJoin).IsEnabled) return;
-        var room = (host ? HostRoom.Text : TextRoom.Text).Trim();
+        if (_busy || !(host ? RoomEntryActions.BtnHost : RoomEntryActions.BtnJoin).IsEnabled) return;
+        var room = (host ? HostRoom.Text : RoomEntryActions.TextRoom.Text).Trim();
         if (!host && room.Length == 0)
         {
-            TextRoom.Focus();
+            RoomEntryActions.TextRoom.Focus();
             HintService.Hint(Lang.Text("Tools.Lan.RoomRequired"), HintType.Info);
             return;
         }
@@ -249,7 +241,7 @@ public partial class LanWorkspaceView
             BtnStop.Visibility = StatusRow.Visibility;
             BtnStop.IsEnabled = !_busy;
             BtnWeb.IsEnabled = running;
-            BtnHost.IsEnabled = BtnJoin.IsEnabled = available && !inRoom && !_busy;
+            RoomEntryActions.BtnHost.IsEnabled = RoomEntryActions.BtnJoin.IsEnabled = available && !inRoom && !_busy;
             BtnCancelRoom.IsEnabled = inRoom && !_busy;
             CardRuntime.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
             BtnRuntime.IsEnabled = !available && !_busy;
@@ -265,8 +257,8 @@ public partial class LanWorkspaceView
     private void SetButtons()
     {
         BtnStop.IsEnabled = false;
-        BtnHost.IsEnabled = false;
-        BtnJoin.IsEnabled = false;
+        RoomEntryActions.BtnHost.IsEnabled = false;
+        RoomEntryActions.BtnJoin.IsEnabled = false;
         BtnCancelRoom.IsEnabled = false;
         BtnRuntime.IsEnabled = false;
     }
@@ -310,14 +302,12 @@ public partial class LanWorkspaceView
     private void BtnCopyCode_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_roomCode)) return;
-        ModBase.ClipboardSet(_roomCode);
-        HintService.Hint(Lang.Text("Tools.Lan.Copied", _roomCode), HintType.Success);
+        BtnCopyCode.CopyText(_roomCode);
     }
 
     private void BtnCopyAddress_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_address)) return;
-        ModBase.ClipboardSet(_address);
-        HintService.Hint(Lang.Text("Tools.Lan.Copied", _address), HintType.Success);
+        BtnCopyAddress.CopyText(_address);
     }
 }

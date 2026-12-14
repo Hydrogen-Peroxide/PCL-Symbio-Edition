@@ -103,7 +103,7 @@ public static class BLoaderXUserLogin
         return new LoginResult(session, null, credential);
     }
 
-    /// <summary>按 BedrockBoot 的方式读取当前 Xbox 账号的游戏头像。</summary>
+    /// <summary>读取当前 Xbox 账号的游戏头像地址。</summary>
     public static async Task<string?> GetGameDisplayPicAsync(BLoaderXUserBridge.Session session,
         CancellationToken cancellationToken = default)
     {
@@ -112,31 +112,30 @@ public static class BLoaderXUserLogin
             string.IsNullOrWhiteSpace(session.XblToken)) return null;
 
         var endpoint = $"https://profile.xboxlive.com/users/xuid({Uri.EscapeDataString(session.XblXuid)})" +
-                       "/profile/settings?settings=Gamertag,GameDisplayPicRaw";
+                       "/profile/settings?settings=GameDisplayPicRaw";
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         request.Headers.TryAddWithoutValidation("Authorization", $"XBL3.0 x={session.XblUhs};{session.XblToken}");
-        request.Headers.TryAddWithoutValidation("x-xbl-contract-version", "3");
-        request.Headers.TryAddWithoutValidation("Accept-Language", "zh-CN");
+        request.Headers.TryAddWithoutValidation("x-xbl-contract-version", "2");
         request.Headers.TryAddWithoutValidation("User-Agent", AndroidUserAgent);
 
         using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) return null;
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return ReadGameDisplayPic(await JsonNode.ParseAsync(stream, cancellationToken: cancellationToken)
+            .ConfigureAwait(false), session.XblXuid);
+    }
 
-        var root = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
-        var profile = root?["profileUsers"]?.AsArray().FirstOrDefault()?.AsObject();
-        var settings = profile?["settings"]?.AsArray();
-        var value = settings?.FirstOrDefault(item =>
-            string.Equals(item?["id"]?.ToString(), "GameDisplayPicRaw", StringComparison.Ordinal))?["value"]?.ToString();
-        if (string.IsNullOrWhiteSpace(value)) return null;
-
-        var resized = value.Replace("w=64", "w=424", StringComparison.OrdinalIgnoreCase)
-            .Replace("w=208", "w=424", StringComparison.OrdinalIgnoreCase)
-            .Replace("h=64", "h=424", StringComparison.OrdinalIgnoreCase)
-            .Replace("h=208", "h=424", StringComparison.OrdinalIgnoreCase);
-        if (resized.Contains("format=", StringComparison.OrdinalIgnoreCase)) return resized;
-
-        var separator = resized.Contains('?', StringComparison.Ordinal) ? '&' : '?';
-        return $"{resized}{separator}format=png&w=424&h=424";
+    internal static string? ReadGameDisplayPic(JsonNode? response, string xuid)
+    {
+        if (response is not JsonObject root || root["profileUsers"] is not JsonArray profiles) return null;
+        var profile = profiles.OfType<JsonObject>().FirstOrDefault(user =>
+            string.Equals(user["id"]?.ToString(), xuid, StringComparison.Ordinal));
+        if (profile?["settings"] is not JsonArray settings) return null;
+        var value = settings.OfType<JsonObject>().FirstOrDefault(item =>
+            string.Equals(item["id"]?.ToString(), "GameDisplayPicRaw", StringComparison.Ordinal))?["value"]?.ToString();
+        // 保留 CDN 返回的查询参数，避免修改已有尺寸或签名后无法下载。
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri.AbsoluteUri : null;
     }
 
     private static async Task<(BLoaderXUserBridge.Session Session, SisuCredential Credential)> BuildSessionAsync(

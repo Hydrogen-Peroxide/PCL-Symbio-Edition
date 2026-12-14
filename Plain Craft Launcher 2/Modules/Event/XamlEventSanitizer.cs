@@ -1,4 +1,7 @@
+using System.IO;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace PCL
 {
@@ -29,16 +32,10 @@ namespace PCL
         [GeneratedRegex(@"<local:CustomEvent\s+[^>]*?\bType\s*=\s*""([^""]+)""[^>]*>")]
         private static partial Regex LocalCustomEventOpenTagRegex();
 
-        [GeneratedRegex(@"<Setter\b[^>]*?\bProperty\s*=\s*""local:CustomEventService\.EventType""[^>]*?\bValue\s*=\s*""([^""]+)""[^>]*(?:/\s*>|>\s*</Setter\s*>)")]
-        private static partial Regex SetterEventTypePropertyFirstRegex();
-
-        [GeneratedRegex(@"<Setter\b[^>]*?\bValue\s*=\s*""([^""]+)""[^>]*?\bProperty\s*=\s*""local:CustomEventService\.EventType""[^>]*(?:/\s*>|>\s*</Setter\s*>)")]
-        private static partial Regex SetterEventTypeValueFirstRegex();
-
         public static SanitizeResult Sanitize(string xaml)
         {
             var result = new SanitizeResult();
-            var sanitized = xaml;
+            var sanitized = SanitizeSetters(xaml, result);
 
             sanitized = EventTypeAttributeRegex().Replace(sanitized, match =>
             {
@@ -83,12 +80,6 @@ namespace PCL
                 }
                 return match.Value;
             });
-
-            sanitized = SetterEventTypePropertyFirstRegex().Replace(sanitized, match =>
-                _ReplaceSetter(match, match.Groups[1].Value, result));
-
-            sanitized = SetterEventTypeValueFirstRegex().Replace(sanitized, match =>
-                _ReplaceSetter(match, match.Groups[1].Value, result));
 
             RemoveElementsForTypes(result.UnsupportedTypesFound, ref sanitized);
             RemoveElementsForTypes(result.UnrecognizedTypes, ref sanitized);
@@ -155,13 +146,53 @@ namespace PCL
             return ReplaceEventType(match, rawValue, result);
         }
 
-        private static string _ReplaceSetter(Match match, string rawValue, SanitizeResult result)
+        private static string SanitizeSetters(string xaml, SanitizeResult result)
         {
-            if (_IsBadType(rawValue, result))
-                return "";
-            if (EventTypeMapper.TryToEnglish(rawValue, out var englishName))
-                return match.Value.Replace($"Value=\"{rawValue}\"", $"Value=\"{englishName}\"");
-            return match.Value;
+            if (!xaml.Contains("Setter", StringComparison.Ordinal) ||
+                (!xaml.Contains("EventType", StringComparison.Ordinal) && !xaml.Contains("EventData", StringComparison.Ordinal)))
+                return xaml;
+
+            // 旧控件升级可能给 WPF 节点加前缀，按命名空间识别才能保留样式中的事件。
+            using var reader = XmlReader.Create(new StringReader(xaml), new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null
+            });
+            var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            var changed = false;
+            foreach (var setter in document.Descendants(presentation + "Setter").ToList())
+            {
+                if (setter.Attribute("Property") is not { } property) continue;
+                var name = property.Value.Trim();
+                if (name is "EventType" or "EventData" && ViewMarkupNames.IsLauncherNamespace(setter.GetNamespaceOfPrefix("local")))
+                {
+                    name = property.Value = "local:CustomEventService." + name;
+                    changed = true;
+                }
+
+                var separator = name.IndexOf(':');
+                if (separator <= 0 || name[(separator + 1)..] != "CustomEventService.EventType" ||
+                    !ViewMarkupNames.IsLauncherNamespace(setter.GetNamespaceOfPrefix(name[..separator]))) continue;
+
+                var attribute = setter.Attribute("Value");
+                var element = setter.Element(presentation + "Setter.Value");
+                var rawValue = attribute?.Value ?? (element is { HasElements: false } ? element.Value : null);
+                if (string.IsNullOrWhiteSpace(rawValue)) continue;
+                rawValue = rawValue.Trim();
+                if (_IsBadType(rawValue, result))
+                {
+                    setter.Remove();
+                    changed = true;
+                }
+                else if (EventTypeMapper.TryToEnglish(rawValue, out var englishName))
+                {
+                    if (attribute is not null) attribute.Value = englishName;
+                    else element!.Value = englishName;
+                    changed = true;
+                }
+            }
+            return changed ? document.ToString(SaveOptions.DisableFormatting) : xaml;
         }
 
         private static string RemoveElementsWithEventType(string xaml, string eventTypeValue, List<string> trackingList)

@@ -58,10 +58,12 @@ public partial class DownloadTasksView
                 GetCard(failure.Id, failure.Name).ShowFailure(failure.Details);
 
             var percent = visible.Length == 0 ? 1d : Math.Clamp(visible.Average(task => task.Progress), 0d, 1d);
-            TotalProgress.Text = Lang.Number(percent, percent > 0.999999d ? "P0" : "P2");
-            TransferRate.Text = ModBase.GetString(active.Length == 0 ? 0 : ModNet.NetManager.Speed) + "/s";
+            TotalProgress.Update(percent, Lang.Number(percent, percent > 0.999999d ? "P0" : "P2"));
+            TotalProgressBar.Value = percent;
+            var speed = active.Length == 0 ? 0 : ModNet.NetManager.Speed;
+            TransferRate.Update(speed, ModBase.GetString(speed) + "/s");
             var remaining = active.Length == 0 ? 0 : ModNet.NetManager.FileRemain;
-            PendingFiles.Text = remaining < 0 ? "0*" : Lang.Number(remaining, "N0");
+            PendingFiles.Update(remaining, remaining < 0 ? "0*" : Lang.Number(remaining, "N0"));
             TransferThreads.Text = Lang.Number(active.Length == 0 ? 0 : ModNet.NetManager.ThreadCount, "N0") + " / " +
                                    Lang.Number(ModNet.NetTaskThreadLimit, "N0");
 

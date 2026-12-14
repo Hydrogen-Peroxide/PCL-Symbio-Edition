@@ -182,6 +182,19 @@ internal static class SymbioMotion
     public static void SpringTranslateY(FrameworkElement element, double target, SpringParameters? spring = null) =>
         Spring(element, "ty", () => Translate(element).Y, v => Translate(element).Y = v, target, spring);
 
+    public static void Shake(FrameworkElement element)
+    {
+        if (!element.IsVisible || !MotionPreferences.AllowsAnimation || ModAnimation.AniExitsAnyControl()) return;
+        var offset = Translate(element);
+        const string channel = "invalidInput";
+        Stop(element, channel);
+        Spring(element, channel, () => 0, value =>
+        {
+            var progress = Math.Clamp(value, 0, 1);
+            offset.X = 7 * (1 - progress) * Math.Sin(6 * Math.PI * progress);
+        }, 1, new SpringParameters(.45, 1, .002, .02));
+    }
+
     public static void SpringScale(FrameworkElement element, double target, SpringParameters? spring = null, bool immediate = false) =>
         Spring(element, "scale", () => Scale(element).ScaleX, v => { var s = Scale(element); s.ScaleX = s.ScaleY = v; },
             target, spring, immediate);

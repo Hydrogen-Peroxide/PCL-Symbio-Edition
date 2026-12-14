@@ -405,6 +405,7 @@ public static class ModComp
                 {
                     try
                     {
+                        bool added = false;
                         if (hasFavs)
                         {
                             i.Favs.Remove(project.Id);
@@ -412,11 +413,12 @@ public static class ModComp
                         }
                         else
                         {
-                            i.Favs.Add(project.Id);
+                            added = i.Favs.Add(project.Id);
                             HintService.Hint(Lang.Text("Download.Comp.Detail.Favorites.Add", project.TranslatedName, i.Name), HintType.Success);
                         }
 
                         Save();
+                        if (added && pos is IconActionButton button) button.PlayFavoriteBurst();
                     }
                     catch (Exception ex)
                     {

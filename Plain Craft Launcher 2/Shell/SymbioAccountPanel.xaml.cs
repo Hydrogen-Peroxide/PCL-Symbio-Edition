@@ -6,14 +6,9 @@ using System.Windows.Threading;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
 using PCLLF.Wpf.Motion;
-using SvgIconControl = PCL.Core.UI.Controls.SvgIcon.SvgIcon;
 
 namespace PCL;
 
-/// <summary>
-///     Account page of the Symbio shell, laid out like a Fluent settings page: the current account and the
-///     account kinds on the left, the accounts of the selected kind as rows on the right. Account actions use the same profile store as the launcher.
-/// </summary>
 public partial class SymbioAccountPanel
 {
     private enum AccountKind { Microsoft, Offline, Auth, Bedrock }
@@ -34,13 +29,19 @@ public partial class SymbioAccountPanel
     private ModYggdrasilConnect.ServerInfo? discoveredServer;
     private string? resolvedServer;
     private CancellationTokenSource? serverProbe;
+    private CancellationTokenSource? microsoftLogin;
     private int loginRevision;
     private bool signingIn;
 
     public SymbioAccountPanel()
     {
         InitializeComponent();
-        Loaded += (_, _) => Refresh(true);
+        Loaded += (_, _) =>
+        {
+            ModBedrockAccounts.AvatarChanged += OnBedrockAvatarChanged;
+            Refresh(true);
+        };
+        Unloaded += (_, _) => ModBedrockAccounts.AvatarChanged -= OnBedrockAvatarChanged;
     }
 
     public void OpenLogin(ModLaunch.McLoginType type, string? server = null)
@@ -71,7 +72,9 @@ public partial class SymbioAccountPanel
 
     public void PlayPageTransition()
     {
-        if (IsLoaded) StaggeredEntrance.Play(AccountItems.Children.OfType<UIElement>());
+        if (!IsLoaded || loginOpen) return;
+        SymbioMotion.Reset(ListHost);
+        SymbioMotion.EnterDepth(ListHost, 8, 1, SymbioMotion.Pop);
     }
 
     #region List
@@ -92,97 +95,56 @@ public partial class SymbioAccountPanel
 
     private void Refresh(bool animate)
     {
-        BtnMicrosoft.Tag = kind == AccountKind.Microsoft ? "Selected" : null;
-        BtnOffline.Tag = kind == AccountKind.Offline ? "Selected" : null;
-        BtnAuth.Tag = kind == AccountKind.Auth ? "Selected" : null;
-        BtnBedrock.Tag = kind == AccountKind.Bedrock ? "Selected" : null;
-
-        (ListTitle.Text, ListDetail.Text, BtnAddText.Text) = kind switch
-        {
-            AccountKind.Offline => ("离线账号", "使用玩家名创建本地档案，不需要联网验证。", "添加离线账号"),
-            AccountKind.Auth => ("外置账号", "通过第三方验证服务器（如 LittleSkin）登录。", "添加外置账号"),
-            AccountKind.Bedrock => ("基岩版账号", "用于基岩版 GDK 启动的 Xbox 身份。", "登录基岩版"),
-            _ => ("正版账号", "使用 Microsoft 账号登录 Minecraft Java 版。", "登录 Microsoft")
-        };
+        BtnMicrosoft.IsChecked = kind == AccountKind.Microsoft;
+        BtnOffline.IsChecked = kind == AccountKind.Offline;
+        BtnAuth.IsChecked = kind == AccountKind.Auth;
+        BtnBedrock.IsChecked = kind == AccountKind.Bedrock;
 
         AccountItems.Children.Clear();
+        CurrentAvatar.Content = null;
+        AccountHeader.ContextMenu = CurrentMenu.ContextMenu = null;
+        ActiveBadge.Visibility = CurrentMenu.Visibility = Visibility.Collapsed;
+        KindIcon.Visibility = Visibility.Visible;
+        KindIcon.Icon = (string)(kind switch
+        {
+            AccountKind.Offline => BtnOffline,
+            AccountKind.Auth => BtnAuth,
+            AccountKind.Bedrock => BtnBedrock,
+            _ => BtnMicrosoft
+        }).Tag;
+        CurrentName.Text = Lang.Text($"Symbio.Account.{kind}.Title");
+        CurrentInfo.Text = Lang.Text($"Symbio.Account.{kind}.Detail");
+        UpdateAddButton();
         if (kind == AccountKind.Bedrock)
         {
-            foreach (var entry in ModBedrockAccounts.All)
-                AccountItems.Children.Add(CreateBedrockRow(entry));
-            var active = ModBedrockAccounts.Active;
-            SetCurrent(active?.Gamertag, active is null ? "基岩版 · 未登录" : "基岩版 · Xbox",
-                active is null ? null : SymbioAvatars.Bedrock(active.Gamertag, active.AvatarUrl));
-            if (active is not null && string.IsNullOrWhiteSpace(active.AvatarUrl))
-                _ = RefreshBedrockAvatarAsync(active);
-            EmptyText.Text = "还没有基岩版账号。登录后，基岩版 GDK 启动会使用这个 Xbox 身份。";
+            foreach (var entry in ModBedrockAccounts.All) AddBedrockAccount(entry);
         }
         else
         {
             ModProfile.GetProfile();
             var type = LoginTypeOf(kind);
-            foreach (var profile in ModProfile.profileList.Where(x => x.Type == type))
-                AccountItems.Children.Add(CreateJavaRow(profile));
-            var current = ModProfile.selectedProfile;
-            SetCurrent(current?.Username, current is null ? "Java 版 · 未登录" : ModProfile.GetProfileInfo(current)?.ToString() ?? "Java 版",
-                SymbioAvatars.Java(current));
-            EmptyText.Text = kind switch
-            {
-                AccountKind.Offline => "还没有离线账号。",
-                AccountKind.Auth => "还没有外置账号。",
-                _ => "还没有正版账号。"
-            };
+            foreach (var profile in ModProfile.profileList.Where(x => x.Type == type)) AddJavaAccount(profile);
         }
 
-        EmptyText.Visibility = AccountItems.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (animate && IsLoaded) StaggeredEntrance.Play(AccountItems.Children.OfType<UIElement>());
-    }
-
-    private void SetCurrent(string? name, string info, ImageSource? avatar)
-    {
-        CurrentName.Text = string.IsNullOrWhiteSpace(name) ? "未登录" : name;
-        CurrentInfo.Text = info;
-        CurrentAvatar.Source = avatar;
-        CurrentGlyph.Text = string.IsNullOrWhiteSpace(name) ? "?" : name[..1].ToUpperInvariant();
-        CurrentGlyph.Visibility = avatar is null ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private async Task RefreshBedrockAvatarAsync(ModBedrockAccounts.Entry entry)
-    {
-        try
+        if (animate)
         {
-            var session = await ModBedrockAccounts.EnsureActiveSessionAsync().ConfigureAwait(false);
-            if (session is null) return;
-            await Dispatcher.InvokeAsync(() => Refresh(false));
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log(ex, $"[Bedrock] 刷新账号 {entry.Gamertag} 的 Xbox 头像失败", ModBase.LogLevel.Debug);
+            AccountListScroll.ScrollToTop();
+            PlayPageTransition();
         }
     }
 
-    private Border CreateJavaRow(ModProfile.McProfile profile)
+    private void OnBedrockAvatarChanged(ModBedrockAccounts.Entry entry)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (IsLoaded && kind == AccountKind.Bedrock) Refresh(false);
+        }, DispatcherPriority.Background);
+    }
+
+    private void AddJavaAccount(ModProfile.McProfile profile)
     {
         var isActive = ReferenceEquals(profile, ModProfile.selectedProfile);
-        var info = ModProfile.GetProfileInfo(profile)?.ToString() ?? "Java 版";
-        var row = CreateRow(profile.Username, info, SymbioAvatars.Java(profile), isActive,
-            () =>
-            {
-                ModProfile.selectedProfile = profile;
-                ModProfile.SaveProfile();
-                ProfileSkins.LoadSelected();
-                Refresh(false);
-                AccountsChanged?.Invoke();
-            },
-            () =>
-            {
-                if (ModMain.MyMsgBox($"确定要移除账号 {profile.Username} 吗？", "移除账号", "移除", "取消",
-                        isWarn: true, forceWait: true) == 2)
-                    return;
-                ModProfile.RemoveProfile(profile);
-                Refresh(false);
-                AccountsChanged?.Invoke();
-            });
+        var info = ModProfile.GetProfileInfo(profile)?.ToString() ?? Lang.Text("Tools.Lan.Edition.Java");
         var menu = new ContextMenu();
         void Add(string label, Action action)
         {
@@ -190,11 +152,11 @@ public partial class SymbioAccountPanel
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("复制 UUID", () => ModBase.ClipboardSet(profile.Uuid));
+        Add(Lang.Text("Launch.Account.Profile.CopyUuid"), () => ModBase.ClipboardSet(profile.Uuid));
         if (profile.Type == ModLaunch.McLoginType.Legacy)
-            Add("修改离线 UUID", () => { ModProfile.EditOfflineUuid(profile); RefreshAccounts(); AccountsChanged?.Invoke(); });
+            Add(Lang.Text("Launch.Account.Profile.ChangeUuid"), () => { ModProfile.EditOfflineUuid(profile); RefreshAccounts(); AccountsChanged?.Invoke(); });
         if (profile.Type == ModLaunch.McLoginType.Auth)
-            Add("修改服务器名称", () =>
+            Add(Lang.Text("Launch.Account.Profile.ChangeAuthServerName"), () =>
             {
                 var name = ModMain.MyMsgBoxInput(Lang.Text("Launch.Account.Profile.EditServerName.Title"),
                     Lang.Text("Launch.Account.Profile.EditServerName.Message"), profile.ServerName);
@@ -202,67 +164,107 @@ public partial class SymbioAccountPanel
             });
         if (isActive)
         {
-            Add("刷新头像", ProfileSkins.RefreshSelected);
+            Add(Lang.Text("Launch.Account.ProfileSkin.RefreshSkin"), ProfileSkins.RefreshSelected);
             if (profile.Type != ModLaunch.McLoginType.Legacy)
             {
-                Add("修改玩家名", ModProfile.EditProfileId);
-                Add("修改密码", () => ModBase.OpenWebsite(profile.Type == ModLaunch.McLoginType.Ms
+                Add(Lang.Text("Launch.Account.ProfileSkin.EditUsername"), ModProfile.EditProfileId);
+                Add(Lang.Text("Launch.Account.ProfileSkin.EditPassword"), () => ModBase.OpenWebsite(profile.Type == ModLaunch.McLoginType.Ms
                     ? "https://account.live.com/password/Change"
                     : profile.Server.TrimEnd('/').Replace("/api/yggdrasil/authserver", "/user/profile")));
             }
         }
-        row.ContextMenu = menu;
-        return row;
-    }
-
-    private Border CreateBedrockRow(ModBedrockAccounts.Entry entry)
-    {
-        var isActive = ModBedrockAccounts.IsActive(entry);
-        Border? row = null;
-        row = CreateRow(entry.Gamertag, $"XUID {entry.Xuid}", SymbioAvatars.Bedrock(entry.Gamertag, entry.AvatarUrl), isActive,
-            async () =>
+        menu.Items.Add(new Separator());
+        AddAccount(profile.Username, info, SymbioAvatars.Java(profile), isActive, menu,
+            _ =>
             {
-                // Switching renews the session right away so the next launch can use it directly.
-                if (row?.Tag is Button use)
-                {
-                    use.IsEnabled = false;
-                    use.Content = "切换中…";
-                }
-                try
-                {
-                    await Task.Run(() => ModBedrockAccounts.SetActiveAsync(entry.Xuid));
-                    HintService.Hint($"已切换到基岩版账号：{entry.Gamertag}", HintType.Success);
-                }
-                catch (Exception ex)
-                {
-                    ModBase.Log(ex, "切换基岩版账号失败", ModBase.LogLevel.Hint, userSummary: $"切换基岩版账号失败：{ex.Message}");
-                    HintService.Hint($"切换基岩版账号失败：{ex.Message}", HintType.Error);
-                }
+                ModProfile.selectedProfile = profile;
+                ModProfile.SaveProfile();
+                ProfileSkins.LoadSelected();
                 Refresh(false);
+                AccountListScroll.ScrollToTop();
                 AccountsChanged?.Invoke();
             },
             () =>
             {
-                if (ModMain.MyMsgBox($"确定要移除基岩版账号 {entry.Gamertag} 吗？之后可以重新登录添加。",
-                        "移除基岩版账号", "移除", "取消", isWarn: true, forceWait: true) == 2)
+                if (ModMain.MyMsgBox(Lang.Text("Symbio.Account.RemovePrompt", profile.Username),
+                        Lang.Text("Symbio.Account.Remove"), Lang.Text("Symbio.Account.Remove"), Lang.Text("Common.Action.Cancel"),
+                        isWarn: true, forceWait: true) == 2)
                     return;
-                ModBedrockAccounts.Remove(entry.Xuid);
-                HintService.Hint($"已移除基岩版账号：{entry.Gamertag}");
+                ModProfile.RemoveProfile(profile);
                 Refresh(false);
+                AccountListScroll.ScrollToTop();
                 AccountsChanged?.Invoke();
             });
-        return row;
     }
 
-    /// <summary>A Fluent settings-card row: avatar, name and detail, then the use and remove actions.</summary>
-    private Border CreateRow(string name, string detail, ImageSource? avatar, bool isActive, Action use, Action remove)
+    private void AddBedrockAccount(ModBedrockAccounts.Entry entry)
     {
+        var isActive = ModBedrockAccounts.IsActive(entry);
+        AddAccount(entry.Gamertag, Lang.Text("Symbio.Account.Xuid", entry.Xuid), SymbioAvatars.Bedrock(entry), isActive, new ContextMenu(),
+            async use =>
+            {
+                use.IsEnabled = false;
+                use.Content = Lang.Text("Symbio.Account.Switching");
+                try
+                {
+                    await Task.Run(() => ModBedrockAccounts.SetActiveAsync(entry.Xuid));
+                    HintService.Hint(Lang.Text("Symbio.Account.Switched", entry.Gamertag), HintType.Success);
+                }
+                catch (Exception ex)
+                {
+                    ModBase.Log(ex, "切换基岩版账号失败", ModBase.LogLevel.Hint, userSummary: Lang.Text("Symbio.Account.SwitchFailed", ex.Message));
+                    HintService.Hint(Lang.Text("Symbio.Account.SwitchFailed", ex.Message), HintType.Error);
+                }
+                Refresh(false);
+                AccountListScroll.ScrollToTop();
+                AccountsChanged?.Invoke();
+            },
+            () =>
+            {
+                if (ModMain.MyMsgBox(Lang.Text("Symbio.Account.RemovePrompt", entry.Gamertag),
+                        Lang.Text("Symbio.Account.Remove"), Lang.Text("Symbio.Account.Remove"), Lang.Text("Common.Action.Cancel"), isWarn: true, forceWait: true) == 2)
+                    return;
+                ModBedrockAccounts.Remove(entry.Xuid);
+                HintService.Hint(Lang.Text("Symbio.Account.Removed", entry.Gamertag));
+                Refresh(false);
+                AccountListScroll.ScrollToTop();
+                AccountsChanged?.Invoke();
+            });
+    }
+
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void AddAccount(string name, string detail, ImageSource? avatar, bool isActive, ContextMenu menu,
+        Action<Button> use, Action remove)
+    {
+        var delete = new MenuItem { Header = Lang.Text("Symbio.Account.Remove") };
+        delete.SetResourceReference(ForegroundProperty, "SyCritical");
+        delete.Click += (_, _) => remove();
+        menu.Items.Add(delete);
+        if (isActive)
+        {
+            KindIcon.Visibility = Visibility.Collapsed;
+            ActiveBadge.Visibility = CurrentMenu.Visibility = Visibility.Visible;
+            AccountHeader.ContextMenu = CurrentMenu.ContextMenu = menu;
+            CurrentAvatar.Content = CreateAvatar(name, avatar, 52);
+            CurrentName.Text = name;
+            CurrentInfo.Text = detail;
+            return;
+        }
+
         var row = new Border
         {
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 10, 10, 10),
-            Margin = new Thickness(0, 0, 0, 4),
+            Margin = new Thickness(0, 0, 0, 6),
             BorderThickness = new Thickness(1),
+            ContextMenu = menu,
             MinHeight = 64
         };
         row.SetResourceReference(Border.BackgroundProperty, "SyCardFill");
@@ -277,58 +279,40 @@ public partial class SymbioAccountPanel
         grid.Children.Add(CreateAvatar(name, avatar, 36));
 
         var text = new StackPanel { Margin = new Thickness(14, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        var info = new TextBlock { Text = detail, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        text.Children.Add(new TextBlock { Text = name, ToolTip = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        var info = new TextBlock { Text = detail, ToolTip = detail, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         info.SetResourceReference(TextBlock.ForegroundProperty, "SyTextSecondary");
         text.Children.Add(info);
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
-        FrameworkElement action;
-        if (isActive)
-        {
-            var badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 4, 10, 5), VerticalAlignment = VerticalAlignment.Center };
-            badge.SetResourceReference(Border.BackgroundProperty, "SySubtleHover");
-            var badgeText = new TextBlock { Text = "使用中", FontSize = 12, FontWeight = FontWeights.SemiBold };
-            badgeText.SetResourceReference(TextBlock.ForegroundProperty, "SyAccentText");
-            badge.Child = badgeText;
-            action = badge;
-        }
-        else
-        {
-            var useButton = new Button { Content = "使用", MinWidth = 72, VerticalAlignment = VerticalAlignment.Center };
-            useButton.SetResourceReference(StyleProperty, "SyButton");
-            useButton.Click += (_, _) => use();
-            row.Tag = useButton;
-            action = useButton;
-        }
-        Grid.SetColumn(action, 2);
-        grid.Children.Add(action);
+        var switchButton = new Button { Content = Lang.Text("Symbio.Account.Switch"), MinWidth = 76, VerticalAlignment = VerticalAlignment.Center };
+        switchButton.SetResourceReference(StyleProperty, "SyButton");
+        switchButton.Click += (_, _) => use(switchButton);
+        Grid.SetColumn(switchButton, 2);
+        grid.Children.Add(switchButton);
 
-        var delete = new Button { Margin = new Thickness(6, 0, 0, 0), ToolTip = $"移除 {name}", VerticalAlignment = VerticalAlignment.Center };
-        delete.SetResourceReference(StyleProperty, "SyIconButton");
-        var icon = new SvgIconControl { Icon = "lucide/trash-2" };
-        icon.SetResourceReference(StyleProperty, "SyIcon");
-        delete.Content = icon;
-        delete.Click += (_, _) => remove();
-        Grid.SetColumn(delete, 3);
-        grid.Children.Add(delete);
-
+        var more = new Button { ContextMenu = menu };
+        more.SetResourceReference(StyleProperty, "AccountMoreButton");
+        more.Click += More_Click;
+        Grid.SetColumn(more, 3);
+        grid.Children.Add(more);
         row.Child = grid;
-        return row;
+        AccountItems.Children.Add(row);
     }
 
     private static FrameworkElement CreateAvatar(string name, ImageSource? avatar, double size)
     {
         var host = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
-        var disc = new Border();
+        var disc = new Border { CornerRadius = new CornerRadius(6) };
         disc.SetResourceReference(Border.BackgroundProperty, "SyControl");
         host.Children.Add(disc);
         if (avatar is null)
         {
             var glyph = new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(name) ? "?" : name[..1].ToUpperInvariant(),
+                Text = string.IsNullOrWhiteSpace(name) ? "?" : System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant(),
+                FontSize = size * .46,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
@@ -365,25 +349,23 @@ public partial class SymbioAccountPanel
 
     private void ShowLogin(ModLaunch.McLoginType type)
     {
+        if (kind == AccountKind.Microsoft)
+        {
+            if (loginOpen) HideLogin();
+            _ = SignInAsync(false);
+            return;
+        }
+
         loginOpen = true;
-        LoginTitle.Text = type switch
-        {
-            ModLaunch.McLoginType.Legacy => "创建离线档案",
-            ModLaunch.McLoginType.Auth => "登录外置账号",
-            _ => "登录 Microsoft 账号"
-        };
-        LoginDetail.Text = type switch
-        {
-            ModLaunch.McLoginType.Legacy => "输入玩家名，建议只使用英文、数字和下划线。",
-            ModLaunch.McLoginType.Auth => "选择或填写验证服务器，再输入账号和密码；支持网页登录的服务器会显示网页登录按钮。",
-            _ => "将在浏览器中完成 Microsoft 验证，登录凭据由原有认证服务管理。"
-        };
+        LoginTitle.Text = Lang.Text($"Symbio.Account.{kind}.Login");
+        LoginDetail.Text = Lang.Text($"Symbio.Account.{kind}.Hint");
+        LoginStartText.Text = Lang.Text(kind == AccountKind.Offline ? "Launch.Account.Profile.Create" : "Launch.Account.Login");
         ++loginRevision;
         BtnLoginStart.IsEnabled = !signingIn;
         LoginInput.Text = CustomUuid.Text = "";
         UuidMode.SelectedIndex = 0;
         var offline = type == ModLaunch.McLoginType.Legacy;
-        LoginInput.Visibility = OfflineOptions.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+        OfflineOptions.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
         AuthName.Clear();
         AuthPassword.Clear();
         ServerAddress.Clear();
@@ -393,11 +375,23 @@ public partial class SymbioAccountPanel
         AuthForm.Visibility = type == ModLaunch.McLoginType.Auth ? Visibility.Visible : Visibility.Collapsed;
         UpdateRegistration();
 
+        ListHost.Visibility = Visibility.Collapsed;
         LoginHost.Visibility = Visibility.Visible;
+        AccountListScroll.ScrollToTop();
         StaggeredEntrance.Play([LoginHost]);
-        if (LoginInput.Visibility == Visibility.Visible)
+        if (offline)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => LoginInput.Focus()));
     }
+
+    private void UpdateAddButton()
+    {
+        var pending = kind == AccountKind.Microsoft && microsoftLogin is not null;
+        MicrosoftPending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        BtnAdd.IsEnabled = !pending;
+        BtnAddText.Text = Lang.Text(pending ? "Symbio.Account.SigningIn" : $"Symbio.Account.{kind}.Add");
+    }
+
+    private void CancelMicrosoft_Click(object sender, RoutedEventArgs e) => microsoftLogin?.Cancel();
 
     private void HideLogin()
     {
@@ -406,6 +400,8 @@ public partial class SymbioAccountPanel
         ++loginRevision;
         AuthPassword.Clear();
         LoginHost.Visibility = Visibility.Collapsed;
+        ListHost.Visibility = Visibility.Visible;
+        AccountListScroll.ScrollToTop();
     }
 
     private void UuidMode_Changed(object sender, SelectionChangedEventArgs e)
@@ -476,11 +472,12 @@ public partial class SymbioAccountPanel
 
     private async Task SignInAsync(bool browser)
     {
-        if (!loginOpen || signingIn) return;
+        var microsoft = kind == AccountKind.Microsoft;
+        if (signingIn || (!microsoft && !loginOpen)) return;
         var revision = loginRevision;
         if (!AccountSignIn.TryBegin())
         {
-            HintService.Hint("请等待当前启动或登录完成。");
+            HintService.Hint(Lang.Text("Symbio.Account.Wait"));
             return;
         }
         signingIn = true;
@@ -491,15 +488,26 @@ public partial class SymbioAccountPanel
             switch (kind)
             {
                 case AccountKind.Microsoft:
-                    SetLoginStatus("正在登录 Microsoft 账号", "请在浏览器中完成验证。", false);
-                    await NewMicrosoftLogin.LoginAsync();
+                    microsoftLogin = new CancellationTokenSource();
+                    UpdateAddButton();
+                    await NewMicrosoftLogin.LoginAsync(microsoftLogin.Token);
                     break;
                 case AccountKind.Offline:
                     var name = LoginInputText;
-                    if (name.Length == 0) throw new ArgumentException("请输入玩家名");
+                    if (name.Length == 0)
+                    {
+                        SymbioMotion.Shake(LoginInput);
+                        LoginInput.Focus();
+                        throw new ArgumentException(Lang.Text("Launch.Account.Offline.PlayerNameRequired"));
+                    }
                     if (!AccountSignIn.ValidPlayerName(name) && ModMain.MyMsgBox(
                         Lang.Text("Launch.Account.Offline.InvalidPlayerId.Message"), Lang.Text("Launch.Account.Offline.InvalidPlayerId.Title"),
-                        Lang.Text("Common.Action.Continue"), Lang.Text("Common.Action.Cancel"), isWarn: true, forceWait: true) == 2) return;
+                        Lang.Text("Common.Action.Continue"), Lang.Text("Common.Action.Cancel"), isWarn: true, forceWait: true) == 2)
+                    {
+                        SymbioMotion.Shake(LoginInput);
+                        LoginInput.Focus();
+                        return;
+                    }
                     AccountSignIn.CreateOffline(name, (OfflineUuidMode)UuidMode.SelectedIndex, CustomUuid.Text.Trim());
                     break;
                 case AccountKind.Auth when browser && discoveredServer is { } info:
@@ -518,18 +526,34 @@ public partial class SymbioAccountPanel
                     break;
                 default: return;
             }
-            if (revision == loginRevision) CompleteLogin();
+            if (microsoft)
+            {
+                // 浏览器验证期间可能已切到其他账号类型，保留用户正在填写的表单。
+                ProfileSkins.LoadSelected();
+                if (kind == AccountKind.Microsoft) Refresh(true);
+            }
+            else if (revision == loginRevision) CompleteLogin();
             else AccountsChanged?.Invoke();
         }
+        catch (OperationCanceledException) when (microsoftLogin?.IsCancellationRequested == true) { }
         catch (Exception ex)
         {
-            if (revision == loginRevision) SetLoginStatus("登录未完成", ex.Message.TrimStart('$'), true);
+            if (microsoft)
+                HintService.Hint(Lang.Text("Launch.Account.Microsoft.LoginFailed.WithDetail", ex.Message.TrimStart('$')), HintType.Error);
+            else if (revision == loginRevision)
+                SetLoginStatus(Lang.Text("Symbio.Account.Incomplete"), ex.Message.TrimStart('$'), true);
             ModBase.Log(ex, "账号登录未完成", ModBase.LogLevel.Debug);
         }
         finally
         {
             signingIn = false;
             AccountSignIn.End();
+            if (microsoft)
+            {
+                microsoftLogin?.Dispose();
+                microsoftLogin = null;
+                UpdateAddButton();
+            }
             AccountsChanged?.Invoke();
             BtnLoginStart.IsEnabled = WebSignIn.IsEnabled = true;
         }

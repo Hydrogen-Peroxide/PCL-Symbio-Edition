@@ -63,6 +63,11 @@ public class WorkspacePage : AdornerDecorator
 
     public void PageOnEnter() { PageEnter?.Invoke(); lifecycle.Enter(); }
     public void PageOnExit() { PageExit?.Invoke(); lifecycle.Leave(); }
+    internal void DetachFromWorkspace()
+    {
+        PageExit?.Invoke();
+        PageOnForceExit();
+    }
     public void PageOnContentExit() => lifecycle.ReplaceContent();
     public void PageOnForceExit()
     {

@@ -28,6 +28,7 @@ public abstract class IconActionButton : Button
     private readonly SvgGlyph svg = new() { Stretch = Stretch.Uniform };
     private readonly Path path = new() { Stretch = Stretch.Uniform };
     private readonly ScaleTransform glyphScale = new();
+    private ScaleTransform? favoriteScale;
 
     protected IconActionButton()
     {
@@ -44,6 +45,24 @@ public abstract class IconActionButton : Button
     public string SvgIcon { get => (string)GetValue(SvgIconProperty); set => SetValue(SvgIconProperty, value); }
     public double LogoScale { get => (double)GetValue(LogoScaleProperty); set => SetValue(LogoScaleProperty, value); }
     public CornerRadius CornerRadius { get => (CornerRadius)GetValue(CornerRadiusProperty); set => SetValue(CornerRadiusProperty, value); }
+
+    internal void PlayFavoriteBurst()
+    {
+        if (!Glyph.IsVisible || !MotionPreferences.AllowsAnimation || ModAnimation.AniExitsAnyControl()) return;
+        if (favoriteScale is null)
+        {
+            favoriteScale = new ScaleTransform();
+            Glyph.RenderTransform = new TransformGroup { Children = { glyphScale, favoriteScale } };
+        }
+
+        var scale = favoriteScale;
+        const string channel = "favoriteScale";
+        SymbioMotion.Stop(Glyph, channel);
+        scale.ScaleX = scale.ScaleY = .78;
+        SymbioMotion.Spring(Glyph, channel, () => scale.ScaleX, value => scale.ScaleX = scale.ScaleY = value,
+            1, new SpringParameters(.38, .52));
+        if (TryFindResource("SyAccentFill") is Brush brush) FavoriteBurst.Play(Glyph, brush);
+    }
 
     private void UpdateGlyph()
     {

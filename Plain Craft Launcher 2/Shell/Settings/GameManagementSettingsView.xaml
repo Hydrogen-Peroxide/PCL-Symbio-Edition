@@ -90,6 +90,11 @@
                 <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckDownloadAutoInstallDependencies"
                                    Tag="ToolDownloadAutoInstallDependencies" Change="CheckBoxChange" />
             </local:SettingsCard>
+            <local:SettingsCard Icon="lucide/boxes" Header="{DynamicResource Setup.GameManage.Community.CheckLocalModDependencies}"
+                                Description="{DynamicResource Setup.GameManage.Community.CheckLocalModDependencies.ToolTip}">
+                <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckLocalModDependencies"
+                                   Tag="ToolCheckLocalModDependencies" Change="CheckBoxChange" />
+            </local:SettingsCard>
 
             <!-- Accessibility -->
             <TextBlock Style="{StaticResource SySectionHeader}" Text="{DynamicResource Setup.GameManage.Accessibility.Title}" />

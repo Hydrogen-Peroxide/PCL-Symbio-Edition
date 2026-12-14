@@ -8,13 +8,17 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="28,24,28,28">
             <Grid Margin="0,0,0,18">
-                <StackPanel>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
                     <TextBlock Text="{DynamicResource Tools.SkinLibrary.Title}" FontSize="28" FontWeight="SemiBold"
-                               Foreground="{DynamicResource SyText}" />
+                               Foreground="{DynamicResource SyText}" TextWrapping="Wrap" />
                     <TextBlock Text="{DynamicResource Tools.SkinLibrary.CurrentSkin}" Margin="0,5,0,0"
-                               FontSize="13" Foreground="{DynamicResource SyTextSecondary}" />
+                               FontSize="13" Foreground="{DynamicResource SyTextSecondary}" TextWrapping="Wrap" />
                 </StackPanel>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,6"
+                <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,6"
                         CornerRadius="{StaticResource SyRadiusControl}"
                         Background="{DynamicResource SyControl}" BorderBrush="{DynamicResource SyControlStroke}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal">
@@ -24,12 +28,16 @@
                 </Border>
             </Grid>
 
-            <Grid>
+            <Grid SizeChanged="LibraryLayout_SizeChanged">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.35*" MinWidth="420" />
-                    <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="0.85*" MinWidth="260" />
+                    <ColumnDefinition Width="1.35*" />
+                    <ColumnDefinition x:Name="LibraryGap" Width="16" />
+                    <ColumnDefinition x:Name="PreviewColumn" Width="0.85*" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
                 <controls:BlurBorder Grid.Column="0" Padding="18" Style="{StaticResource SeFluentCard}"
                                      CornerRadius="14" ClipToBounds="True">
@@ -39,14 +47,8 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.Section.Skins}" FontSize="20"
-                                           FontWeight="SemiBold" Foreground="{DynamicResource SyText}" />
-                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.AddNew}" Margin="0,4,0,0"
-                                           FontSize="12" Foreground="{DynamicResource SyTextSecondary}" />
-                            </StackPanel>
-                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
                                 <local:SymbioIconButton x:Name="BtnRefresh" SvgIcon="lucide/refresh-cw"
                                                         Style="{StaticResource SeIconButton}" CornerRadius="8"
                                                         ToolTip="{DynamicResource Tools.SkinLibrary.Refresh}"
@@ -56,37 +58,33 @@
                                                         CornerRadius="8" ToolTip="{DynamicResource Tools.SkinLibrary.OpenFolder}"
                                                         Click="BtnOpenFolder_Click" />
                             </StackPanel>
-                        </Grid>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.Section.Skins}" FontSize="20"
+                                           FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource SyText}" />
+                                <TextBlock Text="{DynamicResource Tools.SkinLibrary.AddNew}" Margin="0,4,0,0"
+                                           FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SyTextSecondary}" />
+                            </StackPanel>
+                        </DockPanel>
 
-                        <Grid Grid.Row="1" Margin="0,18,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Grid Width="220" Height="34" HorizontalAlignment="Left"
-                                  ToolTip="{DynamicResource Tools.SkinLibrary.SlimModel.ToolTip}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="6" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <local:SymbioButton x:Name="BtnClassicModel" Height="34" CornerRadius="8"
+                        <WrapPanel Grid.Row="1" Margin="0,18,0,0">
+                            <WrapPanel Margin="0,0,12,6"
+                                        ToolTip="{DynamicResource Tools.SkinLibrary.SlimModel.ToolTip}">
+                                <local:SymbioButton x:Name="BtnClassicModel" Height="Auto" MinHeight="34" MinWidth="96" CornerRadius="8"
                                                     Style="{StaticResource SePillButton}"
-                                                    Padding="4,0"
+                                                    Padding="10,5"
                                                     Text="{DynamicResource Launch.Skin.Model.Steve}" Click="BtnModel_Click" />
-                                <local:SymbioButton x:Name="BtnSlimModel" Grid.Column="2" Height="34" CornerRadius="8"
+                                <local:SymbioButton x:Name="BtnSlimModel" Height="Auto" MinHeight="34" MinWidth="96" CornerRadius="8"
                                                     Style="{StaticResource SePillButton}"
-                                                    Padding="4,0"
+                                                    Padding="10,5" Margin="6,0,0,0"
                                                     Text="{DynamicResource Launch.Skin.Model.Alex}" Click="BtnModel_Click" />
-                            </Grid>
-                            <local:SymbioButton x:Name="BtnPrimary" Grid.Column="2" Height="34" Padding="14,0"
+                            </WrapPanel>
+                            <local:SymbioButton x:Name="BtnPrimary" MinHeight="34" Padding="14,5" Margin="0,0,0,6"
                                                 CornerRadius="8" ColorType="Highlight"
                                                 Text="{DynamicResource Tools.SkinLibrary.AddToLibrary}"
                                                 Click="BtnPrimary_Click" />
-                        </Grid>
+                        </WrapPanel>
 
-                        <Border Grid.Row="2" Margin="0,16,0,0" Padding="14" CornerRadius="12"
+                        <Border Grid.Row="2" Margin="0,10,0,0" Padding="14" CornerRadius="12"
                                 Background="{DynamicResource ColorBrushSemiTransparent}">
                             <StackPanel>
                                 <WrapPanel x:Name="PanSkinList" HorizontalAlignment="Left" />
@@ -98,7 +96,7 @@
                     </Grid>
                 </controls:BlurBorder>
 
-                <controls:BlurBorder Grid.Column="2" Padding="18" Style="{StaticResource SeFluentCard}"
+                <controls:BlurBorder x:Name="PreviewCard" Grid.Column="2" Padding="18" Style="{StaticResource SeFluentCard}"
                                      CornerRadius="14" ClipToBounds="True" VerticalAlignment="Top">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource Tools.SkinLibrary.Current}" FontSize="20" FontWeight="SemiBold"

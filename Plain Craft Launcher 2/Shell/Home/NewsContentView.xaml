@@ -15,7 +15,7 @@
     </local:WorkspacePage.DataContext>
 
     <Grid>
-        <ItemsControl ItemsSource="{Binding NewsItems}">
+        <ItemsControl x:Name="Articles" ItemsSource="{Binding NewsItems}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <core:WaterfallPanel

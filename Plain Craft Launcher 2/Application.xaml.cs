@@ -15,11 +15,24 @@ using PCL.Core.Multiplayer;
 using PCL.Core.UI.Controls;
 using PCL.Core.Utils;
 using PCL.Core.Utils.OS;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
 public partial class Application
 {
+    private void ContextMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu || !MotionPreferences.AllowsAnimation || ModAnimation.AniExitsAnyControl())
+            return;
+        menu.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!menu.IsOpen) return;
+            SymbioMotion.Stagger(Enumerable.Range(0, menu.Items.Count)
+                .Select(menu.ItemContainerGenerator.ContainerFromIndex).OfType<MenuItem>().Take(5));
+        }));
+    }
+
     public Application()
     {
         // 注册生命周期事件

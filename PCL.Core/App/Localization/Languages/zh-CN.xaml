@@ -319,6 +319,7 @@
     <sys:String x:Key="Common.Action.Confirm">确定</sys:String>
     <sys:String x:Key="Common.Action.Continue">继续</sys:String>
     <sys:String x:Key="Common.Action.Copy">复制</sys:String>
+    <sys:String x:Key="Common.Action.Copied">已复制</sys:String>
     <sys:String x:Key="Common.Action.Decline">拒绝</sys:String>
     <sys:String x:Key="Common.Action.Delete">删除</sys:String>
     <sys:String x:Key="Common.Action.Download">下载</sys:String>
@@ -384,6 +385,7 @@
     <sys:String x:Key="Crash.Reason.DuplicateMods.Known">检测到重复安装的模组：&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.DuplicateMods.Unknown">可能安装了重复的模组。</sys:String>
     <sys:String x:Key="Crash.Reason.ExtractedModFile">检测到已被解压的模组文件。</sys:String>
+    <sys:String x:Key="Crash.Reason.CorruptModArchive">Forge 扫描模组时无法读取某个 .jar 文件，文件可能已损坏或未下载完整。</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.Generic">Fabric 可能已经提供了错误信息。</sys:String>
     <sys:String x:Key="Crash.Reason.FabricError.WithDetail">Fabric 提供了以下错误信息：&#xA;{0}</sys:String>
     <sys:String x:Key="Crash.Reason.FabricSolution.Generic">Fabric 可能已经提供了解决方案。</sys:String>
@@ -493,6 +495,7 @@
     <sys:String x:Key="Crash.Suggestion.DuplicateMods">每个模组只能安装一次。删除重复的模组后再启动游戏。</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExportReport">需要帮助时，请发送错误报告文件，而不是此窗口的照片或截图。</sys:String>
     <sys:String x:Key="Crash.Suggestion.ExtractedModFile">删除 mods 文件夹中已被解压的模组文件夹，并放入完整的 .jar 模组文件后再试。</sys:String>
+    <sys:String x:Key="Crash.Suggestion.CorruptModArchive">打开当前实例的 mods 文件夹，用压缩软件的“测试”功能检查 .jar 文件，建议先检查最近添加的模组。请重新下载无法打开或测试失败的文件，再启动游戏。</sys:String>
     <sys:String x:Key="Crash.Suggestion.FileOrContentValidationFailed">删除游戏及相关模组后重新下载。</sys:String>
     <sys:String x:Key="Crash.Suggestion.FollowLoaderInstructions">请根据上述原始错误信息或错误报告中的加载器提示进行处理。</sys:String>
     <sys:String x:Key="Crash.Suggestion.GraphicsDriver.Generic">尝试更新或回退显卡驱动；必要时改用更低版本的 Java。</sys:String>
@@ -2012,6 +2015,7 @@
     <sys:String x:Key="Launch.Account.Offline.Uuid.Standard">行业规范</sys:String>
     <sys:String x:Key="Launch.Account.Offline.Uuid.Standard.ToolTip">[推荐] 生成的 UUID 与 HMCL、BakaXL 和 Bukkit 等其他软件一致</sys:String>
     <sys:String x:Key="Launch.Account.Offline.UuidStandard">UUID 标准</sys:String>
+    <sys:String x:Key="Launch.Account.Offline.PlayerNameRequired">请输入玩家名</sys:String>
 
     <!-- Launch.Account.Profile -->
 
@@ -2100,6 +2104,12 @@
     <sys:String x:Key="Launch.Homepage.News.Loading">加载中……</sys:String>
     <sys:String x:Key="Launch.Homepage.News.ViewDetail">查看详情</sys:String>
     <sys:String x:Key="Launch.Homepage.Preset.EchoCave.Removed">回声洞 因为只有空壳因此已被移除，请前往设置选择其他预设主页</sys:String>
+    <sys:String x:Key="Launch.Homepage.Preview.Title">自定义主页</sys:String>
+    <sys:String x:Key="Launch.Homepage.Preview.MinecraftNews">Minecraft 新闻</sys:String>
+    <sys:String x:Key="Launch.Homepage.Preview.Open">查看完整主页</sys:String>
+    <sys:String x:Key="Launch.Homepage.Widgets.Previous">上组小组件</sys:String>
+    <sys:String x:Key="Launch.Homepage.Widgets.Next">下组小组件</sys:String>
+    <sys:String x:Key="Launch.Homepage.Widgets.Page">{0} / {1}</sys:String>
     <sys:String x:Key="Launch.Homepage.SlowWarning">主页加载过于缓慢（花费了 {0} 秒），请向主页作者反馈此问题，或暂时停止使用该主页</sys:String>
     <sys:String x:Key="Launch.Homepage.Task.Download">下载主页</sys:String>
 
@@ -3010,6 +3020,8 @@
 
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies">下载模组时自动检查并安装必需前置</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies.ToolTip">安装模组时，若检测到缺少必需前置，将列出前置列表供确认后自动下载安装（可在确认时取消）</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies">删除或禁用模组前检查依赖关系</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies.ToolTip">关闭后，删除或禁用模组时可直接操作所选文件。依赖它们的模组可能会缺少前置。</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat">文件名格式</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style0">【机械动力】create-1.21.1-6.0.4</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style1">[机械动力] create-1.21.1-6.0.4</sys:String>
@@ -3542,6 +3554,28 @@
     <sys:String x:Key="Setup.Ui.Theme.LightColor">浅色配色</sys:String>
     <sys:String x:Key="Setup.Ui.Theme.Title">主题</sys:String>
 
+    <sys:String x:Key="Setup.Ui.SymbioColor.Title">新版界面配色</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Description">调整新版界面的强调色和默认背景。</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.FollowTheme">跟随主题</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Ocean">深海蓝</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Forest">森林绿</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Iris">鸢尾紫</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Amber">琥珀橙</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Rose">玫瑰粉</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Custom">自定义</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Hex">HEX 色号</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.HexPlaceholder">#RRGGBB</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.InvalidHex">请输入 6 位十六进制色号，例如 #4C7DDF。</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Preview">浅色与深色模式预览</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Pick">取色</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.SaturationValue">饱和度与明度</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Hue">色相</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.InvalidRgb">请输入 0 到 255 之间的整数。</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Apply">应用配色</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Red">红</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Green">绿</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Blue">蓝</sys:String>
+
     <!-- Setup.Update -->
 
     <sys:String x:Key="Setup.Update.Changelog.Empty">开发者似乎忘记提供更新摘要了...也许你可以点击下方看看完整更新日志？</sys:String>
@@ -3656,6 +3690,30 @@
     <sys:String x:Key="Tools.Device.Title">设备信息</sys:String>
     <sys:String x:Key="Tools.Device.Unknown">未知</sys:String>
     <sys:String x:Key="Tools.Left.Utilities">奇妙小工具</sys:String>
+    <sys:String x:Key="Tools.Left.Other">其他</sys:String>
+    <sys:String x:Key="Tools.Online.Title">网络检测</sys:String>
+    <sys:String x:Key="Tools.Online.Explanation">检查启动器到各服务的响应时间。每个下载样本最多读取 512 KiB，速率仅供参考。</sys:String>
+    <sys:String x:Key="Tools.Online.Services">服务连接</sys:String>
+    <sys:String x:Key="Tools.Online.Downloads">启动器下载源</sys:String>
+    <sys:String x:Key="Tools.Online.Retest">重新检测</sys:String>
+    <sys:String x:Key="Tools.Online.Running">检测中…</sys:String>
+    <sys:String x:Key="Tools.Online.Minecraft">Minecraft 官方</sys:String>
+    <sys:String x:Key="Tools.Online.Modrinth">Modrinth</sys:String>
+    <sys:String x:Key="Tools.Online.CurseForge">CurseForge</sys:String>
+    <sys:String x:Key="Tools.Online.Bmcl">BMCLAPI</sys:String>
+    <sys:String x:Key="Tools.Online.Cnb">CNB 下载源</sys:String>
+    <sys:String x:Key="Tools.Online.GitHub">GitHub 下载源</sys:String>
+    <sys:String x:Key="Tools.Online.Latency">响应 {0} ms</sys:String>
+    <sys:String x:Key="Tools.Online.WithSpeed">{0} · {1}</sys:String>
+    <sys:String x:Key="Tools.Online.WithDownloadError">{0} · 下载：{1}</sys:String>
+    <sys:String x:Key="Tools.Online.Mbps">{0} Mbps</sys:String>
+    <sys:String x:Key="Tools.Online.Kbps">{0} Kbps</sys:String>
+    <sys:String x:Key="Tools.Online.MissingKey">当前构建未配置 API 凭据</sys:String>
+    <sys:String x:Key="Tools.Online.Timeout">超时</sys:String>
+    <sys:String x:Key="Tools.Online.HttpError">HTTP {0}</sys:String>
+    <sys:String x:Key="Tools.Online.InvalidResponse">响应异常</sys:String>
+    <sys:String x:Key="Tools.Online.NoSample">无可用样本</sys:String>
+    <sys:String x:Key="Tools.Online.Unavailable">连接失败</sys:String>
     <sys:String x:Key="Tools.Left.Utilities.Title">百宝箱</sys:String>
     <sys:String x:Key="Tools.Left.Saves.Title">存档管理</sys:String>
     <sys:String x:Key="Tools.Left.Schematic.Title">投影管理</sys:String>
@@ -3684,6 +3742,7 @@
     <sys:String x:Key="Tools.Lan.State.Starting">正在启动联机服务…</sys:String>
     <sys:String x:Key="Tools.Lan.Host.Caption">先进入世界并对局域网开放，再创建房间。</sys:String>
     <sys:String x:Key="Tools.Lan.Join.CodeHint">粘贴好友发来的房间码</sys:String>
+    <sys:String x:Key="Tools.Lan.Join.FriendRoom">好友的房间</sys:String>
     <sys:String x:Key="Tools.Lan.ConnectionOptions">连接设置</sys:String>
     <sys:String x:Key="Tools.Lan.Edition.Java">Java 版</sys:String>
     <sys:String x:Key="Tools.Lan.Edition.Bedrock">基岩版</sys:String>
@@ -4170,4 +4229,44 @@
     <sys:String x:Key="Setup.Ui.Style.Legacy.Title">经典界面</sys:String>
     <sys:String x:Key="Setup.Ui.Style.Legacy.Description">顶部标题栏、左侧栏与卡片布局</sys:String>
     <sys:String x:Key="Setup.Ui.Style.SwitchFailed">暂时无法切换界面，请稍后重试。</sys:String>
+    <sys:String x:Key="Symbio.Account.Title">切换账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft">正版账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline">离线账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth">外置账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft.Title">Microsoft 账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft.Detail">登录后即可使用正版账号启动 Java 版。</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft.Add">登录 Microsoft</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft.Login">登录 Microsoft 账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Microsoft.Hint">点击登录后，在浏览器中完成 Microsoft 验证。</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline.Title">离线档案</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline.Detail">用玩家名创建本地档案，无需联网验证。</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline.Add">添加离线账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline.Login">创建离线档案</sys:String>
+    <sys:String x:Key="Symbio.Account.Offline.Hint">输入玩家名，建议只使用英文字母、数字和下划线。</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth.Title">外置验证</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth.Detail">使用 LittleSkin 等第三方验证服务器登录。</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth.Add">添加外置账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth.Login">登录外置账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Auth.Hint">填写验证服务器地址，再输入账号和密码。支持网页登录时也可以使用浏览器。</sys:String>
+    <sys:String x:Key="Symbio.Account.Bedrock.Title">Xbox 账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Bedrock.Detail">选择启动基岩版 GDK 时使用的 Xbox 账号。</sys:String>
+    <sys:String x:Key="Symbio.Account.Bedrock.Add">登录 Xbox</sys:String>
+    <sys:String x:Key="Symbio.Account.PlayerName">玩家名</sys:String>
+    <sys:String x:Key="Symbio.Account.Server">验证服务器</sys:String>
+    <sys:String x:Key="Symbio.Account.LittleSkin">LittleSkin</sys:String>
+    <sys:String x:Key="Symbio.Account.Name">用户名或邮箱</sys:String>
+    <sys:String x:Key="Symbio.Account.Current">当前账号</sys:String>
+    <sys:String x:Key="Symbio.Account.More">更多账号操作</sys:String>
+    <sys:String x:Key="Symbio.Account.Remove">移除账号</sys:String>
+    <sys:String x:Key="Symbio.Account.RemovePrompt">确定从启动器移除账号「{0}」吗？</sys:String>
+    <sys:String x:Key="Symbio.Account.Switch">切换</sys:String>
+    <sys:String x:Key="Symbio.Account.Switching">切换中…</sys:String>
+    <sys:String x:Key="Symbio.Account.Switched">已切换到基岩版账号「{0}」</sys:String>
+    <sys:String x:Key="Symbio.Account.SwitchFailed">切换基岩版账号失败：{0}</sys:String>
+    <sys:String x:Key="Symbio.Account.Removed">已移除基岩版账号「{0}」</sys:String>
+    <sys:String x:Key="Symbio.Account.Xuid">XUID {0}</sys:String>
+    <sys:String x:Key="Symbio.Account.Wait">请等待当前启动或登录完成。</sys:String>
+    <sys:String x:Key="Symbio.Account.SigningIn">正在登录 Microsoft 账号</sys:String>
+    <sys:String x:Key="Symbio.Account.Verify">请在浏览器中完成验证。</sys:String>
+    <sys:String x:Key="Symbio.Account.Incomplete">登录未完成</sys:String>
 </ResourceDictionary>
