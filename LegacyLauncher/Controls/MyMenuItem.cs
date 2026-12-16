@@ -64,6 +64,15 @@ public class MyMenuItem : MenuItem
             menu.Opacity = Config.Preference.Theme.WindowOpacity / 1000.0 + 0.4;
     }
 
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        // 默认模板里名为 Icon 的 ContentPresenter 直接显示 Icon 属性；如果我们注入了 Path，
+        // Icon 后续变化不会自动同步，这里主动刷新。
+        if (e.Property == IconProperty && IsLoaded)
+            UpdateTemplateIcon();
+    }
+
     private void UpdateTemplateIcon()
     {
         // 某些上下文（如 ContextMenu 的 Popup 独立视觉树）中没有应用到 ClassicStyles 的自定义
@@ -73,71 +82,89 @@ public class MyMenuItem : MenuItem
         if (iconElement is null)
             return;
 
+        var iconPresenter = iconElement as ContentPresenter;
         var iconControl = iconElement as Path;
-        if (iconControl is null && iconElement is ContentPresenter iconPresenter)
+        var useSvg = SvgIconControlHelper.HasSvgIcon(SvgIcon);
+        var svgAlreadyInPlace = iconPresenter is not null
+                                && ReferenceEquals(iconPresenter.Content, _svgIconControl);
+
+        if (iconControl is null && iconPresenter is not null && !svgAlreadyInPlace)
         {
+            // 复用已有的 Path；SVG 与几何图标切换时不要反复新建、也不要丢掉 SVG 控件。
             iconControl = iconPresenter.Content as Path;
             if (iconControl is null)
             {
-                iconControl = new Path
-                {
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Stretch = Stretch.Uniform,
-                    Margin = new Thickness(8, 0, 8, 0),
-                    Height = 12,
-                    Width = 15
-                };
-                iconControl.SetBinding(Shape.FillProperty, new Binding(nameof(Foreground)) { Source = this });
+                iconControl = CreateFallbackPath();
                 iconPresenter.Content = iconControl;
             }
         }
-        if (iconControl is null)
-            return;
 
-        if (SvgIconControlHelper.HasSvgIcon(SvgIcon))
+        if (useSvg)
         {
-            iconControl.Visibility = Visibility.Collapsed;
-            EnsureSvgIconControl(iconControl);
+            if (iconControl is not null)
+                iconControl.Visibility = Visibility.Collapsed;
+            EnsureSvgIconControl(iconControl, iconPresenter);
             _svgIconControl!.Icon = SvgIcon;
             _svgIconControl.Visibility = Visibility.Visible;
+            // 默认模板会在 Icon 为 null 时折叠 Icon 元素，显示 SVG 时必须重新展开。
+            if (iconPresenter is not null)
+                iconPresenter.Visibility = Visibility.Visible;
             return;
         }
 
-        _svgIconControl?.Visibility = Visibility.Collapsed;
-        if (Icon is null) return;
+        if (_svgIconControl is not null)
+            _svgIconControl.Visibility = Visibility.Collapsed;
+        if (iconPresenter is not null)
+            iconPresenter.Visibility = Visibility.Visible;
+        if (iconControl is null || Icon is null)
+            return;
 
         iconControl.Visibility = Visibility.Visible;
         iconControl.Data = (Geometry)new GeometryConverter().ConvertFromString(Icon.ToString());
     }
 
-    private void EnsureSvgIconControl(Path iconControl)
+    private static Path CreateFallbackPath() => new()
     {
-        if (_svgIconControl is not null)
+        VerticalAlignment = VerticalAlignment.Center,
+        Stretch = Stretch.Uniform,
+        Margin = new Thickness(8, 0, 8, 0),
+        Height = 12,
+        Width = 15
+    };
+
+    private void EnsureSvgIconControl(Path? iconControl, ContentPresenter? iconPresenter)
+    {
+        if (_svgIconControl is null)
+        {
+            var templatePath = iconControl ?? CreateFallbackPath();
+            _svgIconControl = new SvgIcon
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Stretch = Stretch.Uniform,
+                Margin = templatePath.Margin,
+                Height = templatePath.Height,
+                Width = templatePath.Width,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            _svgIconControl.SetBinding(Core.UI.Controls.SvgIcon.SvgIcon.IconBrushProperty,
+                new Binding(nameof(Foreground)) { Source = this });
+        }
+
+        // SVG 与几何图标来回切换后控件可能被卸载，这里按需重新挂载。
+        if (VisualTreeHelper.GetParent(_svgIconControl) is not null)
             return;
 
-        _svgIconControl = new SvgIcon
+        if (iconPresenter is not null)
         {
-            VerticalAlignment = VerticalAlignment.Center,
-            Stretch = Stretch.Uniform,
-            Margin = iconControl.Margin,
-            Height = iconControl.Height,
-            Width = iconControl.Width,
-            IsHitTestVisible = false,
-            Visibility = Visibility.Collapsed
-        };
-        _svgIconControl.SetBinding(Core.UI.Controls.SvgIcon.SvgIcon.IconBrushProperty,
-            new Binding(nameof(Foreground)) { Source = this });
-
-        if (VisualTreeHelper.GetParent(iconControl) is Grid grid)
+            // WPF 默认模板：Icon 是 ContentPresenter，直接替换其内容即可。
+            iconPresenter.Content = _svgIconControl;
+        }
+        else if (iconControl is not null && VisualTreeHelper.GetParent(iconControl) is Grid grid)
         {
             Grid.SetColumn(_svgIconControl, Grid.GetColumn(iconControl));
             Grid.SetRow(_svgIconControl, Grid.GetRow(iconControl));
             grid.Children.Add(_svgIconControl);
-        }
-        else if (VisualTreeHelper.GetParent(iconControl) is ContentPresenter presenter)
-        {
-            // WPF 默认模板：Icon 是 ContentPresenter，直接替换其内容即可。
-            presenter.Content = _svgIconControl;
         }
     }
 
