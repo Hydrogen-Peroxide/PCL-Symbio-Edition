@@ -60,12 +60,37 @@ public class MyMenuItem : MenuItem
     private void MyMenuItem_Loaded(object sender, RoutedEventArgs e)
     {
         UpdateTemplateIcon();
-        ((ContextMenu)Parent).Opacity = Config.Preference.Theme.WindowOpacity / 1000.0 + 0.4;
+        if (Parent is ContextMenu menu)
+            menu.Opacity = Config.Preference.Theme.WindowOpacity / 1000.0 + 0.4;
     }
 
     private void UpdateTemplateIcon()
     {
-        var iconControl = (Path)GetTemplateChild("Icon");
+        // 某些上下文（如 ContextMenu 的 Popup 独立视觉树）中没有应用到 ClassicStyles 的自定义
+        // 模板，此时 WPF 默认模板里名为 Icon 的元素是 ContentPresenter 而不是 Path。
+        // 直接用 (Path) 强转会抛 InvalidCastException 并导致整个进程退出，这里做兼容处理。
+        var iconElement = GetTemplateChild("Icon");
+        if (iconElement is null)
+            return;
+
+        var iconControl = iconElement as Path;
+        if (iconControl is null && iconElement is ContentPresenter iconPresenter)
+        {
+            iconControl = iconPresenter.Content as Path;
+            if (iconControl is null)
+            {
+                iconControl = new Path
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(8, 0, 8, 0),
+                    Height = 12,
+                    Width = 15
+                };
+                iconControl.SetBinding(Shape.FillProperty, new Binding(nameof(Foreground)) { Source = this });
+                iconPresenter.Content = iconControl;
+            }
+        }
         if (iconControl is null)
             return;
 
@@ -103,11 +128,17 @@ public class MyMenuItem : MenuItem
         _svgIconControl.SetBinding(Core.UI.Controls.SvgIcon.SvgIcon.IconBrushProperty,
             new Binding(nameof(Foreground)) { Source = this });
 
-        if (VisualTreeHelper.GetParent(iconControl) is not Grid grid) return;
-
-        Grid.SetColumn(_svgIconControl, Grid.GetColumn(iconControl));
-        Grid.SetRow(_svgIconControl, Grid.GetRow(iconControl));
-        grid.Children.Add(_svgIconControl);
+        if (VisualTreeHelper.GetParent(iconControl) is Grid grid)
+        {
+            Grid.SetColumn(_svgIconControl, Grid.GetColumn(iconControl));
+            Grid.SetRow(_svgIconControl, Grid.GetRow(iconControl));
+            grid.Children.Add(_svgIconControl);
+        }
+        else if (VisualTreeHelper.GetParent(iconControl) is ContentPresenter presenter)
+        {
+            // WPF 默认模板：Icon 是 ContentPresenter，直接替换其内容即可。
+            presenter.Content = _svgIconControl;
+        }
     }
 
     private void RefreshColor()
