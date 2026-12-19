@@ -11,7 +11,7 @@
 
 [![Pull requests](https://img.shields.io/github/issues-pr/Hydrogen-Peroxide/PCL-Symbio-Edition?style=for-the-badge&label=pull%20requests&labelColor=444444&color=1F883D&logo=github)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/pulls)
 
-[下载 PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
+[官网](https://hydrogen-peroxide.github.io/PCL-Symbio-Site/) | [下载 PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
 [上游存储库](https://github.com/Meloong-Git/PCL)
 
 [提交问题](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/issues) |
@@ -21,7 +21,17 @@
 
 PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 维护的第三方 Minecraft 启动器，基于 PCL 开源代码开发，在保留原有交互习惯的基础上补齐了基岩版支持、实例管理与资源下载等能力。
 
-- 当前版本：`2.17.15`
+| 版本 | 发布日期 | Windows x64 下载 |
+|---|---|---|
+| [正式版 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
+| [测试版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
+
+新版和经典界面打包在同一个 EXE 中。在「设置 → 个性化」中切换界面，重启后会保留选择。
+
+**Beta 2 新增**
+
+添加 BedrockBoot 根目录即可识别基岩版实例。游戏安装包、UWP 依赖和 lip 工具支持多线程下载。还可关闭「自动解析本地模组依赖」，需要时再打开「模组关系」手动解析。
+
 - 上游基线：PCL `2.12.1`
 - 技术栈：C# / WPF / .NET 10
 
@@ -83,17 +93,16 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 - 主题配色与背景可自定义，页面切换与列表滚动带有过渡动画
 - 自动扫描本机 Java，减少手动配置
 - 启动失败时对日志进行分析，给出可读的原因与建议
-
-> 本分支不包含联机大厅功能，相关模块已从代码库中移除，目前没有已确认的恢复排期。
+- 在 Java 版和基岩版的联机大厅中创建房间，或粘贴好友的房间码后按回车加入
 
 ## 支持平台
 
 | 操作系统 | 支持情况 | 环境要求 |
 |---|---|---|
-| Windows 10 1809 (17763) 或更高 | 完整支持 | [.NET 10 Desktop Runtime](https://get.dot.net/10) |
-| Windows 8 - Windows 10 1809 (17763) | 理论能跑，酌情提供支持 | [.NET 10 Desktop Runtime](https://get.dot.net/10) |
+| Windows 10 1809 (17763) 或更高 | 完整支持 | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| Windows 8 – Windows 10 1803 | 理论能跑，酌情提供支持 | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
 | Windows 7 或更低版本 | 不支持 | / |
-| macOS / Linux / 其他操作系统 | 仅支持交叉编译开发，无法直接运行 | [.NET 10 SDK](https://get.dot.net/10) |
+| macOS / Linux / 其他操作系统 | 仅支持交叉编译开发，无法直接运行 | [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 **完整支持**：尽可能提供一切相关支持，但必须确保启动器为最新版本。
 
@@ -107,32 +116,19 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 
 ## 下载与使用
 
-1. 从 [Releases](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) 下载最新版本的发布包
-2. 解压到任意目录（启动器为绿色便携版，不会写入系统目录）
-3. 运行 `Plain Craft Launcher 2.exe`，选择 Java 版或基岩版后即可启动游戏
-
-官方发布包为框架依赖版本，需要预先安装 [.NET 10 Desktop Runtime](https://get.dot.net/10)；若使用自包含方式自行构建，则无需额外安装运行时。
+1. 在 Windows x64 上安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。Beta 2 需要 10.0.16 或更高的 10.0 补丁版本。
+2. 日常使用推荐正式版。要体验基岩版多线程下载，请选择 Beta 2。下载 EXE 后放入有写入权限的文件夹。如果下载了 ZIP，请先解压。
+3. 双击 `PCL-Symbio-Edition-<版本>-x64.exe`，选择 Java 版或基岩版。
 
 ## 从源码构建
 
-需要 [.NET 10 SDK](https://get.dot.net/10)。SDK 基线由 [global.json](global.json) 固定为 `10.0.403`，允许同一功能带的补丁更新；CI 安装该基线版本。请在仓库根目录执行：
+在 Windows 上安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。[global.json](global.json) 指定最低版本 `10.0.100`，允许使用更新的 10.0 功能带。在仓库根目录运行以下 PowerShell 命令，生成的单文件启动器位于 `releases/latest/`。
 
 ```powershell
-# 与 CI 一致的框架依赖发布
-dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
-  -c Release -p:Platform=x64 -p:PublishSingleFile=true `
-  -p:DeleteExistingFiles=true -o ./artifact --no-self-contained
-
-# 自包含单文件发布（内置运行时，产物体积更大）
-dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
-  -c Release -p:Platform=x64 -p:PublishSingleFile=true --self-contained true -o ./publish
+.\package.ps1 -Configuration Release -Platform x64
 ```
 
-将 `-p:Platform=x64` 换成 `-p:Platform=ARM64` 即可构建 ARM64 版本。
-
-可用配置（`-c`）：`Release`、`Beta`、`Debug`、`CI`；可用平台（`-p:Platform`）：`x64`、`ARM64`、`AnyCPU`。
-
-仅需验证编译是否通过时，可直接执行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Release -p:Platform=x64`。
+如需构建与 Beta 2 对应的版本，请先切换到 [`v2.18.1-beta.2`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1-beta.2)。只检查编译时可运行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`。
 
 测试命令、离线测试范围与发布配置见 [贡献指南](CONTRIBUTING.md#本地构建与测试)。解决方案默认不构建核心测试项目，需要单独运行该项目。
 
@@ -149,8 +145,8 @@ dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
 ## 与上游的差异
 
 - 新增基岩版管理：版本检测、安装包导入、Xbox 账号登录与本地筛选
-- 移除联机大厅及配套模块，不再提供大厅与联机相关入口
-- 使用独立版本号（`2.17.15`），上游基线为 PCL `2.12.1`
+- 新版和经典界面均提供 Java 版及基岩版联机大厅
+- 独立发布正式版与测试版，上游基线为 PCL `2.12.1`
 
 ## 声明
 
@@ -163,7 +159,6 @@ dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
 - **名称使用**：文档与演示中出现的「Minecraft」字样仅用于描述本项目所支持的游戏，属于《中华人民共和国著作权法》规定的合理使用；相关截图与视频的版权归其各自开发者所有。
 - **关系说明**：PCL Symbio Edition 与 PCL2、PCL CE、Mojang Studios 及其中国代理商之间不存在任何隶属、合作、维护或授权关系。
 - **正版倡导**：我们鼓励通过官方渠道购买并游玩正版 Minecraft。
-- **联机大厅**：PCL Symbio Edition 当前不提供 PCL CE 的联机大厅，相关模块已移除，目前没有已确认的恢复排期。
 
 ## 许可证
 

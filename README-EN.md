@@ -11,7 +11,7 @@
 
 [![Pull requests](https://img.shields.io/github/issues-pr/Hydrogen-Peroxide/PCL-Symbio-Edition?style=for-the-badge&label=pull%20requests&labelColor=444444&color=1F883D&logo=github)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/pulls)
 
-[Download PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
+[Website](https://hydrogen-peroxide.github.io/PCL-Symbio-Site/) | [Download PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
 [Upstream repository](https://github.com/Meloong-Git/PCL)
 
 [Submit issues](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/issues) |
@@ -21,7 +21,17 @@
 
 PCL SE (Plain Craft Launcher Symbio Edition) is a third-party Minecraft launcher maintained by Hydrogen-Peroxide. Built on PCL's open-source code, it keeps the familiar interaction while adding Bedrock edition support, instance management and resource downloads.
 
-- Current version: `2.17.15`
+| Channel | Released | Windows x64 downloads |
+|---|---|---|
+| [Stable 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
+| [Beta 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
+
+One EXE includes both interfaces. Switch between the new and classic layouts in Settings → Personalization. The launcher remembers your choice.
+
+**New in Beta 2**
+
+Add a BedrockBoot root folder to find Bedrock instances. Game packages, UWP dependencies and the lip tool use parallel downloads. You can disable automatic mod dependency scans and run them on demand from the mod relationships view.
+
 - Upstream baseline: PCL `2.12.1`
 - Tech stack: C# / WPF / .NET 10
 
@@ -64,21 +74,21 @@ PCL SE has no affiliation with the official PCL, so please do not report PCL SE 
 
 ### User experience
 
-- Java and Bedrock editions share a single "Launch" page with one top-level entry and a segmented switch on the left, animated with a slide-and-fade transition- Complete interface resources for Simplified Chinese and English (US); Traditional Chinese, English (UK), Japanese, French and Spanish currently contain only language metadata, with interface text falling back to Simplified Chinese
+- Java and Bedrock editions share a single "Launch" page with one top-level entry and a segmented switch on the left, animated with a slide-and-fade transition
+- Complete interface resources for Simplified Chinese and English (US); Traditional Chinese, English (UK), Japanese, French and Spanish currently contain only language metadata, with interface text falling back to Simplified Chinese
 - Customizable color theme and background, with transition animations for page switching and list scrolling
 - Automatic Java scanning to reduce manual configuration
 - Log analysis on failed launches, with readable causes and suggestions
-
-> This fork does not include the multiplayer lobby; the related modules have been removed from the codebase, and there is no confirmed schedule for restoring them.
+- Host a room in the Java or Bedrock multiplayer lobby, or paste a friend’s room code and press Enter to join
 
 ## Supported platforms
 
 | Operating System | Support Status | Requirements |
 |---|---|---|
-| Windows 10 1809 (17763) or later | Fully supported | [.NET 10 Desktop Runtime](https://get.dot.net/10) |
-| Windows 8 to Windows 10 1809 (17763) | Expected to run; support offered at discretion | [.NET 10 Desktop Runtime](https://get.dot.net/10) |
+| Windows 10 1809 (17763) or later | Fully supported | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| Windows 8 to Windows 10 1809 (17763) | Expected to run; support offered at discretion | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
 | Windows 7 or earlier | Not supported | N/A |
-| macOS / Linux / Other OS | Cross-compilation only; cannot run directly | [.NET 10 SDK](https://get.dot.net/10) |
+| macOS / Linux / Other OS | Cross-compilation only; cannot run directly | [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 **Fully supported**: We will provide as much support as possible, but you must ensure you are using the latest version of the launcher.
 
@@ -92,30 +102,19 @@ PCL SE has no affiliation with the official PCL, so please do not report PCL SE 
 
 ## Download and usage
 
-1. Download the latest release from [Releases](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases)
-2. Extract it to any directory (the launcher is portable and does not write to system directories)
-3. Run `Plain Craft Launcher 2.exe`, pick Java or Bedrock edition and launch the game
-
-Official release builds are framework-dependent and require the [.NET 10 Desktop Runtime](https://get.dot.net/10); self-contained builds you compile yourself do not.
+1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64. Beta 2 requires 10.0.16 or a later 10.0 patch.
+2. Choose Stable for everyday use or Beta 2 to try parallel Bedrock downloads. Save the EXE in a writable folder. If you downloaded the ZIP, extract it first.
+3. Run `PCL-Symbio-Edition-<version>-x64.exe` and choose Java or Bedrock.
 
 ## Building from source
 
-Requires the [.NET 10 SDK](https://get.dot.net/10). [global.json](global.json) selects SDK `10.0.403` and allows patch updates within the same feature band; CI installs that baseline version. Run the following in the repository root:
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows. [global.json](global.json) sets a minimum of `10.0.100` and allows later 10.0 feature bands. Run the following command from the repository root in PowerShell. The single-file launcher is written to `releases/latest/`.
 
 ```powershell
-# Framework-dependent publish, matching CI
-dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
-  -c Release -p:Platform=x64 -p:PublishSingleFile=true `
-  -p:DeleteExistingFiles=true -o ./artifact --no-self-contained
-
-# Self-contained single-file publish (bundles the runtime, much larger output)
-dotnet publish "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" `
-  -c Release -p:Platform=x64 -p:PublishSingleFile=true --self-contained true -o ./publish
+.\package.ps1 -Configuration Release -Platform x64
 ```
 
-Replace `-p:Platform=x64` with `-p:Platform=ARM64` to build for ARM64.
-
-Available configurations (`-c`): `Release`, `Beta`, `Debug`, `CI`. Available platforms (`-p:Platform`): `x64`, `ARM64`, `AnyCPU`.
+To build Beta 2, first check out [`v2.18.1-beta.2`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1-beta.2). For a compile check, run `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`.
 
 See the [contribution guide](CONTRIBUTING.md#本地构建与测试) for test commands, the offline test scope and release configuration. The solution does not build the core test project by default; run that project explicitly.
 
@@ -132,8 +131,8 @@ See the [contribution guide](CONTRIBUTING.md#本地构建与测试) for test com
 ## Differences from upstream
 
 - Added Bedrock edition management: version detection, package import, Xbox sign-in and local filtering
-- Removed the multiplayer lobby and its modules; no lobby or multiplayer entry points are provided
-- Uses an independent version number (`2.17.15`) based on PCL `2.12.1`
+- Both interfaces include multiplayer lobbies for Java and Bedrock
+- Stable and beta releases follow their own versioning, based on PCL `2.12.1`
 
 ## Legal notice
 
@@ -146,7 +145,6 @@ See the [contribution guide](CONTRIBUTING.md#本地构建与测试) for test com
 - **Name usage**: The word "Minecraft" appears in documentation and demonstrations solely to describe the game this project supports, which constitutes fair use under the Copyright Law of the People's Republic of China. Copyright in related screenshots and videos belongs to their respective developers.
 - **Relationships**: PCL Symbio Edition has no affiliation, partnership, maintenance or licensing relationship with PCL2, PCL CE, Mojang Studios or its agents in China.
 - **Genuine copies**: We encourage buying and playing genuine copies of Minecraft through official channels.
-- **Multiplayer lobby**: PCL Symbio Edition currently does not provide the PCL CE multiplayer lobby. The related modules have been removed, and there is no confirmed schedule for restoring them.
 
 ## License
 
