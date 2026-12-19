@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using PCL.Core.App;
@@ -9,13 +8,15 @@ namespace PCL;
 public partial class BedrockLibraryView : IRefreshable
 {
     private readonly Dictionary<string, SelectionRow> _items = [];
-    private string? _lastSignature;
+    private int _scanGeneration;
+    private string? _versionsPath;
+    private List<BedrockLocalInstance> _instances = [];
 
     public BedrockLibraryView()
     {
         InitializeComponent();
         SearchBox.HintText = Lang.Text("Select.Instance.Search.Hint");
-        SearchBox.TextChanged += (_, _) => RefreshInstances();
+        SearchBox.TextChanged += (_, _) => RenderInstances();
         Loaded += (_, _) =>
         {
             BedrockLaunchSession.Current.LibraryChanged += RefreshInstances;
@@ -33,83 +34,99 @@ public partial class BedrockLibraryView : IRefreshable
     /// <summary>
     ///     重建实例列表：与 Java 版一致，按通道分组为带数量的卡片，并支持搜索。
     /// </summary>
-    private void RefreshInstances()
+    private async void RefreshInstances()
     {
-        if (PanInstances is null) return;
-
-        var versions = ModBedrockInstance.GetLocalVersions();
-        // 已经选过的实例优先，避免每次打开都跳回第一个
-        var configured = Config.Launch.BedrockSelectedVersion;
-        var current = !string.IsNullOrWhiteSpace(configured) && versions.Contains(configured)
-            ? configured
-            : versions.FirstOrDefault() ?? "";
-        ModBedrockInstance.SelectedVersionId = current;
-
-        var keyword = (SearchBox.Text ?? "").Trim();
-        // 实例集合与搜索词都没变时只同步勾选状态，避免整列表重建造成闪烁
-        var signature = ModBedrockInstance.VersionsDirectory + "|" + string.Join(",", versions) + "|" + keyword;
-        if (signature == _lastSignature)
+        var generation = ++_scanGeneration;
+        var root = ModBedrockInstance.VersionsDirectory;
+        if (_versionsPath != root)
         {
-            SyncSelection(current);
-            return;
+            _versionsPath = root;
+            _items.Clear();
+            _instances.Clear();
+            PanInstances.Children.Clear();
         }
 
-        _lastSignature = signature;
+        List<BedrockLocalInstance> instances;
+        try
+        {
+            instances = await Task.Run(() => ModBedrockInstance.GetInstances(root)
+                .Select(item => item with { Name = ModBedrockInstance.GetDisplayName(root, item.Id, item.Name) }).ToList());
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 读取实例列表失败", ModBase.LogLevel.Debug);
+            return;
+        }
+        if (!IsLoaded || generation != _scanGeneration) return;
+
+        var configured = Config.Launch.BedrockSelectedVersion;
+        var current = instances.FirstOrDefault(item => item.Id.Equals(configured, StringComparison.OrdinalIgnoreCase))
+                      ?? instances.FirstOrDefault();
+        ModBedrockInstance.SelectedVersionId = current?.Id ?? "";
+        if (_instances.SequenceEqual(instances) && PanInstances.Children.Count > 0)
+        {
+            foreach (var (id, row) in _items)
+                if (row.Checked != (id == current?.Id)) row.SetChecked(id == current?.Id, false, false);
+            return;
+        }
+        _instances = instances;
+        RenderInstances();
+    }
+
+    private void RenderInstances()
+    {
+        if (PanInstances == null) return;
         _items.Clear();
         PanInstances.Children.Clear();
-
-        if (versions.Count == 0)
+        if (_instances.Count == 0)
         {
             PanInstances.Children.Add(CreateEmptyText(Lang.Text("Bedrock.Select.NoInstances"), true));
             return;
         }
 
-        var filtered = string.IsNullOrEmpty(keyword)
-            ? versions
-            : versions.Where(version => Matches(version, keyword)).ToList();
-        if (filtered.Count == 0)
-        {
-            PanInstances.Children.Add(CreateEmptyText(Lang.Text("Bedrock.Select.NoMatch"), false));
-            return;
-        }
+        var keyword = (SearchBox.Text ?? "").Trim();
+        var matches = _instances.Where(item => item.Id.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+            item.Name?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true ||
+            item.Version?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true).ToLookup(item => item.Channel);
 
         foreach (var channel in new[] { "release", "preview", "beta" })
         {
-            var grouped = filtered.Where(version => ModBedrockInstance.GetChannel(version) == channel).ToList();
-            if (grouped.Count == 0) continue;
-
-            PanInstances.Children.Add(BuildChannelCard(channel, grouped, current));
+            var group = matches[channel].ToList();
+            if (group.Count != 0) PanInstances.Children.Add(BuildChannelCard(channel, group));
         }
+
+        if (PanInstances.Children.Count == 0)
+            PanInstances.Children.Add(CreateEmptyText(Lang.Text("Bedrock.Select.NoMatch"), false));
     }
 
-    /// <summary>只更新选中项，不重建列表。</summary>
-    private void SyncSelection(string current)
-    {
-        foreach (var (version, item) in _items)
-            if (item.Checked != (version == current))
-                item.SetChecked(version == current, false, false);
-    }
-
-    private static bool Matches(string versionId, string keyword)
-    {
-        var name = ModBedrockInstance.GetDisplayName(ModBedrockInstance.ResolveVersionsDirectory(versionId), versionId);
-        return versionId.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-               name.Contains(keyword, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>构建一个通道分组卡片，标题与 Java 版一样带上实例数量。</summary>
-    private WorkspaceCard BuildChannelCard(string channel, List<string> versions, string current)
+    private WorkspaceCard BuildChannelCard(string channel, List<BedrockLocalInstance> versions)
     {
         var content = new StackPanel { Tag = "install", Margin = new Thickness(15, 36, 15, 0) };
-
         void Install(StackPanel stack)
         {
-            foreach (var version in versions)
+            foreach (var game in versions)
             {
-                var item = BuildInstanceItem(version, channel);
-                item.Tag = version;
+                var details = new List<string> { ChannelLabel(channel), Lang.Text(game.IsGdk ? "Bedrock.Select.Gdk" : "Bedrock.Select.Uwp") };
+                if (!string.IsNullOrEmpty(game.Version) && game.Version != game.Name) details.Add(game.Version);
+                if (game.IsPackageOnly) details.Add(Lang.Text("Bedrock.Local.Tag.Downloaded"));
+                var item = new SelectionRow
+                {
+                    Title = game.Name ?? game.Id,
+                    Info = string.Join(" · ", details),
+                    ToolTip = game.Package ?? game.Directory,
+                    Logo = LogoFor(channel),
+                    Type = SelectionRow.CheckType.CheckBox,
+                    Height = 46,
+                    Tag = game.Id
+                };
+                item.Click += (_, args) =>
+                {
+                    args.Handled = true;
+                    SelectVersion(game.Id);
+                };
+                _items[game.Id] = item;
                 stack.Children.Add(item);
-                if (version == current) item.SetChecked(true, false, false);
+                if (game.Id == ModBedrockInstance.SelectedVersionId) item.SetChecked(true, false, false);
             }
         }
 
@@ -123,45 +140,6 @@ public partial class BedrockLibraryView : IRefreshable
         card.Children.Add(content);
         card.StackInstall();
         return card;
-    }
-
-    private SelectionRow BuildInstanceItem(string version, string channel)
-    {
-        var item = new SelectionRow
-        {
-            Title = ModBedrockInstance.GetDisplayName(ModBedrockInstance.ResolveVersionsDirectory(version), version),
-            Info = BuildInstanceInfo(version, channel),
-            Logo = LogoFor(channel),
-            Type = SelectionRow.CheckType.CheckBox,
-            Height = 46,
-        };
-        var target = version;
-        item.Click += (_, args) =>
-        {
-            args.Handled = true;
-            SelectVersion(target);
-        };
-        _items[version] = item;
-        return item;
-    }
-
-    /// <summary>副标题与 Java 版一致：通道 + 版本信息，方便区分预览版与正式版。</summary>
-    private static string BuildInstanceInfo(string versionId, string channel)
-    {
-        var label = ChannelLabel(channel);
-        try
-        {
-            var folder = ModBedrockInstance.GetInstanceFolder(ModBedrockInstance.ResolveVersionsDirectory(versionId), versionId);
-            var version = ModBedrockUwp.ReadDirectoryManifest(folder)?.Version;
-            if (string.IsNullOrEmpty(version))
-                version = ModBedrockUwp.ReadDirectoryManifest(Path.Combine(folder, "inner"))?.Version;
-            if (!string.IsNullOrEmpty(version)) return $"{label} · {version}";
-            return $"{label} · {(ModBedrockGdk.IsGdkBuild(folder) ? "GDK" : "UWP")}";
-        }
-        catch
-        {
-            return label;
-        }
     }
 
     private static UIElement CreateEmptyText(string text, bool withPath)

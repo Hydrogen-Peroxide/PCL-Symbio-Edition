@@ -62,6 +62,8 @@ public partial class PageInstanceCompJarInJar
             return;
         }
 
+        // 即使关闭了自动检查，显式查看依赖关系仍需按需补齐内嵌模组。
+        ModLocalComp.compResourceListLoader.input?.DependencyScan?.Start();
         var allMods = output
             .Where(m => !m.IsFolder && m.State != CompFile.LocalFileStatus.Unavailable)
             .ToList();

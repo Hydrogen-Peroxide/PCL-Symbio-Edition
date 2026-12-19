@@ -56,7 +56,7 @@
     <sys:String x:Key="Bedrock.Account.Preparing">正在准备基岩版账号</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.ExternalFolder">添加外部版本目录</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.Title">添加外部版本目录</sys:String>
-    <sys:String x:Key="Bedrock.ExternalFolder.Message">输入包含基岩版版本文件夹的目录，例如其它启动器的 bedrock_versions 目录。登记后其中的版本会出现在本地版本列表里，可直接启动。</sys:String>
+    <sys:String x:Key="Bedrock.ExternalFolder.Message">输入 BedrockBoot 根目录或存放基岩版实例的目录。添加后，在实例选择页切换到该文件夹。</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.NotFound">目录不存在：{0}</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.Added">已添加外部版本目录：{0}</sys:String>
     <sys:String x:Key="Bedrock.Account.LauncherSelectedHint">启动器将使用该账号进入游戏，可在右上角账号页切换或添加</sys:String>
@@ -1385,7 +1385,7 @@
     <sys:String x:Key="Instance.Resource.Mod.Disabled.Title">该实例不可使用模组</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Entry">模组关系</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Entry.ToolTip">查看模组的依赖关系、缺失前置与内嵌（Jar-in-Jar）结构</sys:String>
-    <sys:String x:Key="Instance.Resource.Mod.JarInJar.Message">这里概览模组间的依赖关系与内嵌结构。禁用或删除模组时会提示受影响的依赖项。</sys:String>
+    <sys:String x:Key="Instance.Resource.Mod.JarInJar.Message">查看模组间的依赖关系和内嵌结构。开启自动解析后，禁用或删除模组时会提示受影响的模组。</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.ParsePending.Title">模组仍在解析</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.ParsePending.Message">内嵌模组关系仍在后台解析，此时禁用或删除的连带依赖检测可能不完整，可能遗漏应一并处理的模组。是否仍要继续？</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Empty.Title">没有可分析的模组关系</sys:String>
@@ -3020,8 +3020,8 @@
 
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies">下载模组时自动检查并安装必需前置</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies.ToolTip">安装模组时，若检测到缺少必需前置，将列出前置列表供确认后自动下载安装（可在确认时取消）</sys:String>
-    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies">删除或禁用模组前检查依赖关系</sys:String>
-    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies.ToolTip">关闭后，删除或禁用模组时可直接操作所选文件。依赖它们的模组可能会缺少前置。</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies">自动解析本地模组依赖</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies.ToolTip">关闭后，启动器不会自动解析内嵌模组，删除或禁用模组时也不会提醒哪些模组会缺少前置。需要时可打开「模组关系」手动解析。</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat">文件名格式</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style0">【机械动力】create-1.21.1-6.0.4</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style1">[机械动力] create-1.21.1-6.0.4</sys:String>
@@ -4095,8 +4095,11 @@
     <sys:String x:Key="Bedrock.Select.Import.ToolTip">把下载好的基岩版安装包导入到当前数据目录</sys:String>
     <sys:String x:Key="Bedrock.Select.Applied">已切换到「{0}」</sys:String>
     <sys:String x:Key="Bedrock.Select.FolderAdded">已添加数据目录：{0}</sys:String>
+    <sys:String x:Key="Bedrock.Select.FolderCount">{0}  ({1})</sys:String>
+    <sys:String x:Key="Bedrock.Select.Gdk">GDK</sys:String>
+    <sys:String x:Key="Bedrock.Select.Uwp">UWP</sys:String>
     <sys:String x:Key="Bedrock.Select.FolderExists">该目录已经在列表里了</sys:String>
-    <sys:String x:Key="Bedrock.Select.FolderInvalid">这个文件夹既没有 versions 子目录，里面也没有版本文件夹。可以选 .minecraft\bedrock，或者直接选存放各版本的那个目录（例如 D:\PCL2CE\bedrock_versions）。</sys:String>
+    <sys:String x:Key="Bedrock.Select.FolderInvalid">请选择 BedrockBoot 根目录、.minecraft\bedrock、包含基岩版实例的版本目录，或用于新安装的空文件夹。</sys:String>
     <sys:String x:Key="Bedrock.Select.Folders">数据目录</sys:String>
     <sys:String x:Key="Bedrock.Select.Instances">版本实例</sys:String>
     <sys:String x:Key="Bedrock.Select.NoInstances">这个目录下还没有实例，可以先去下载页安装一个版本。</sys:String>
@@ -4134,7 +4137,7 @@
 <sys:String x:Key="Main.Title.BedrockInstance">基岩版实例 - {0}</sys:String>
 <sys:String x:Key="Setup.Misc.System.LaunchLog">启动日志</sys:String>
 <sys:String x:Key="Setup.Misc.System.LaunchLog.ToolTip">在启动页（Java 版）与基岩版启动浮层里显示实时启动日志与提示。</sys:String>
-<sys:String x:Key="Bedrock.Select.FolderList">文件夹列表</sys:String>
+<sys:String x:Key="Bedrock.Select.FolderList">本机基岩版目录</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.Rename">实例名称</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.RenameAction">重命名</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.Renamed">已重命名为「{0}」</sys:String>

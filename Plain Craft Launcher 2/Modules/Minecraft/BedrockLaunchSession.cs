@@ -102,31 +102,8 @@ internal sealed class BedrockLaunchSession
     /// <summary>
     ///     从安装包（或包束）的清单中读取 Identity 的 Version。
     /// </summary>
-    private static string? TryReadPackageIdentityVersion(string path)
-    {
-        try
-        {
-            using var archive = ZipFile.OpenRead(path);
-            foreach (var manifestName in new[] { "AppxManifest.xml", "AppxBundleManifest.xml" })
-            {
-                var entry = archive.GetEntry(manifestName);
-                if (entry is null) continue;
-
-                using var stream = entry.Open();
-                var doc = XDocument.Load(stream);
-                var identity = doc.Root?.Elements()
-                    .FirstOrDefault(element => element.Name.LocalName == "Identity");
-                var version = identity?.Attribute("Version")?.Value;
-                if (!string.IsNullOrEmpty(version)) return version;
-            }
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log($"[Bedrock] 读取安装包版本信息失败: {ex.Message}", ModBase.LogLevel.Normal);
-        }
-
-        return null;
-    }
+    private static string? TryReadPackageIdentityVersion(string path) =>
+        ModBedrockGdk.IsGdkPackage(path) ? null : BedrockLibraryScanner.ReadPackage(path)?.Version;
 
     /// <summary>
     ///     用安装包的 Identity 版本号匹配 mcappx 的版本数据，得到可读的版本名。
@@ -217,26 +194,52 @@ internal sealed class BedrockLaunchSession
     }
     internal void ClearInstallation() => ApplyInstallationState(null, null, null);
 
-    private static readonly string[] BedrockPackageExtensions = [".appx", ".msix", ".appxbundle", ".msixbundle", ".msixvc"];
+    internal IReadOnlyList<string> RegisteredLibraries { get; private set; } = [];
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     public void DetectBedrockInstallation()
     {
         if (_detecting || _launching || _switchingVersion) return;
         _detecting = true;
 
-        // 检测需要调用 PowerShell 并遍历目录，放到后台线程执行，避免界面卡住导致按钮看起来点不动
+        var versions = BedrockVersionsDir;
         _ = Task.Run(() =>
         {
-            // 已注册的 UWP 包优先；没有注册包时回退到启动器解包的 GDK 便携版
-            var portable = FindPortableGdkInstallation();
-            var bedrockPath = FindBedrockInstallation() ?? portable?.Path;
-            var (bedrockVersion, signatureKind) = GetBedrockPackageInfo();
-            if (portable is not null && string.Equals(bedrockPath, portable.Value.Path, StringComparison.OrdinalIgnoreCase))
-                bedrockVersion = portable.Value.Version;
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+            var packages = new List<BedrockLibraryScanner.Registration>();
+            BedrockLocalInstance? portable = null;
+            try
+            {
+                packages = BedrockLibraryScanner.Registrations();
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log($"[Bedrock] 查询系统安装失败：{ex.Message}", ModBase.LogLevel.Debug);
+            }
+
+            try
+            {
+                if (packages.Count == 0)
+                    portable = ModBedrockInstance.GetInstances(versions).FirstOrDefault(item => item.IsGdk && !item.IsPackageOnly);
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log($"[Bedrock] 查询便携版失败：{ex.Message}", ModBase.LogLevel.Debug);
+            }
+
+            ModBase.RunInUi(() =>
             {
                 _detecting = false;
-                ApplyInstallationState(bedrockPath, bedrockVersion, signatureKind);
+                if (_launching || _switchingVersion || installingVersions.Count != 0) return;
+                if (!ModBedrockFolders.SamePath(versions, BedrockVersionsDir))
+                {
+                    DetectBedrockInstallation();
+                    return;
+                }
+
+                RegisteredLibraries = packages.Select(item => BedrockLibraryScanner.LibraryForRegistration(item.Directory))
+                    .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var registered = packages.FirstOrDefault();
+                ApplyInstallationState(registered?.Directory ?? portable?.Directory,
+                    registered?.Version ?? portable?.Id, registered?.Signature);
             });
         });
     }
@@ -276,216 +279,22 @@ internal sealed class BedrockLaunchSession
         NotifyStateChanged();
     }
 
-    private static (string? Version, string? SignatureKind) GetBedrockPackageInfo()
-    {
-        try
-        {
-            var output = ModBase.ShellAndGetOutput("powershell.exe",
-                "-NoProfile -Command \"$p = Get-AppxPackage -Name 'Microsoft.Minecraft*' | Select-Object -First 1; if ($p) { $p.Version.ToString() + '|' + $p.SignatureKind }\"",
-                timeout: 10000);
-            if (!string.IsNullOrEmpty(output) && !output.Contains("Exception"))
-            {
-                var trimmed = output.Trim();
-                if (trimmed.Length == 0) return (null, null);
+    internal static bool IsGdkVersion(string versionId) =>
+        BedrockLibraryScanner.Find(BedrockVersionsDir, versionId)?.IsGdk == true;
 
-                var parts = trimmed.Split('|');
-                var version = parts[0].Trim();
-                var signatureKind = parts.Length > 1 ? parts[1].Trim() : "";
-                return (version.Length == 0 ? null : version,
-                    signatureKind.Length == 0 ? null : signatureKind);
-            }
-        }
-        catch { }
-        return (null, null);
-    }
+    private static bool IsPortableGdkPath(string path) => ModBedrockGdk.IsGdkBuild(path);
 
-    private static string? FindBedrockInstallation()
-    {
-        try
-        {
-            var output = ModBase.ShellAndGetOutput("powershell.exe",
-                "-NoProfile -Command \"Get-AppxPackage -Name Microsoft.Minecraft* | Select-Object -ExpandProperty InstallLocation\"",
-                timeout: 10000);
-            if (!string.IsNullOrEmpty(output) && !output.Contains("Exception"))
-            {
-                // UWP 版与 GDK 版同时安装时会返回多行，整段 Trim 后不是一个有效路径，
-                // 会被误判成「未安装」，所以逐行取第一个真实存在的目录
-                foreach (var line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var trimmed = line.Trim();
-                    if (Directory.Exists(trimmed))
-                        return trimmed;
-                }
-            }
-        }
-        catch { }
-
-        try
-        {
-            // 新版为 Minecraft.Windows.exe，1.16 及更早的旧版为 Minecraft.Win10.DX11.exe
-            foreach (var exeName in new[] { "Minecraft.Windows.exe", "Minecraft.Win10.DX11.exe" })
-            {
-                var path = SearchForFile(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), exeName);
-                if (!string.IsNullOrEmpty(path)) return path;
-
-                path = SearchForFile(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), exeName);
-                if (!string.IsNullOrEmpty(path)) return path;
-            }
-        }
-        catch { }
-
-        try
-        {
-            var path = SearchForDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.mojang");
-            if (!string.IsNullOrEmpty(path)) return path;
-        }
-        catch { }
-
-        return null;
-    }
-
-    private static string? SearchForFile(string rootDir, string fileName)
-    {
-        try
-        {
-            foreach (var file in Directory.GetFiles(rootDir, fileName, SearchOption.AllDirectories))
-                return file;
-        }
-        catch { }
-        return null;
-    }
-
-    private static string? SearchForDirectory(string rootDir, string dirName)
-    {
-        try
-        {
-            foreach (var dir in Directory.GetDirectories(rootDir, dirName, SearchOption.AllDirectories))
-                return dir;
-        }
-        catch { }
-        return null;
-    }
-
-    /// <summary>
-    ///     该版本是否为 GDK 版（版本目录内保存的是 .msixvc 而不是 .appx）。
-    /// </summary>
-    internal static bool IsGdkVersion(string versionId)
-    {
-        // 外部登记的版本目录也要参与判断，否则外部 GDK 版本会被当成普通 UWP 版本
-        var roots = new List<string> { BedrockVersionsDir };
-        roots.AddRange(ModBedrockInstance.ExternalDirectories);
-        foreach (var root in roots)
-        {
-            var dir = ModBedrockUwp.GetVersionDirectory(root, versionId);
-            if (GetPackageFiles(dir).Any(ModBedrockGdk.IsGdkPackage)) return true;
-            // 已解包的 GDK 版本没有安装包，目录本身就是 GDK 构建
-            if (ModBedrockGdk.IsGdkBuild(dir)) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>该版本的 GDK 便携目录（已解包、可直接运行），找不到返回 null。</summary>
-    internal static string? FindGdkReadyDirectory(string versionId) => FindPortableGdkDirectory(versionId);
-
-    /// <summary>
-    ///     路径是否为可直接运行的 GDK 便携版目录：extracted\&lt;版本号&gt; 或版本目录本身。
-    ///     系统注册包的 InstallLocation 只要本身是 GDK 构建（带 MicrosoftGame.Config）同样算：
-    ///     那样可以直接跑主程序完成 XUser 注入，而不是用 explorer 拉起包、把账号注入整个丢掉。
-    /// </summary>
-    private static bool IsPortableGdkPath(string path)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(path)) return false;
-
-            var root = Path.GetFullPath(BedrockVersionsDir).TrimEnd(Path.DirectorySeparatorChar);
-            var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-            if (full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                var segments = full[(root.Length + 1)..].Split(Path.DirectorySeparatorChar);
-                var versionIndex = segments[0].Equals("extracted", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                if (segments.Length > versionIndex && !string.IsNullOrEmpty(segments[versionIndex]))
-                    // UWP 版虽然也有 Minecraft.Windows.exe，但必须注册成系统包才能启动，不能当便携版直接跑
-                    return ModBedrockGdk.IsGdkBuild(full);
-            }
-
-            // 启动器目录之外的注册安装位置（例如用户手动注册到别处的 GDK 版）：
-            // 只要它本身就是 GDK 构建，就直接跑主程序，否则注入链路永远走不到
-            return ModBedrockGdk.IsGdkBuild(full);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    ///     查找某个版本可直接运行的 GDK 目录：优先 extracted\&lt;版本号&gt;，其次是版本目录本身。
-    ///     会同时搜索已登记的外部版本目录；不是 GDK 构建或还没解包时返回 null，
-    ///     由调用方继续走 UWP 的包注册流程。
-    /// </summary>
-    internal static string? FindPortableGdkDirectory(string versionId)
-    {
-        var roots = new List<string> { BedrockVersionsDir };
-        roots.AddRange(ModBedrockInstance.ExternalDirectories);
-
-        foreach (var root in roots)
-        {
-            foreach (var candidate in new[] { Path.Combine(root, "extracted"), root })
-            {
-                var directory = ModBedrockUwp.GetVersionDirectory(candidate, versionId);
-                if (ModBedrockGdk.IsGdkBuild(directory)) return directory;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    ///     在已解包目录中寻找可用的 GDK 便携版，取版本号最高的一个。
-    /// </summary>
-    private static (string Path, string Version)? FindPortableGdkInstallation()
-    {
-        try
-        {
-            (string Path, string Version)? best = null;
-            foreach (var root in new[] { Path.Combine(BedrockVersionsDir, "extracted"), BedrockVersionsDir })
-            {
-                if (!Directory.Exists(root)) continue;
-                foreach (var dir in Directory.GetDirectories(root))
-                {
-                    var versionId = Path.GetFileName(dir);
-                    if (versionId.Equals("extracted", StringComparison.OrdinalIgnoreCase) ||
-                        versionId.Equals("cache", StringComparison.OrdinalIgnoreCase) ||
-                        versionId.StartsWith('.')) continue;
-                    if (!ModBedrockGdk.IsGdkBuild(dir)) continue;
-                    if (best is null || ModDownload.CompareBedrockVersions(versionId, best.Value.Version) > 0)
-                        best = (dir, versionId);
-                }
-            }
-
-            return best;
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    internal static string? FindPortableGdkDirectory(string versionId) =>
+        BedrockLibraryScanner.Find(BedrockVersionsDir, versionId) is { IsGdk: true, IsPackageOnly: false } game
+            ? game.Directory : null;
 
     internal void RequestLaunch()
     {
-        ModBase.Log(
-            $"[Bedrock] 启动请求：选中={Config.Launch.BedrockSelectedVersion}，已安装={IsBedrockInstalled}，本地版本={(string.Join(",", ModBedrockInstance.GetLocalVersions()))}",
-            ModBase.LogLevel.Debug);
         if (!CanExecute) return;
-        // 实例选择页选中的实例优先：数据目录里存在就直接启动，
-        // 不依赖系统里是否注册过基岩版（便携版/自己解包的版本本来就不在系统注册表里）
-        var selectedInstance = Config.Launch.BedrockSelectedVersion;
-        if (!string.IsNullOrEmpty(selectedInstance) &&
-            ModBedrockInstance.GetLocalVersions().Contains(selectedInstance))
+        var selected = ModBedrockInstance.GetSelectedInstance();
+        if (selected != null)
         {
-            LaunchLocalVersion(selectedInstance);
+            LaunchLocalVersion(selected.Id);
             return;
         }
 
@@ -494,15 +303,6 @@ internal sealed class BedrockLaunchSession
             // 尚未检测到安装（或检测仍在后台进行），刷新一次检测并引导到下载列表
             DetectBedrockInstallation();
             CatalogRequested?.Invoke();
-            return;
-        }
-
-        // 记住的选中版本优先：当前注册的不是它时，先切换到该版本
-        var selected = Config.Launch.BedrockSelectedVersion;
-        if (!string.IsNullOrEmpty(selected) && ModBedrockInstance.GetLocalVersions().Contains(selected) &&
-            !string.Equals(selected, _registeredVersionId, StringComparison.OrdinalIgnoreCase))
-        {
-            LaunchLocalVersion(selected);
             return;
         }
 
@@ -1127,7 +927,8 @@ internal sealed class BedrockLaunchSession
             if (segments.Length <= versionIndex) return;
 
             var segment = segments[versionIndex];
-            if (!string.IsNullOrEmpty(segment))
+            var game = BedrockLibraryScanner.Find(root, segment);
+            if (game is { IsPackageOnly: false } && ModBedrockFolders.SamePath(game.Directory, installPath))
                 _registeredVersionId = segment;
         }
         catch
@@ -1136,19 +937,11 @@ internal sealed class BedrockLaunchSession
         }
     }
 
-    /// <summary>
-    ///     查找版本解压后的可注册目录。包束会多解一层 inner。
-    /// </summary>
-    internal static (string? Directory, string? Manifest) FindExtractedVersion(string versionId)
+    private static (string? Directory, string? Manifest) FindExtractedVersion(string versionId)
     {
-        var extractDir = ModBedrockUwp.GetVersionDirectory(Path.Combine(BedrockVersionsDir, "extracted"), versionId);
-        var innerDir = Path.Combine(extractDir, "inner");
-
-        var innerManifest = Path.Combine(innerDir, "AppxManifest.xml");
-        if (File.Exists(innerManifest)) return (innerDir, innerManifest);
-
-        var manifest = Path.Combine(extractDir, "AppxManifest.xml");
-        return File.Exists(manifest) ? (extractDir, manifest) : (null, null);
+        var game = BedrockLibraryScanner.Find(BedrockVersionsDir, versionId);
+        if (game is not { IsPackageOnly: false, IsGdk: false }) return (null, null);
+        return (game.Directory, Path.Combine(game.Directory, "AppxManifest.xml"));
     }
 
     /// <summary>
@@ -1182,30 +975,19 @@ internal sealed class BedrockLaunchSession
             ModBase.Log($"[Bedrock] 显示启动浮层失败（已忽略，继续启动）：{ex}", ModBase.LogLevel.Debug);
         }
 
-        // GDK 构建（带 MicrosoftGame.Config）直接运行主程序：不注册系统包，也就没有“切换”这回事，
-        // 因此不存在切换到一半、启动成旧版本的问题；加载器（LeviLamina / BLoader）也只有这条路才生效
-        var portableDir = FindPortableGdkDirectory(versionId);
-        if (portableDir is not null)
+        var instance = BedrockLibraryScanner.Find(BedrockVersionsDir, versionId);
+        if (instance == null)
         {
-            ActivateGdkVersion(versionId, portableDir);
+            AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), Lang.Text("Bedrock.Local.PackageMissing"));
             return;
         }
 
-        // 只有 GDK 安装包、还没解包：先解包成便携版
-        if (IsGdkVersion(versionId))
+        if (instance.IsGdk)
         {
-            var files = GetPackageFiles(ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId));
-            if (files.Count == 0)
-            {
-                ModBase.Log($"[Bedrock] 版本 {versionId} 的安装包已被删除，无法解包启动",
-                    ModBase.LogLevel.Hint,
-                    userSummary: Lang.Text("Bedrock.Local.PackageMissing"));
-                AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), Lang.Text("Bedrock.Local.PackageMissing"));
-                return;
-            }
-
-            // 尚未解包：先解包；因为这次是「启动」触发的，解包完成后要继续启动，而不是停在这里
-            StartInstall(files[0], versionId, launchAfterInstall: true);
+            if (instance.Package != null)
+                StartInstall(instance.Package, versionId, launchAfterInstall: true);
+            else
+                ActivateGdkVersion(versionId, instance.Directory);
             return;
         }
 
@@ -1235,18 +1017,6 @@ internal sealed class BedrockLaunchSession
                 ModBedrockUwp.StopMinecraftProcesses();
 
                 var (targetDir, manifestPath) = FindExtractedVersion(versionId);
-                if (manifestPath is null)
-                {
-                    // 用户自己解包到 versions\<版本> 的目录：里面有 AppxManifest 就直接注册它
-                    var directDir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
-                    var directManifest = Path.Combine(directDir, "AppxManifest.xml");
-                    if (File.Exists(directManifest))
-                    {
-                        targetDir = directDir;
-                        manifestPath = directManifest;
-                    }
-                }
-
                 if (manifestPath is not null)
                 {
                     var result = RegisterExtractedVersion(manifestPath);
@@ -1291,10 +1061,10 @@ internal sealed class BedrockLaunchSession
                 if (targetDir is null)
                 {
                     // 解压目录缺失或被清理：用已下载的安装包重新解压并注册
-                    var files = GetPackageFiles(ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId));
-                    if (files.Count == 0)
+                    var file = instance.Package ?? BedrockLibraryScanner.FindPackage(BedrockVersionsDir, versionId, false)?.Package;
+                    if (file == null)
                         throw new InvalidOperationException(Lang.Text("Bedrock.Local.SwitchFailed", versionId));
-                    InstallWithRegister(files[0], versionId);
+                    InstallWithRegister(file, versionId);
                     (targetDir, _) = FindExtractedVersion(versionId);
                     if (targetDir is null || VerifyRegisteredTarget(targetDir) == false)
                         throw new InvalidOperationException(Lang.Text("Bedrock.Local.SwitchFailed", versionId));
@@ -1407,6 +1177,7 @@ internal sealed class BedrockLaunchSession
     internal void SelectVersion(string versionId)
     {
         Config.Launch.BedrockSelectedVersion = versionId;
+        ModBedrockInstance.SelectedVersionId = versionId;
         NotifyStateChanged();
     }
 
@@ -1550,26 +1321,8 @@ internal sealed class BedrockLaunchSession
         });
     }
 
-    /// <summary>
-    ///     获取目录内的基岩版安装包文件（按扩展名过滤）。
-    /// </summary>
-    internal static List<string> GetPackageFiles(string directory)
-    {
-        if (!Directory.Exists(directory)) return [];
-        return Directory.GetFiles(directory)
-            .Where(f => BedrockPackageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .OrderBy(f => f)
-            .ToList();
-    }
-
-    /// <summary>
-    ///     判断 URL 末段是否为安装包文件名。FE3 解析出的地址无扩展名，不能覆盖默认文件名。
-    /// </summary>
-    internal static bool IsPackageFileName(string fileName)
-    {
-        if (string.IsNullOrEmpty(fileName)) return false;
-        return BedrockPackageExtensions.Contains(Path.GetExtension(fileName).ToLowerInvariant());
-    }
+    internal static bool IsPackageFileName(string fileName) =>
+        !string.IsNullOrEmpty(fileName) && BedrockLibraryScanner.IsPackage(fileName);
 
     private void InstallBedrockPackage(string filePath, string versionId, bool migrateStore = false)
     {

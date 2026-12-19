@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using PCL.Core.App;
 
 namespace PCL;
@@ -40,55 +39,31 @@ public static class ModBedrockInstance
         }
     }
 
-    /// <summary>
-    ///     下载、导入的安装包与解包产物所在的 versions 目录。
-    ///     通常为 &lt;DataRoot&gt;\versions；如果用户直接把版本目录（例如 D:\PCL2CE\bedrock_versions）设为数据目录，
-    ///     里面没有 versions 子目录却有版本文件夹，就把该目录本身当作 versions 目录。
-    /// </summary>
-    public static string VersionsDirectory
-    {
-        get
-        {
-            var root = DataRoot;
-            var nested = Path.Combine(root, "versions");
-            if (Directory.Exists(nested)) return nested;
-
-            try
-            {
-                // 只有当根目录里确实存在「版本目录」时才把根目录当 versions 用；
-                // 只有 cache/loaders 这类辅助目录时仍然返回 versions，避免把它们列成版本。
-                if (Directory.Exists(root) &&
-                    Directory.EnumerateDirectories(root).Any(dir => !IsReservedDirectory(Path.GetFileName(dir))))
-                    return root;
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log($"[Bedrock] 判断 versions 目录失败（{root}）：{ex.Message}", ModBase.LogLevel.Debug);
-            }
-
-            return nested;
-        }
-    }
+    public static string VersionsDirectory => BedrockLibraryScanner.Resolve(DataRoot);
 
     private static string GetMetadataPath(string versionsDirectory, string versionId) =>
         Path.Combine(versionsDirectory, versionId, MetadataFileName);
 
     /// <summary>读取实例显示名称；没有设置或读取失败时回退到版本标识。</summary>
-    public static string GetDisplayName(string versionsDirectory, string versionId)
+    public static string GetDisplayName(string versionsDirectory, string versionId) =>
+        GetDisplayName(versionsDirectory, versionId, BedrockLibraryScanner.Find(versionsDirectory, versionId)?.Name);
+
+    internal static string GetDisplayName(string versionsDirectory, string versionId, string? fallback)
     {
+        fallback ??= versionId;
         try
         {
             var path = GetMetadataPath(versionsDirectory, versionId);
-            if (!File.Exists(path)) return versionId;
+            if (!File.Exists(path)) return fallback;
 
             var node = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             var name = node?["displayName"]?.GetValue<string>()?.Trim();
-            return string.IsNullOrEmpty(name) ? versionId : name;
+            return string.IsNullOrEmpty(name) ? fallback : name;
         }
         catch (Exception ex)
         {
             ModBase.Log($"[Bedrock] 读取实例显示名失败（{versionId}）: {ex.Message}", ModBase.LogLevel.Normal);
-            return versionId;
+            return fallback;
         }
     }
 
@@ -110,9 +85,8 @@ public static class ModBedrockInstance
     /// <summary>返回实例所在目录；已解包时优先返回解包目录。</summary>
     public static string GetInstanceFolder(string versionsDirectory, string versionId)
     {
-        var extracted = ModBedrockUwp.GetVersionDirectory(Path.Combine(versionsDirectory, "extracted"), versionId);
-        if (Directory.Exists(extracted)) return extracted;
-        return ModBedrockUwp.GetVersionDirectory(versionsDirectory, versionId);
+        return BedrockLibraryScanner.Find(versionsDirectory, versionId)?.Directory ??
+               ModBedrockUwp.GetVersionDirectory(versionsDirectory, versionId);
     }
 
     /// <summary>为新副本生成不冲突的版本标识，例如「26.45 副本」「26.45 副本 2」。</summary>
@@ -133,20 +107,20 @@ public static class ModBedrockInstance
     {
         var sourcePackage = ModBedrockUwp.GetVersionDirectory(versionsDirectory, sourceId);
         var targetPackage = ModBedrockUwp.GetVersionDirectory(versionsDirectory, targetId);
-        if (!Directory.Exists(sourcePackage))
+        var extracted = Path.Combine(versionsDirectory, "extracted");
+        var sourceExtracted = ModBedrockUwp.GetVersionDirectory(extracted, sourceId);
+        var targetExtracted = ModBedrockUwp.GetVersionDirectory(extracted, targetId);
+        if (!Directory.Exists(sourcePackage) && !Directory.Exists(sourceExtracted))
             throw new DirectoryNotFoundException($"找不到源实例目录：{sourcePackage}");
-        if (Directory.Exists(targetPackage))
+        if (Directory.Exists(targetPackage) || Directory.Exists(targetExtracted))
             throw new IOException($"目标实例目录已存在：{targetPackage}");
 
         var copied = 0;
-        var targetExtracted = ModBedrockUwp.GetVersionDirectory(
-            Path.Combine(versionsDirectory, "extracted"), targetId);
         try
         {
-            CopyDirectory(sourcePackage, targetPackage, ref copied, onProgress);
+            if (Directory.Exists(sourcePackage))
+                CopyDirectory(sourcePackage, targetPackage, ref copied, onProgress);
 
-            var sourceExtracted = ModBedrockUwp.GetVersionDirectory(
-                Path.Combine(versionsDirectory, "extracted"), sourceId);
             if (Directory.Exists(sourceExtracted))
                 CopyDirectory(sourceExtracted, targetExtracted, ref copied, onProgress);
 
@@ -184,51 +158,12 @@ public static class ModBedrockInstance
         }
     }
 
-    /// <summary>
-    ///     判断实例所属通道：release / preview / beta。
-    ///     版本标识里带关键字时直接判断，否则读取实例目录里的 AppxManifest Identity。
-    ///     兼容 extracted&lt;版本号&gt; 与版本目录本身两种布局，否则直接放在数据目录里的
-    ///     预览版会被一律当成正式版。
-    /// </summary>
-    public static string GetChannel(string versionId)
-    {
-        var lower = versionId.ToLowerInvariant();
-        if (lower.Contains("preview")) return "preview";
-        if (lower.Contains("beta")) return "beta";
-
-        try
-        {
-            var folder = GetInstanceFolder(VersionsDirectory, versionId);
-            var manifest = Directory.GetFiles(folder, "AppxManifest.xml", SearchOption.TopDirectoryOnly)
-                               .FirstOrDefault()
-                           ?? Directory.GetFiles(folder, "AppxManifest.xml", SearchOption.AllDirectories)
-                               .FirstOrDefault();
-            if (manifest is not null)
-            {
-                var match = Regex.Match(File.ReadAllText(manifest),
-                    "<Identity\\s[^>]*Name=\"([^\"]+)\"", RegexOptions.IgnoreCase);
-                if (match.Success)
-                {
-                    var identity = match.Groups[1].Value;
-                    // Microsoft.MinecraftWindowsBeta 就是商店里的「Minecraft Preview」，
-                    // 它是预览版而不是普通 Beta 通道，分组时归到预览版
-                    if (identity.Contains("Preview", StringComparison.OrdinalIgnoreCase) ||
-                        identity.Contains("WindowsBeta", StringComparison.OrdinalIgnoreCase)) return "preview";
-                    if (identity.Contains("Beta", StringComparison.OrdinalIgnoreCase)) return "beta";
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log($"[Bedrock] 判断实例通道失败（{versionId}）：{ex.Message}", ModBase.LogLevel.Debug);
-        }
-
-        return "release";
-    }
+    public static string GetChannel(string versionId) =>
+        BedrockLibraryScanner.Find(VersionsDirectory, versionId)?.Channel ?? BedrockLibraryScanner.ChannelFromName(versionId);
 
     /// <summary>
     ///     额外的外部版本目录（例如其它启动器的 bedrock_versions），用 ; 分隔。
-    ///     这些目录里的版本只读识别，不复制到启动器目录。
+    ///     旧配置作为独立目录保留，避免同名实例互相覆盖。
     /// </summary>
     public static IReadOnlyList<string> ExternalDirectories
     {
@@ -284,67 +219,22 @@ public static class ModBedrockInstance
     /// <summary>当前选中的基岩版实例（版本目录名）。</summary>
     public static string SelectedVersionId { get; set; } = "";
 
-    /// <summary>这些是启动器的辅助目录，不是版本，枚举时必须排除。</summary>
-    private static bool IsReservedDirectory(string name) =>
-        name.Equals("extracted", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("cache", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("loaders", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("versions", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith(".", StringComparison.Ordinal);
-
-    /// <summary>
-    ///     判断某个版本标识来自哪个版本目录；外部目录优先按自身路径匹配。
-    ///     找不到时返回主版本目录，保持调用方行为不变。
-    /// </summary>
-    public static string ResolveVersionsDirectory(string versionId)
+    internal static BedrockLocalInstance? GetSelectedInstance()
     {
-        foreach (var external in ExternalDirectories)
-            if (VersionExistsIn(external, versionId)) return external;
-        return VersionsDirectory;
+        var root = VersionsDirectory;
+        var configured = Config.Launch.BedrockSelectedVersion;
+        var game = BedrockLibraryScanner.Find(root, configured);
+        return game != null || configured == SelectedVersionId ? game : BedrockLibraryScanner.Find(root, SelectedVersionId);
     }
 
-    private static bool VersionExistsIn(string versionsDirectory, string versionId)
+    // 版本标识只在当前目录内唯一。外部目录在左侧单独选择，避免同名实例串用路径。
+    internal static List<BedrockLocalInstance> GetInstances(string versionsDirectory)
     {
-        try
-        {
-            return Directory.Exists(Path.Combine(versionsDirectory, versionId)) ||
-                   Directory.Exists(Path.Combine(versionsDirectory, "extracted", versionId));
-        }
-        catch
-        {
-            return false;
-        }
+        var instances = BedrockLibraryScanner.Enumerate(versionsDirectory).ToList();
+        instances.Sort((a, b) => ModDownload.CompareBedrockVersions(b.Id, a.Id));
+        return instances;
     }
 
-    /// <summary>
-    ///     列出本地已安装的基岩版实例：主版本目录 + 已登记的外部版本目录，
-    ///     排除解包缓存等辅助目录，按版本号降序。
-    /// </summary>
-    public static List<string> GetLocalVersions()
-    {
-        var result = new List<string>();
-        var sources = new List<string> { VersionsDirectory };
-        sources.AddRange(ExternalDirectories);
-
-        foreach (var root in sources)
-        {
-            try
-            {
-                if (!Directory.Exists(root)) continue;
-                foreach (var dir in Directory.GetDirectories(root))
-                {
-                    var name = Path.GetFileName(dir);
-                    if (IsReservedDirectory(name)) continue;
-                    if (!result.Contains(name, StringComparer.OrdinalIgnoreCase)) result.Add(name);
-                }
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, $"[Bedrock] 枚举本地实例失败（{root}）", ModBase.LogLevel.Debug);
-            }
-        }
-
-        result.Sort((a, b) => ModDownload.CompareBedrockVersions(b, a));
-        return result;
-    }
+    public static List<string> GetLocalVersions() =>
+        GetInstances(VersionsDirectory).Select(instance => instance.Id).ToList();
 }

@@ -56,7 +56,7 @@
     <sys:String x:Key="Bedrock.Account.Preparing">Preparing the Bedrock account</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.ExternalFolder">Add external version folder</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.Title">Add external version folder</sys:String>
-    <sys:String x:Key="Bedrock.ExternalFolder.Message">Enter a folder containing Bedrock version folders, such as another launcher's bedrock_versions directory. Registered versions show up in the local version list and can be launched directly.</sys:String>
+    <sys:String x:Key="Bedrock.ExternalFolder.Message">Enter a BedrockBoot root or a folder containing Bedrock instances. Switch to it in the instance picker after adding it.</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.NotFound">Folder does not exist: {0}</sys:String>
     <sys:String x:Key="Bedrock.ExternalFolder.Added">External version folder added: {0}</sys:String>
     <sys:String x:Key="Bedrock.Account.LauncherSelectedHint">The launcher will use this account in game. Switch or add accounts on the account page.</sys:String>
@@ -1385,7 +1385,7 @@
     <sys:String x:Key="Instance.Resource.Mod.Disabled.Title">This instance cannot install mods</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Entry">Mod Relations</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Entry.ToolTip">View mod dependencies, missing prerequisites and bundled (Jar-in-Jar) structure</sys:String>
-    <sys:String x:Key="Instance.Resource.Mod.JarInJar.Message">An overview of dependencies and bundled structure between mods. Disabling or deleting a mod will warn about affected dependencies.</sys:String>
+    <sys:String x:Key="Instance.Resource.Mod.JarInJar.Message">View dependencies and embedded mods. With automatic analysis enabled, you will be warned about affected mods before disabling or deleting a mod.</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.ParsePending.Title">Mods still loading</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.ParsePending.Message">Embedded mod relationships are still being analyzed in the background. Dependency cascade detection may be incomplete right now and could miss mods that should be handled together. Continue anyway?</sys:String>
     <sys:String x:Key="Instance.Resource.Mod.JarInJar.Empty.Title">No mod relations to analyze</sys:String>
@@ -3020,8 +3020,8 @@
 
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies">Auto-check and install required dependencies when downloading mods</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.AutoInstallDependencies.ToolTip">When installing a mod, if missing required dependencies are detected, a list will be shown for confirmation before auto-downloading and installing them (can be cancelled during confirmation)</sys:String>
-    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies">Check dependencies before deleting or disabling mods</sys:String>
-    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies.ToolTip">Turn off to delete or disable the selected mods immediately. Other mods that depend on them may be left with missing dependencies.</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies">Analyze local mod dependencies automatically</sys:String>
+    <sys:String x:Key="Setup.GameManage.Community.CheckLocalModDependencies.ToolTip">When off, the launcher skips automatic analysis of embedded mods and does not warn about missing dependencies when you disable or delete a mod. Open Mod Relations to run the analysis manually.</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat">File name format</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style0">【Create】create-1.21.1-6.0.4</sys:String>
     <sys:String x:Key="Setup.GameManage.Community.FilenameFormat.Style1">[Create] create-1.21.1-6.0.4</sys:String>
@@ -4095,8 +4095,11 @@
 <sys:String x:Key="Bedrock.Select.Import.ToolTip">Import a downloaded Bedrock package into the current data folder</sys:String>
     <sys:String x:Key="Bedrock.Select.Applied">Switched to {0}</sys:String>
     <sys:String x:Key="Bedrock.Select.FolderAdded">Data folder added: {0}</sys:String>
+    <sys:String x:Key="Bedrock.Select.FolderCount">{0}  ({1})</sys:String>
+    <sys:String x:Key="Bedrock.Select.Gdk">GDK</sys:String>
+    <sys:String x:Key="Bedrock.Select.Uwp">UWP</sys:String>
     <sys:String x:Key="Bedrock.Select.FolderExists">That folder is already in the list</sys:String>
-    <sys:String x:Key="Bedrock.Select.FolderInvalid">This folder has neither a versions subfolder nor any version folders inside. Pick .minecraft\bedrock, or the folder that directly contains the version folders (for example D:\PCL2CE\bedrock_versions).</sys:String>
+    <sys:String x:Key="Bedrock.Select.FolderInvalid">Choose a BedrockBoot root, .minecraft\bedrock, a folder containing Bedrock instances, or an empty folder for new installs.</sys:String>
     <sys:String x:Key="Bedrock.Select.Folders">Data folders</sys:String>
     <sys:String x:Key="Bedrock.Select.Instances">Version instances</sys:String>
     <sys:String x:Key="Bedrock.Select.NoInstances">No instances in this folder yet. Install a version from the download page first.</sys:String>
@@ -4134,7 +4137,7 @@
 <sys:String x:Key="Main.Title.BedrockInstance">Bedrock Instance - {0}</sys:String>
 <sys:String x:Key="Setup.Misc.System.LaunchLog">Launch Log</sys:String>
 <sys:String x:Key="Setup.Misc.System.LaunchLog.ToolTip">Show the real-time launch log and hints on the launch page (Java) and the Bedrock launch overlay.</sys:String>
-<sys:String x:Key="Bedrock.Select.FolderList">Folders</sys:String>
+<sys:String x:Key="Bedrock.Select.FolderList">Local Bedrock folders</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.Rename">Instance Name</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.RenameAction">Rename</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.Renamed">Renamed to "{0}"</sys:String>

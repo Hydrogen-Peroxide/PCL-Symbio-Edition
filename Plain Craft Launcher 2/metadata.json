@@ -3,8 +3,8 @@
   "version": {
     "base": "2.18.1",
     "upstream": "2.12.1",
-    "suffix": "beta.1",
-    "code": 549
+    "suffix": "beta.2",
+    "code": 550
   },
   "licenses": [
     {

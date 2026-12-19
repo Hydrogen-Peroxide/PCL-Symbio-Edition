@@ -3,13 +3,29 @@ using System.Diagnostics;
 // Only compiled into this regression executable. Never run real PowerShell or game processes.
 namespace PCL;
 
-internal static class ModBase
+public static class ModBase
 {
-    internal enum LogLevel { Normal }
+    public enum LogLevel { Normal, Debug }
     internal static readonly Queue<string> Responses = new();
     internal static readonly List<string> Commands = [];
 
     public static void Log(string message, LogLevel level = LogLevel.Normal) { }
+
+    public static void Log(Exception ex, string message, LogLevel level) { }
+    public static int GetUuid() => 1;
+    public static string GetFileNameFromPath(string path) => Path.GetFileName(path);
+
+    public sealed class FileChecker(long minSize, string? hash = null)
+    {
+        public string? Check(string path)
+        {
+            if (new FileInfo(path).Length < minSize) return "empty";
+            using var stream = File.OpenRead(path);
+            if (!string.IsNullOrEmpty(hash) && !Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(stream))
+                .Equals(hash, StringComparison.OrdinalIgnoreCase)) return "hash";
+            return null;
+        }
+    }
 
     public sealed record ProcessExecutionResult(int ExitCode, bool TimedOut, string StandardOutput, string StandardError)
     {

@@ -1032,14 +1032,7 @@ public static class ModBedrockUwp
 
             try
             {
-                using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-                client.DefaultRequestHeaders.Referrer = new Uri("https://store.rg-adguard.net/");
-                using var response = await client.GetAsync(url).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                await using var file = File.Create(path);
-                await stream.CopyToAsync(file).ConfigureAwait(false);
+                await BedrockDownload.DownloadDependencyAsync(url, path).ConfigureAwait(false);
                 return;
             }
             catch (Exception ex) when (attempt == 1)

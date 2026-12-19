@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using PCL.Core.App;
-using PCL.Core.App.Localization;
 
 namespace PCL;
 
@@ -31,12 +30,14 @@ public static class ModBedrockFolders
         /// <summary>该目录下的实例数量。</summary>
         public int InstanceCount;
 
+        public string VersionsPath = "";
+
         /// <summary>列表里显示的名字：与 Java 版一致，直接用文件夹本身的名字。</summary>
         public string Title
         {
             get
             {
-                var trimmed = (Path ?? "").TrimEnd(System.IO.Path.DirectorySeparatorChar,
+                var trimmed = Path.TrimEnd(System.IO.Path.DirectorySeparatorChar,
                     System.IO.Path.AltDirectorySeparatorChar);
                 var name = System.IO.Path.GetFileName(trimmed);
                 return string.IsNullOrEmpty(name) ? Path : name;
@@ -52,7 +53,7 @@ public static class ModBedrockFolders
     private static string Normalize(string path)
     {
         var full = System.IO.Path.GetFullPath(path.Trim());
-        return full.TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        return Path.TrimEndingDirectorySeparator(full);
     }
 
     public static bool SamePath(string a, string b)
@@ -122,24 +123,6 @@ public static class ModBedrockFolders
         }
     }
 
-    /// <summary>统计目录下的实例数量（不含解包缓存 extracted）。</summary>
-    private static int CountInstances(string root)
-    {
-        try
-        {
-            if (!Directory.Exists(root)) return 0;
-            // 既支持 <root>\versions 布局，也支持用户直接选中版本目录本身
-            var nested = System.IO.Path.Combine(root, "versions");
-            var versions = Directory.Exists(nested) ? nested : root;
-            return Directory.GetDirectories(versions)
-                .Count(dir => !System.IO.Path.GetFileName(dir).Equals("extracted", StringComparison.OrdinalIgnoreCase));
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
     /// <summary>猜测一个易读的别名，例如「D 盘用户目录」。</summary>
     private static string GuessAlias(string path)
     {
@@ -150,29 +133,32 @@ public static class ModBedrockFolders
         return string.IsNullOrEmpty(parent) ? name : parent + @"\" + name;
     }
 
-    /// <summary>
-    ///     列出全部可选目录。
-    ///     顺序固定为：启动器默认目录 → 手动添加的目录 → Java 版旁边的 bedrock → 各磁盘探测 → 用户目录 → 当前配置目录。
-    ///     当前配置目录放到最后兜底，这样切换目录时列表位置不会跳动（它会留在原来的分组里）。
-    /// </summary>
     public static List<Folder> Enumerate()
     {
         var result = new List<Folder>();
-        var seen = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        void Push(string path, string alias, bool isDefault)
+        void Push(string path, string alias = "", bool isDefault = false, bool automatic = false)
         {
             try
             {
                 var full = Normalize(path);
-                if (seen.Any(item => SamePath(item, full))) return;
-                seen.Add(full);
+                if (!isDefault && !Directory.Exists(full)) return;
+                var versions = BedrockLibraryScanner.Resolve(full);
+                if (!seen.Add(versions)) return;
+                var count = BedrockLibraryScanner.Enumerate(versions).Count();
+                if (automatic && count == 0)
+                {
+                    seen.Remove(versions);
+                    return;
+                }
                 result.Add(new Folder
                 {
                     Path = full,
+                    VersionsPath = versions,
                     Alias = string.IsNullOrWhiteSpace(alias) ? GuessAlias(full) : alias,
                     IsDefault = isDefault,
-                    InstanceCount = CountInstances(full)
+                    InstanceCount = count
                 });
             }
             catch (Exception ex)
@@ -181,101 +167,113 @@ public static class ModBedrockFolders
             }
         }
 
-        // 1. 启动器默认目录
-        Push(DefaultPath, "", true);
-
-        // 2. 手动添加过的目录（保持添加顺序）
-        foreach (var folder in LoadManual()) Push(folder.Path, folder.Alias, false);
-
-        // 3. 启动器里 Java 版当前选择的 .minecraft 旁的 bedrock（换台机器、换启动器副本时最常见的位置）
-        try
+        Push(DefaultPath, isDefault: true);
+        void Discover(string root, bool automatic = true, string alias = "")
         {
-            var javaFolder = ModFolder.mcFolderSelected;
-            if (!string.IsNullOrWhiteSpace(javaFolder))
+            if (!Directory.Exists(root)) return;
+            Push(root, alias, automatic: automatic);
+            // 同一启动器可能同时保存两套目录，分别列出才能区分同名版本。
+            var standard = Path.Combine(root, "versions");
+            if (Directory.Exists(Path.Combine(root, "bedrock_versions")) && Directory.Exists(standard))
+                Push(standard, automatic: true);
+        }
+
+        foreach (var folder in LoadManual()) Discover(folder.Path, false, folder.Alias);
+        foreach (var path in ModBedrockInstance.ExternalDirectories) Discover(path);
+
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var config = Path.Combine(roaming, "RoundStudio", "BedrockBoot2", "BedrockBoot.Config", "Config.json");
+        foreach (var path in BedrockLibraryScanner.BootFolders(config)) Discover(path);
+        foreach (var path in BedrockLaunchSession.Current.RegisteredLibraries) Discover(path);
+
+        var javaFolders = ModFolder.mcFolderList.ToArray().Select(folder => folder.Location)
+            .Prepend(ModFolder.mcFolderSelected).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var java in javaFolders)
+        {
+            if (string.IsNullOrWhiteSpace(java)) continue;
+            Discover(Path.Combine(java, "bedrock"));
+            Discover(Path.Combine(java, "bedrock_versions"));
+        }
+
+        void Probe(string parent)
+        {
+            if (string.IsNullOrWhiteSpace(parent)) return;
+            Discover(Path.Combine(parent, ".minecraft", "bedrock"));
+            Discover(Path.Combine(parent, "bedrock_versions"));
+            Discover(Path.Combine(parent, "BedrockBoot"));
+        }
+
+        Probe(AppContext.BaseDirectory);
+        Probe(roaming);
+        Probe(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        Probe(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
             {
-                var candidate = System.IO.Path.Combine(javaFolder, "bedrock");
-                if (Directory.Exists(candidate)) Push(candidate, Lang.Text("Bedrock.Folder.Alongside"), false);
+                if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady) continue;
+                var root = drive.RootDirectory.FullName;
+                Probe(root);
+                foreach (var launcher in new[] { "PCL2CE", "PCL2", "PCL" })
+                {
+                    Discover(Path.Combine(root, launcher, "bedrock_versions"));
+                    Discover(Path.Combine(root, launcher, ".minecraft", "bedrock"));
+                }
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log($"[Bedrock] 探测磁盘 {drive.Name} 失败：{ex.Message}", ModBase.LogLevel.Debug);
             }
         }
-        catch (Exception ex)
-        {
-            ModBase.Log($"[Bedrock] 读取 Java 版目录失败：{ex.Message}", ModBase.LogLevel.Debug);
-        }
 
-        // 4. 各磁盘上的 .minecraft\bedrock
-        try
-        {
-            foreach (var drive in DriveInfo.GetDrives())
-            {
-                if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
-                if (!drive.IsReady) continue;
-                var candidate = System.IO.Path.Combine(drive.RootDirectory.FullName, ".minecraft", "bedrock");
-                if (Directory.Exists(candidate)) Push(candidate, Lang.Text("Bedrock.Folder.Detected", drive.Name.TrimEnd('\\')), false);
-            }
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log($"[Bedrock] 探测磁盘目录失败：{ex.Message}", ModBase.LogLevel.Debug);
-        }
-
-        // 5. 用户目录下的 .minecraft\bedrock
-        foreach (var variable in new[] { "APPDATA", "USERPROFILE" })
-        {
-            var basePath = Environment.GetEnvironmentVariable(variable);
-            if (string.IsNullOrWhiteSpace(basePath)) continue;
-            var candidate = System.IO.Path.Combine(basePath, ".minecraft", "bedrock");
-            if (Directory.Exists(candidate)) Push(candidate, Lang.Text("Bedrock.Folder.User", variable), false);
-        }
-
-        // 6. 当前配置的目录（通常已经出现在上面某一组里；不在时补在最后，保证列表顺序稳定）
         var configured = Config.Launch.BedrockFolder;
-        if (!string.IsNullOrWhiteSpace(configured)) Push(configured, Lang.Text("Bedrock.Folder.Custom"), false);
-
+        if (!string.IsNullOrWhiteSpace(configured)) Discover(configured, false);
         return result;
     }
 
-    /// <summary>判断目录是否为当前正在使用的数据目录。</summary>
-    public static bool IsCurrent(Folder folder) => SamePath(folder.Path, ModBedrockInstance.DataRoot);
+    public static bool IsCurrent(Folder folder) => SamePath(folder.VersionsPath, ModBedrockInstance.VersionsDirectory);
 
-    /// <summary>将指定目录设为当前数据目录（默认目录会清空配置值）。</summary>
     public static void Switch(Folder folder)
     {
         Config.Launch.BedrockFolder = folder.IsDefault ? "" : folder.Path;
+        Config.Launch.BedrockSelectedVersion = "";
         ModBedrockInstance.SelectedVersionId = "";
+        BedrockInstanceWorkspace.CurrentVersion = null;
         ModBase.Log($"[Bedrock] 切换数据目录：{folder.Path}", ModBase.LogLevel.Normal);
-        ModBase.RunInUi(BedrockLaunchSession.Current.NotifyLibraryChanged);
+        BedrockLaunchSession.Current.NotifyLibraryChanged();
+        BedrockLaunchSession.Current.DetectBedrockInstallation();
     }
 
-    /// <summary>添加一个已有目录；返回添加后的条目，已存在时返回 null。</summary>
-    public static Folder? Add(string path)
+    public static Folder? Add(string path, IReadOnlyList<Folder> knownFolders)
     {
         var full = Normalize(path);
-        if (Enumerate().Any(folder => SamePath(folder.Path, full))) return null;
+        var versions = BedrockLibraryScanner.Resolve(full);
+        if (knownFolders.Any(folder => SamePath(folder.VersionsPath, versions))) return null;
 
         var manual = LoadManual();
-        var alias = GuessAlias(full);
-        manual.Add(new Folder { Path = full, Alias = alias });
+        var folder = new Folder
+        {
+            Path = full, VersionsPath = versions, Alias = GuessAlias(full),
+            InstanceCount = BedrockLibraryScanner.Enumerate(versions).Count()
+        };
+        manual.Add(folder);
         SaveManual(manual);
         ModBase.Log($"[Bedrock] 已添加数据目录：{full}", ModBase.LogLevel.Normal);
         ModBase.RunInUi(BedrockLaunchSession.Current.NotifyLibraryChanged);
-        return new Folder { Path = full, Alias = alias, InstanceCount = CountInstances(full) };
+        return folder;
     }
 
-    /// <summary>检查目录是否像一个基岩版数据目录（存在 versions 子目录或为空目录）。</summary>
     public static bool LooksValid(string path)
     {
         try
         {
             if (!Directory.Exists(path)) return false;
-            // 标准布局：<path>\versions
-            if (Directory.Exists(System.IO.Path.Combine(path, "versions"))) return true;
-            // 空目录允许，用户可能想先把目录挂上再装版本
             if (!Directory.EnumerateFileSystemEntries(path).Any()) return true;
-            // 直接选中版本目录本身：里面就是各个版本文件夹
-            return Directory.EnumerateDirectories(path)
-                .Any(dir => !System.IO.Path.GetFileName(dir).Equals("extracted", StringComparison.OrdinalIgnoreCase));
+            var versions = BedrockLibraryScanner.Resolve(path);
+            return BedrockLibraryScanner.Enumerate(versions).Any() ||
+                   (Directory.Exists(versions) && !Directory.EnumerateFileSystemEntries(versions).Any());
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return false;
         }

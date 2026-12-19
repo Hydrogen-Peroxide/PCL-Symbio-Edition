@@ -258,10 +258,11 @@ internal static class ModBedrockLeviLamina
         var url = asset?["browser_download_url"]?.ToString()
                   ?? throw new InvalidDataException("lip 发布页中未找到 win-x64 压缩包。");
 
-        var bytes = Download(url, token);
+        var archivePath = Path.Combine(Path.GetTempPath(), $"lip-{Guid.NewGuid():N}.zip");
         try
         {
-            using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+            DownloadLip(url, archivePath, token);
+            using var archive = ZipFile.OpenRead(archivePath);
             var entry = archive.GetEntry("lip.exe")
                         ?? throw new InvalidDataException("lip 压缩包中缺少 lip.exe。");
             entry.ExtractToFile(lipPath, true);
@@ -269,6 +270,11 @@ internal static class ModBedrockLeviLamina
         catch (InvalidDataException ex)
         {
             throw new InvalidDataException("下载到的 lip 安装包已损坏（可能是镜像返回了错误页面），请重试。", ex);
+        }
+        finally
+        {
+            try { File.Delete(archivePath); }
+            catch (IOException ex) { ModBase.Log(ex, "[Bedrock] 清理 lip 临时文件失败", ModBase.LogLevel.Debug); }
         }
 
         File.WriteAllText(markerPath, LipVersion);
@@ -333,7 +339,7 @@ internal static class ModBedrockLeviLamina
     ///     依次尝试直连与各镜像下载。超时产生的 TaskCanceledException 同样是 OperationCanceledException，
     ///     但那是网络超时而非用户取消，必须继续回退到下一个源。
     /// </summary>
-    private static byte[] Download(string url, CancellationToken token)
+    private static void DownloadLip(string url, string path, CancellationToken token)
     {
         var failures = new List<string>();
         var deadline = DateTime.UtcNow + DownloadTotalTimeout;
@@ -350,10 +356,16 @@ internal static class ModBedrockLeviLamina
 
             try
             {
-                var bytes = GetBytes(target, token, timeout);
-                ModBase.Log($"[Bedrock] 已从 {source} 下载 lip 安装包（{bytes.Length / 1024} KB）",
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+                attempt.CancelAfter(timeout);
+                BedrockDownload.DownloadArchiveAsync(target, path, attempt.Token).GetAwaiter().GetResult();
+                // 有些镜像会以 HTTP 200 返回错误页，确认压缩包可用后才结束换源。
+                using var archive = ZipFile.OpenRead(path);
+                if (archive.GetEntry("lip.exe") is null)
+                    throw new InvalidDataException("lip 压缩包中缺少 lip.exe。");
+                ModBase.Log($"[Bedrock] 已从 {source} 下载 lip 安装包（{new FileInfo(path).Length / 1024} KB）",
                     ModBase.LogLevel.Debug);
-                return bytes;
+                return;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
             {
@@ -366,25 +378,6 @@ internal static class ModBedrockLeviLamina
         throw new IOException(failures.Count == 0
             ? "下载 lip 安装包失败：网络不可用，请检查网络后重试。"
             : $"下载 lip 安装包失败，直连与镜像均不可用（{failures[^1]}），请检查网络后重试。");
-    }
-
-    private static byte[] GetBytes(string url, CancellationToken token, TimeSpan timeout)
-    {
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeoutCts.CancelAfter(timeout);
-        try
-        {
-            using var response = HttpRequest.Create(url)
-                .SendAsync(retryTimes: 0, cancellationToken: timeoutCts.Token)
-                .GetAwaiter().GetResult();
-            if (!response.IsSuccess)
-                throw new IOException($"HTTP {(int)response.StatusCode}");
-            return response.AsByteArrayAsync(timeoutCts.Token).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException($"等待 {timeout.TotalSeconds:N0} 秒未完成");
-        }
     }
 
     private static string GetString(string url, CancellationToken token, TimeSpan timeout)

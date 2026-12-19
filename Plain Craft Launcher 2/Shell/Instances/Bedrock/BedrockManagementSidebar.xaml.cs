@@ -897,6 +897,12 @@ public partial class BedrockManagementSidebar
             return;
         }
 
+        if (!BedrockLibraryScanner.Enumerate(BedrockLibraryScanner.Resolve(path)).Any())
+        {
+            HintService.Hint(Lang.Text("Bedrock.Select.FolderInvalid"), HintType.Error);
+            return;
+        }
+
         ModBedrockInstance.AddExternalDirectory(path);
         BedrockLaunchSession.Current.NotifyLibraryChanged();
         HintService.Hint(Lang.Text("Bedrock.ExternalFolder.Added", path), HintType.Success);

@@ -109,6 +109,7 @@
         <EnableDefaultPageItems>false</EnableDefaultPageItems>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockDownload.cs" Link="Modules\Minecraft\BedrockDownload.cs" />
         <Compile Include="**\*.cs" Exclude="bin\**;obj\**;publish\**" />
         <Page Include="**\*.xaml" Exclude="bin\**;obj\**" />
         <Resource Include="Images\**" />

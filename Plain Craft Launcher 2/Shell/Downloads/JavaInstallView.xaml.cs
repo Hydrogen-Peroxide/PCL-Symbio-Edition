@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using PCL.Core.App;
 using PCL.Core.Utils.Validate;
 using PCL.Core.App.Localization;
+using PCL.Core.Minecraft;
 
 namespace PCL;
 
@@ -2129,15 +2130,8 @@ public partial class JavaInstallView : IWorkspaceBackAction
             return Lang.Text("Download.Install.Compat.IncompatibleWithLoader", selectedLoaderName);
         if (selectedLiteLoader is not null)
             return Lang.Text("Download.Install.Compat.IncompatibleWithLiteLoader");
-        var versions = ModDownload.dlLabyModListLoader.output.Value;
-        foreach (var name in new[] { "production", "snapshot" })
-        {
-            if (versions?[name] is JsonObject channel && channel["labyModVersion"] is not null &&
-                channel["commitReference"] is not null &&
-                ModDownload.ReadManifestRows(channel, "minecraftVersions").Any(version => version["version"]?.ToString() == _vanillaName))
-                return null;
-        }
-        return Lang.Text("Download.Install.State.NoVersion");
+        return LabyModRelease.ForMinecraft(ModDownload.dlLabyModListLoader.output.Value, _vanillaName).Any()
+            ? null : Lang.Text("Download.Install.State.NoVersion");
     }
 
     // 限制展开
@@ -2157,34 +2151,15 @@ public partial class JavaInstallView : IWorkspaceBackAction
             if (LoadLabyMod.State.LoadingState == LoadingStatus.Run)
                 return;
             // 获取版本列表
-            var versions = ModDownload.dlLabyModListLoader.output.Value;
-            if (versions is null || versions["production"] is null || versions["snapshot"] is null)
-                return;
-            // 可视化
-            var processedVersions = new JsonArray();
-            foreach (var name in new[] { "production", "snapshot" })
-            {
-                if (versions[name] is not JsonObject channel || channel["labyModVersion"] is not { } version ||
-                    channel["commitReference"] is not { } reference) continue;
-                if (!ModDownload.ReadManifestRows(channel, "minecraftVersions").Any(entry => entry["version"]?.ToString() == _vanillaName))
-                    continue;
-
-                processedVersions.Add(new JsonObject
-                {
-                    ["version"] = version.ToString(),
-                    ["channel"] = name,
-                    ["commitReference"] = reference.ToString()
-                });
-            }
-
+            var releases = LabyModRelease.ForMinecraft(ModDownload.dlLabyModListLoader.output.Value, _vanillaName).ToList();
             PanLabyMod.Children.Clear();
-            PanLabyMod.Tag = processedVersions;
+            PanLabyMod.Tag = releases;
             CardLabyMod.SwapControl = PanLabyMod;
             CardLabyMod.InstallMethod = stack =>
             {
-                foreach (JsonObject item in (IEnumerable)stack.Tag)
-                    stack.Children.Add(
-                        ModDownloadLib.LabyModDownloadListItem(item, (a, b) => this.LabyMod_Selected((dynamic)a, b)));
+                foreach (var release in releases)
+                    stack.Children.Add(ModDownloadLib.LabyModDownloadListItem(release.ToListEntry(),
+                        (_, _) => LabyMod_Selected(release)));
             };
         }
         catch (Exception ex)
@@ -2198,13 +2173,13 @@ public partial class JavaInstallView : IWorkspaceBackAction
     }
 
     // 选择与清除
-    public void LabyMod_Selected(SelectionRow sender, EventArgs e)
+    private void LabyMod_Selected(LabyModRelease release)
     {
-        selectedLabyModChannel = ((dynamic)sender.Tag)["channel"].ToString();
-        selectedLabyModCommitRef = ((dynamic)sender.Tag)["commitReference"].ToString();
-        selectedLabyModBaseVersion = ((dynamic)sender.Tag)["version"].ToString();
-        selectedLabyModVersion =
-            selectedLabyModBaseVersion + " " + (selectedLabyModChannel == "snapshot" ? Lang.Text("Download.Version.Type.Snapshot") : Lang.Text("Download.Version.Type.Stable"));
+        selectedLabyModChannel = release.Channel;
+        selectedLabyModCommitRef = release.CommitReference;
+        selectedLabyModBaseVersion = release.Version;
+        selectedLabyModVersion = release.Version + " " + Lang.Text(release.Channel == "snapshot"
+            ? "Download.Version.Type.Snapshot" : "Download.Version.Type.Stable");
         selectedLoaderName = "LabyMod";
         CardLabyMod.IsSwapped = true;
         ReloadSelected();

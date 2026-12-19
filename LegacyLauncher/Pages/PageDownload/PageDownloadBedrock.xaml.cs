@@ -195,8 +195,8 @@ public partial class PageDownloadBedrock
     /// <summary>下载指定版本到本地版本目录；安装仍在「启动 → 基岩版」中完成。</summary>
     private async void StartDownload(string versionId)
     {
-        if (_downloading.Contains(versionId)) return;
-        _downloading.Add(versionId);
+        if (!_downloading.Add(versionId)) return;
+        var started = false;
         Refresh();
 
         try
@@ -215,10 +215,7 @@ public partial class PageDownloadBedrock
             var extension = buildType.Equals("GDK", StringComparison.OrdinalIgnoreCase) ? ".msixvc" : ".appx";
             var savePath = Path.Combine(saveDir, "Minecraft_Bedrock_" + versionId + extension);
 
-            var checker = md5 is not null
-                ? new ModBase.FileChecker(hash: md5, canUseExistsFile: true)
-                : new ModBase.FileChecker(canUseExistsFile: true);
-            var downloadFile = new DownloadFile(urls, savePath, checker);
+            var downloadFile = BedrockDownload.CreatePackage(urls, savePath, md5);
 
             var name = Lang.Text("Download.Bedrock.TaskName") + " " + versionId;
             var combo = new ModLoader.LoaderCombo<string>(name,
@@ -235,6 +232,7 @@ public partial class PageDownloadBedrock
 
             ModLoader.LoaderTaskbarAdd(combo);
             combo.Start();
+            started = true;
             HintService.Hint(Lang.Text("Download.Bedrock.Started", versionId));
             ModBase.Log($"[Download] 基岩版下载任务已添加: {versionId}（{urls.Count} 个源）", ModBase.LogLevel.Normal);
         }
@@ -245,7 +243,7 @@ public partial class PageDownloadBedrock
         }
         finally
         {
-            if (!_downloading.Contains(versionId)) Refresh();
+            if (!started && _downloading.Remove(versionId)) Refresh();
         }
     }
 

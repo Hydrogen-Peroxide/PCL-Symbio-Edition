@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using fNbt;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
+using PCL.Core.Minecraft;
 using PCL.Core.Utils;
 using PCL.Core.Utils.Exts;
 using PCL.Core.Utils.Hash;
@@ -2312,6 +2313,9 @@ public static class ModLocalComp
 
     public class CompLocalLoaderData
     {
+        // 任务随本次扫描保存，避免打开关系页时补解析上一个实例。
+        internal ModDependencyScan? DependencyScan;
+
         public string compPath;
         public CompType compType;
 
@@ -2393,6 +2397,7 @@ public static class ModLocalComp
 
     private static void CompResourceListLoad(LoaderTask<CompLocalLoaderData, List<LocalCompFile>> loader)
     {
+        var request = loader.input;
         try
         {
             ModBase.RunInUiWait(() =>
@@ -2616,9 +2621,10 @@ public static class ModLocalComp
             // 回设
             if (loader.IsAborted)
                 return;
+            request.DependencyScan = startJijResolve == null ? null :
+                new ModDependencyScan(() => ModBase.RunInNewThread(startJijResolve, "Jar-in-Jar 后台解析"));
             loader.output = modList;
-            if (startJijResolve is not null)
-                ModBase.RunInNewThread(startJijResolve, "Jar-in-Jar 后台解析");
+            request.DependencyScan?.Start(Config.Download.Comp.CheckLocalModDependencies);
 
             // 开始联网加载
             if (modUpdateList.Any())

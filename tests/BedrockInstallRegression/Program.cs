@@ -1,4 +1,8 @@
 using PCL;
+using PCL.Core.IO.Net;
+using PCL.Network;
+using System.IO.Compression;
+using System.Text.Json;
 using System.Text;
 
 var failures = 0;
@@ -96,6 +100,199 @@ foreach (var path in new[] { @"C:\Games\Minecraft.appx", @"C:\O'Brien\Minecraft.
                 "Installation path is not a PowerShell string literal.");
         });
     }
+}
+
+var sandbox = Directory.CreateTempSubdirectory("PclBedrockDiscovery-");
+try
+{
+    string Folder(params string[] segments) =>
+        Directory.CreateDirectory(Path.Combine([sandbox.FullName, .. segments])).FullName;
+
+    const string manifest = """<Package xmlns="urn:test"><Identity Name="Microsoft.MinecraftUWP" Version="1.21.0.0"/></Package>""";
+    void Put(string folder, string name, string text = "test") => File.WriteAllText(Path.Combine(folder, name), text);
+
+    Check("ignore unrelated folders, non-game AppX, nested backups and incomplete installs", () =>
+    {
+        var launcher = Folder("BedrockBoot");
+        foreach (var name in new[] { "Appx", "config", "bedrock_assets", "test", "x64", "version_save", "com.mojang" })
+            Folder("BedrockBoot", name);
+        Put(Folder("BedrockBoot", "fakehost_test"), "AppxManifest.xml", manifest.Replace("Microsoft.MinecraftUWP", "Fake"));
+        Put(Folder("BedrockBoot", "fakehost_test"), "Minecraft.Windows.exe");
+        Put(Folder("BedrockBoot", "backup", "nested"), "Minecraft.Windows.exe");
+        Put(Folder("BedrockBoot", "backup", "nested"), "MicrosoftGame.Config");
+        Put(Folder("BedrockBoot", "partial"), "AppxManifest.xml", manifest);
+        Put(Folder("BedrockBoot", "partial2"), "Minecraft.Windows.exe");
+        Put(Folder("BedrockBoot", "Appx"), "dependency.appx");
+        Require(!BedrockLibraryScanner.Enumerate(launcher).Any(), "False instance in launcher folder");
+        Require(BedrockLibraryScanner.Resolve(launcher) == Path.Combine(launcher, "versions"), "Invalid flat root");
+    });
+
+    Check("BedrockBoot root, direct path, preview metadata and malformed JSON fallback", () =>
+    {
+        var launcher = Folder("BedrockBoot");
+        var versions = Folder("BedrockBoot", "bedrock_versions");
+        Folder("BedrockBoot", "versions", "Java");
+        var game = Folder("BedrockBoot", "bedrock_versions", "custom");
+        Put(game, "Minecraft.Windows.exe");
+        Put(game, "MicrosoftGame.Config");
+        var config = Folder("BedrockBoot", "bedrock_versions", "custom", "config", "BedrockBoot2");
+        Put(config, "config.json", """{"info":{"version":"1.26","versionName":"Custom name","versionType":0}}""");
+        Require(BedrockLibraryScanner.Resolve(launcher) == versions &&
+                BedrockLibraryScanner.Resolve(versions + Path.DirectorySeparatorChar) == versions, "Wrong versions path");
+        var item = BedrockLibraryScanner.Enumerate(versions).Single();
+        Require(item is { Name: "Custom name", Version: "1.26", Channel: "preview", IsGdk: true }, "Missing Boot info");
+        Put(config, "config.json", "{");
+        Put(game, "AppxManifest.xml", manifest.Replace("MinecraftUWP", "MinecraftWindowsBeta"));
+        Require(BedrockLibraryScanner.Find(versions, "custom")?.Channel == "preview", "Lost preview after bad JSON");
+        Require(File.ReadAllText(Path.Combine(config, "config.json")) == "{", "Scanner rewrote metadata");
+    });
+
+    Check("PCL extracted-only bundle, duplicates and empty extraction fallback", () =>
+    {
+        var versions = Folder("PCL", "versions");
+        var inner = Folder("PCL", "versions", "extracted", "old", "inner");
+        Put(inner, "Minecraft.Win10.DX11.exe");
+        Put(inner, "AppxManifest.xml", manifest);
+        var direct = Folder("PCL", "versions", "custom");
+        Put(direct, "Minecraft.Windows.exe");
+        Put(direct, "AppxManifest.xml", manifest);
+        Folder("PCL", "versions", "extracted", "custom");
+        Put(Folder("PCL", "versions", "download"), "Minecraft.msixvc");
+        Put(Folder("PCL", "versions", "partial"), "Minecraft.msixvc", "");
+        Put(Folder("PCL", "versions", "bad"), "Minecraft.appx", "invalid");
+        var instances = BedrockLibraryScanner.Enumerate(versions).ToDictionary(x => x.Id);
+        Require(instances.Count == 3 && instances["old"].Directory == inner && instances["custom"].Directory == direct &&
+                !instances["custom"].IsGdk && instances["download"] is { IsGdk: true, IsPackageOnly: true }, "Wrong PCL layout");
+        Put(Folder("PCL", "versions", "old"), "Minecraft.msixvc");
+        Require(BedrockLibraryScanner.Enumerate(versions).Count() == 3 &&
+                BedrockLibraryScanner.Find(versions, "old")?.Directory == inner, "Duplicate package or wrong precedence");
+        Require(BedrockLibraryScanner.LibraryForRegistration(inner) == versions, "Lost bundle library");
+    });
+
+    Check("standalone package identity, flat root and unrelated AppX dependencies", () =>
+    {
+        var flat = Folder("games");
+        foreach (var id in new[] { "good", "other" })
+        {
+            using var zip = ZipFile.Open(Path.Combine(Folder("games", id), "test.appxbundle"), ZipArchiveMode.Create);
+            using var writer = new StreamWriter(zip.CreateEntry("AppxMetadata/AppxBundleManifest.xml").Open());
+            writer.Write(id == "good" ? manifest : manifest.Replace("MinecraftUWP", "Other"));
+        }
+        Require(BedrockLibraryScanner.Resolve(flat) == flat, "Flat library missed");
+        Require(BedrockLibraryScanner.Enumerate(flat).Single() is { Id: "good", IsPackageOnly: true, IsGdk: false },
+            "Wrong AppX identity");
+    });
+
+    Check("select a game package instead of an unrelated dependency in the same folder", () =>
+    {
+        var versions = Folder("mixed", "versions");
+        var folder = Folder("mixed", "versions", "custom");
+        Put(folder, "A.appx", "incomplete");
+        Put(folder, "Minecraft.msixvc");
+        using (var zip = ZipFile.Open(Path.Combine(folder, "Minecraft.appx"), ZipArchiveMode.Create))
+        {
+            using var writer = new StreamWriter(zip.CreateEntry("AppxManifest.xml").Open());
+            writer.Write(manifest);
+        }
+        Require(BedrockLibraryScanner.FindPackage(versions, "custom", true)?.Package == Path.Combine(folder, "Minecraft.msixvc") &&
+                BedrockLibraryScanner.FindPackage(versions, "custom", false)?.Package == Path.Combine(folder, "Minecraft.appx"),
+            "Wrong installation source");
+    });
+
+    Check("registered release and preview keep their own version, location and signature", () =>
+    {
+        var release = Folder("PCL", "versions", "custom");
+        var preview = Folder("BedrockBoot", "bedrock_versions", "custom");
+        ModBase.Responses.Clear();
+        ModBase.Responses.Enqueue($"Microsoft.MinecraftWindowsBeta|2|Developer|{preview}\n" +
+            $"Microsoft.MinecraftEducationEdition|3|Store|{preview}\nMicrosoft.MinecraftUWP|1|Store|{release}");
+        var registrations = BedrockLibraryScanner.Registrations();
+        Require(registrations.Count == 2 && registrations[0] is { Version: "1", Signature: "Store" } &&
+                registrations[0].Directory == release && registrations[1].Directory == preview, "Mixed registered packages");
+        Require(BedrockLibraryScanner.LibraryForRegistration(Folder("WindowsApps", "game")) == null, "Shared system root");
+    });
+
+    Check("BedrockBoot config skips relative paths and invalid records", () =>
+    {
+        var config = Path.Combine(sandbox.FullName, "Config.json");
+        var path = Folder("BedrockBoot");
+        File.WriteAllText(config, JsonSerializer.Serialize(new { gameFolders = new object[]
+            { 1, new { gameFolderPath = "." }, new { gameFolderPath = path } } }));
+        Require(BedrockLibraryScanner.BootFolders(config).Single() == path, "Wrong configured directory");
+    });
+
+    var data = new byte[8 * 1024 * 1024 + 197];
+    new Random(42).NextBytes(data);
+    var digest = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(data));
+    const string host = "https://download.invalid/";
+    foreach (var (mode, threads, parallel) in new[]
+    {
+        ("package", 8, 8), ("package", 1, 1), ("package", 64, 8),
+        ("serial", 8, 1), ("ordinary", 8, 4), ("dependency", 8, 8), ("fallback", 8, 8), ("archive", 8, 8)
+    })
+    {
+        Check($"download {mode}, thread limit {threads}", () =>
+        {
+            var server = NetworkService.Server = new PackageServer(data);
+            ModNet.NetTaskThreadLimit = threads;
+            var path = Path.Combine(sandbox.FullName, mode + threads + ".appx");
+            if (mode == "archive")
+            {
+                BedrockDownload.DownloadArchiveAsync(host + mode, path, CancellationToken.None).GetAwaiter().GetResult();
+            }
+            else if (mode == "dependency")
+            {
+                BedrockDownload.DownloadDependencyAsync(host + mode, path).GetAwaiter().GetResult();
+                Require(server.DependencyHeaders, "Dependency headers missing");
+            }
+            else
+            {
+                string[] urls = mode == "fallback" ? [host + "broken", host + mode] : [host + mode];
+                var file = mode == "ordinary" ? new DownloadFile(urls, path) : BedrockDownload.CreatePackage(urls, path, digest);
+                FileDownloader.DownloadAsync(file.Urls, path, trackedFile: file).GetAwaiter().GetResult();
+                Require(file.DownloadedBytes == data.Length && file.ActiveThreads == 0, "Wrong progress");
+            }
+            Require(server.Peak == parallel, $"Expected {parallel} concurrent requests, got {server.Peak}");
+            Require(File.ReadAllBytes(path).SequenceEqual(data), "Incorrect package after merging");
+            Require(!File.Exists(path + ModNet.netDownloadEnd), "Leftover temporary file");
+        });
+    }
+
+    Check("reject a corrupt package without alternate sources", () =>
+    {
+        NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "corrupt.msixvc");
+        var file = BedrockDownload.CreatePackage([host + "broken"], path, digest);
+        try
+        {
+            FileDownloader.DownloadAsync(file.Urls, path, trackedFile: file).GetAwaiter().GetResult();
+            throw new Exception("Accepted corrupt package");
+        }
+        catch (IOException) { }
+        Require(!File.Exists(path) && !File.Exists(path + ModNet.netDownloadEnd), "Leftover corrupt package");
+    });
+
+    Check("cancel parallel package", () =>
+    {
+        var server = NetworkService.Server = new PackageServer(data);
+        using var cts = new CancellationTokenSource();
+        var path = Path.Combine(sandbox.FullName, "cancel.appx");
+        var file = BedrockDownload.CreatePackage([host + "cancel"], path, digest);
+        var task = FileDownloader.DownloadAsync(file.Urls, path, cancellationToken: cts.Token, trackedFile: file);
+        server.Started.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        cts.Cancel();
+        try
+        {
+            task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            throw new Exception("Did not cancel");
+        }
+        catch (OperationCanceledException) { }
+        Require(!File.Exists(path) && !File.Exists(path + ModNet.netDownloadEnd), "Leftover canceled file");
+    });
+}
+finally
+{
+    sandbox.Delete(true);
 }
 
 Console.WriteLine($"{tests - failures}/{tests} passed");
