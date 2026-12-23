@@ -25,13 +25,6 @@ PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 维护�
 |---|---|---|
 | [正式版 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
 | [测试版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
-
-新版和经典界面打包在同一个 EXE 中。在「设置 → 个性化」中切换界面，重启后会保留选择。
-
-**Beta 2 新增**
-
-添加 BedrockBoot 根目录即可识别基岩版实例。游戏安装包、UWP 依赖和 lip 工具支持多线程下载。还可关闭「自动解析本地模组依赖」，需要时再打开「模组关系」手动解析。
-
 - 上游基线：PCL `2.12.1`
 - 技术栈：C# / WPF / .NET 10
 
