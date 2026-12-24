@@ -62,35 +62,15 @@ public static class UpdateManager
         _remoteServer = BuildRemoteServer();
     }
 
-    public static bool IsCurrentVersionBeta
-    {
-        get
-        {
-            if (ModBase.versionBaseName.Contains("beta"))
-                return true;
-            return (int)Config.Update.UpdateChannel == 1;
-        }
-    }
+    public static UpdateChannel SelectedUpdateChannel => UpdateChannelSelector.Select(
+        Config.Update.UpdateChannel == PCL.Core.App.UpdateChannel.Beta);
     
     public static UpdateEnums.VersionStatus GetVersionStatus()
     {
         try
         {
-            if (IsCurrentVersionBeta && (int)Config.Update.UpdateChannel != 1)
-            {
-                var isNewerThanStable = remoteServer.IsLatest(UpdateChannel.stable,
-                    SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64, SemVer.Parse(ModBase.versionBaseName),
-                    ModBase.versionCode);
-                var isBetaLatest = remoteServer.IsLatest(UpdateChannel.beta,
-                    SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64, SemVer.Parse(ModBase.versionBaseName),
-                    ModBase.versionCode);
-                return isNewerThanStable && isBetaLatest
-                    ? UpdateEnums.VersionStatus.Latest
-                    : UpdateEnums.VersionStatus.NotLatest;
-            }
-
             return remoteServer.IsLatest(
-                IsCurrentVersionBeta ? UpdateChannel.beta : UpdateChannel.stable,
+                SelectedUpdateChannel,
                 SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64, SemVer.Parse(ModBase.versionBaseName),
                 ModBase.versionCode)
                 ? UpdateEnums.VersionStatus.Latest
@@ -116,7 +96,7 @@ public static class UpdateManager
         {
             try
             {
-                var channel = IsCurrentVersionBeta ? UpdateChannel.beta : UpdateChannel.stable;
+                var channel = SelectedUpdateChannel;
                 var arch = SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64;
                 var version = remoteServer.GetLatestVersion(channel, arch);
 

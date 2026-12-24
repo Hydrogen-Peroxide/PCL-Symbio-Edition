@@ -394,6 +394,11 @@ MANIFEST_STABLE = "latest.json"
 MANIFEST_BETA = "latest-beta.json"
 
 
+def _manifest_names(prerelease: bool) -> list[str]:
+    """正式版还要覆盖 beta 清单，让同版本 beta 客户端能够晋升。"""
+    return [MANIFEST_BETA] if prerelease else [MANIFEST_STABLE, MANIFEST_BETA]
+
+
 def _sha256_file(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -461,15 +466,16 @@ def write_manifest(tag: str, name: str, body: str, prerelease: bool, files: list
         "sha256": _sha256_file(installer),
         "downloads": {"x64": url},
     }
-    file_name = MANIFEST_BETA if prerelease else MANIFEST_STABLE
-
-    manifest_path = pathlib.Path(tempfile.mkdtemp(prefix="cnb-manifest-")) / file_name
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    upload_asset(release_id, manifest_path)
-    log(
-        f"✓ 更新清单 {file_name} → {version_name}"
-        f"（{RELEASES_URL}/download/{MANIFEST_TAG}/{file_name}）"
-    )
+    # 正式版发布后，仍停留在同版本 beta 的客户端也要能晋升到正式版。
+    # 现有旧客户端会优先读 latest-beta.json，因此两个清单都必须指向正式版。
+    for file_name in _manifest_names(prerelease):
+        manifest_path = pathlib.Path(tempfile.mkdtemp(prefix="cnb-manifest-")) / file_name
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        upload_asset(release_id, manifest_path)
+        log(
+            f"✓ 更新清单 {file_name} → {version_name}"
+            f"（{RELEASES_URL}/download/{MANIFEST_TAG}/{file_name}）"
+        )
 
 
 

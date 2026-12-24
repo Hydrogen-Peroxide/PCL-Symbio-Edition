@@ -258,6 +258,17 @@ Check("beta upgrades to newer stable release", () =>
     var source = Source(Release("v2.0.0-beta.1", true), Release("v2.0.0"));
     Require(source.GetLatestVersion(UpdateChannel.beta, UpdateArch.x64).VersionName == "2.0.0", "Beta remained pinned to an older prerelease.");
 });
+Check("release selection upgrades matching beta to stable", () =>
+{
+    var configured = UpdateChannelSelector.Select(false);
+    Require(configured == UpdateChannel.stable, "Release selection was overridden by the installed beta version.");
+    var source = Source(Release("v2.0.0-beta.2", true), Release("v2.0.0"));
+    Require(source.GetLatestVersion(configured, UpdateArch.x64).VersionName == "2.0.0", "Release channel did not expose the matching stable release.");
+});
+Check("beta selection remains available", () =>
+{
+    Require(UpdateChannelSelector.Select(true) == UpdateChannel.beta, "Beta selection resolved to the release channel.");
+});
 Check("missing architecture never falls back", () =>
 {
     foreach (var pair in new[] { ("x64", UpdateArch.arm64), ("arm64", UpdateArch.x64), ("untagged", UpdateArch.x64) })

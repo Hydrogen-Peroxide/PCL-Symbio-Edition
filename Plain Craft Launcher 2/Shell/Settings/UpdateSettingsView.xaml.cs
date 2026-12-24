@@ -48,7 +48,7 @@ public partial class UpdateSettingsView
             await Task.Run(() => UpdateManager.remoteServer.RefreshCache());
 
             if (await UpdateManager.remoteServer.IsLatestAsync(
-                    UpdateManager.IsCurrentVersionBeta ? UpdateChannel.beta : UpdateChannel.stable,
+                    UpdateManager.SelectedUpdateChannel,
                     SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64,
                     SemVer.Parse(ModBase.versionBaseName),
                     ModBase.versionCode))
@@ -86,9 +86,7 @@ public partial class UpdateSettingsView
                 try
                 {
                     updateInfo = UpdateManager.remoteServer.GetLatestVersion(
-                        UpdateManager.IsCurrentVersionBeta
-                            ? UpdateChannel.beta
-                            : UpdateChannel.stable, SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64);
+                        UpdateManager.SelectedUpdateChannel, SystemInfo.IsArm64System ? UpdateArch.arm64 : UpdateArch.x64);
                     TextUpdateName.Text = "PCL SE " + VersionNameFormat(updateInfo.VersionName);
                     TextUpdateDesc.Text = WithSource("by PCL Symbio");
                     var summary = updateInfo.Changelog.Between("<summary>", "</summary>");
