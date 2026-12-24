@@ -23,14 +23,14 @@ PCL SE (Plain Craft Launcher Symbio Edition) is a third-party Minecraft launcher
 
 | Channel | Released | Windows x64 downloads |
 |---|---|---|
-| [Stable 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
+| [Stable 2.18.1](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1) | 2026-12-24 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1/PCL-Symbio-Edition-2.18.1-x64.exe) |
 | [Beta 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
 
 One EXE includes both interfaces. Switch between the new and classic layouts in Settings → Personalization. The launcher remembers your choice.
 
-**New in Beta 2**
+**New in 2.18.1**
 
-Add a BedrockBoot root folder to find Bedrock instances. Game packages, UWP dependencies and the lip tool use parallel downloads. You can disable automatic mod dependency scans and run them on demand from the mod relationships view.
+Browse instance logs, view worlds and seed maps, test network connections and reduce resource usage. Existing Bedrock installations can be discovered directly. Game packages, UWP dependencies and the lip tool use parallel downloads. You can disable automatic mod dependency scans and run them on demand from the mod relationships view.
 
 - Upstream baseline: PCL `2.12.1`
 - Tech stack: C# / WPF / .NET 10
@@ -102,8 +102,8 @@ PCL SE has no affiliation with the official PCL, so please do not report PCL SE 
 
 ## Download and usage
 
-1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64. Beta 2 requires 10.0.16 or a later 10.0 patch.
-2. Choose Stable for everyday use or Beta 2 to try parallel Bedrock downloads. Save the EXE in a writable folder. If you downloaded the ZIP, extract it first.
+1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64. 2.18.1 requires 10.0.16 or a later 10.0 patch.
+2. Save the Stable EXE in a writable folder. If you downloaded the ZIP, extract it first.
 3. Run `PCL-Symbio-Edition-<version>-x64.exe` and choose Java or Bedrock.
 
 ## Building from source
@@ -114,7 +114,7 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on 
 .\package.ps1 -Configuration Release -Platform x64
 ```
 
-To build Beta 2, first check out [`v2.18.1-beta.2`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1-beta.2). For a compile check, run `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`.
+To build 2.18.1, first check out [`v2.18.1`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1). For a compile check, run `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`.
 
 See the [contribution guide](CONTRIBUTING.md#本地构建与测试) for test commands, the offline test scope and release configuration. The solution does not build the core test project by default; run that project explicitly.
 

@@ -23,13 +23,13 @@ PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 维护�
 
 | 版本 | 发布日期 | Windows x64 下载 |
 |---|---|---|
-| [正式版 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
+| [正式版 2.18.1](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1) | 2026-12-24 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1/PCL-Symbio-Edition-2.18.1-x64.exe) |
 | [测试版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
 新版和经典界面打包在同一个 EXE 中。在「设置 → 个性化」中切换界面，重启后会保留选择。
 
-**Beta 2 新增**
+**2.18.1 新增**
 
-添加 BedrockBoot 根目录即可识别基岩版实例。游戏安装包、UWP 依赖和 lip 工具支持多线程下载。还可关闭「自动解析本地模组依赖」，需要时再打开「模组关系」手动解析。
+新增实例日志、世界地图、种子探索器、网络检测和低占用模式。支持识别已有基岩版实例，游戏安装包、UWP 依赖和 lip 工具支持多线程下载。还可关闭「自动解析本地模组依赖」，需要时再打开「模组关系」手动解析。
 
 - 上游基线：PCL `2.12.1`
 - 技术栈：C# / WPF / .NET 10
@@ -115,8 +115,8 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 
 ## 下载与使用
 
-1. 在 Windows x64 上安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。Beta 2 需要 10.0.16 或更高的 10.0 补丁版本。
-2. 日常使用推荐正式版。要体验基岩版多线程下载，请选择 Beta 2。下载 EXE 后放入有写入权限的文件夹。如果下载了 ZIP，请先解压。
+1. 在 Windows x64 上安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。2.18.1 需要 10.0.16 或更高的 10.0 补丁版本。
+2. 下载正式版 EXE 后放入有写入权限的文件夹。如果下载了 ZIP，请先解压。
 3. 双击 `PCL-Symbio-Edition-<版本>-x64.exe`，选择 Java 版或基岩版。
 
 ## 从源码构建
@@ -127,7 +127,7 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 .\package.ps1 -Configuration Release -Platform x64
 ```
 
-如需构建与 Beta 2 对应的版本，请先切换到 [`v2.18.1-beta.2`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1-beta.2)。只检查编译时可运行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`。
+如需构建与 2.18.1 对应的版本，请先切换到 [`v2.18.1`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1)。只检查编译时可运行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`。
 
 测试命令、离线测试范围与发布配置见 [贡献指南](CONTRIBUTING.md#本地构建与测试)。解决方案默认不构建核心测试项目，需要单独运行该项目。
 

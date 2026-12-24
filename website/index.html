@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="preload" href="assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/css/style.css?v=2.18.1-beta.2">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.18.1">
   <script>document.documentElement.classList.remove('no-js');document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -79,12 +79,8 @@
 
             <dl class="hero-facts">
               <div>
-                <dt>2.18.0</dt>
-                <dd>正式版</dd>
-              </div>
-              <div>
                 <dt>2.18.1</dt>
-                <dd>测试版 · Beta 2</dd>
+                <dd>正式版</dd>
               </div>
               <div>
                 <dt>.NET 10</dt>
@@ -269,7 +265,7 @@
           <div class="section-copy">
             <p class="label">Bedrock / 基岩版</p>
             <h2>管理你的基岩版实例</h2>
-            <p class="section-lead">已安装的游戏可以直接识别，也可以导入安装包。使用 Beta 2 时，选择 BedrockBoot 根目录就能浏览其中的实例。</p>
+            <p class="section-lead">已安装的游戏可以直接识别，也可以导入安装包。选择 BedrockBoot 根目录就能浏览其中的实例。</p>
           </div>
         </header>
 
@@ -282,11 +278,11 @@
             <ol class="steps">
               <li>
                 <span class="step-num">01</span>
-                <div><strong>识别本机版本</strong><p>区分 UWP 和 GDK。Beta 2 会过滤配置、备份等非游戏目录。</p></div>
+                <div><strong>识别本机版本</strong><p>区分 UWP 和 GDK，并过滤配置、备份等非游戏目录。</p></div>
               </li>
               <li>
                 <span class="step-num">02</span>
-                <div><strong>下载或导入安装包</strong><p>Beta 2 沿用 PCL 的下载线程数和限速设置。下载源不支持分段时自动使用单连接。</p></div>
+                <div><strong>下载或导入安装包</strong><p>沿用 PCL 的下载线程数和限速设置。下载源不支持分段时自动使用单连接。</p></div>
               </li>
               <li>
                 <span class="step-num">03</span>
@@ -298,7 +294,7 @@
               </li>
             </ol>
 
-            <p class="bp-note">使用 Beta 2 时，在实例选择页点击「添加已有文件夹」，选择 BedrockBoot 根目录即可。</p>
+            <p class="bp-note">在实例选择页点击「添加已有文件夹」，选择 BedrockBoot 根目录即可。</p>
             <a class="btn btn-on-accent" href="#download">下载并体验基岩版</a>
           </div>
 
@@ -322,7 +318,7 @@
           <div class="section-copy">
             <p class="label">Download / 下载</p>
             <h2>选择你的版本</h2>
-            <p class="section-lead">日常游玩推荐正式版。想体验基岩版多线程下载和新的实例识别功能，请选择 Beta 2。</p>
+            <p class="section-lead">2.18.1 正式版已包含新的实例日志、世界地图、种子探索、网络检测与低占用模式。</p>
           </div>
         </header>
 
@@ -330,16 +326,16 @@
           <article class="release reveal" aria-labelledby="stable-heading">
             <div class="release-top">
               <span class="tag tag-accent">正式版 · Stable</span>
-              <time class="label" datetime="2026-12-06">2026-12-06</time>
+              <time class="label" datetime="2026-12-24">2026-12-24</time>
             </div>
-            <h3 id="stable-heading" class="release-version">v2.18.0</h3>
+            <h3 id="stable-heading" class="release-version">v2.18.1</h3>
             <p class="release-meta">Windows x64 · 日常使用</p>
-            <p class="release-desc">一个 EXE 包含新版和经典界面，可在「设置 → 个性化」里切换。两套界面都支持 Java 版和基岩版联机大厅。</p>
+            <p class="release-desc">新增实例日志、世界地图与种子探索器，支持 BedrockBoot 实例、基岩版多线程下载和低占用模式。新版与经典界面都在同一个 EXE 中。</p>
             <div class="release-actions">
-              <a class="btn btn-primary" href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe">下载正式版 EXE</a>
+              <a class="btn btn-primary" href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1/PCL-Symbio-Edition-2.18.1-x64.exe">下载正式版 EXE</a>
             </div>
             <div class="release-links">
-              <a class="text-link" href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0">正式版更新说明 ↗</a>
+              <a class="text-link" href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1">正式版更新说明 ↗</a>
               <a class="text-link" href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases">全部版本 ↗</a>
             </div>
           </article>
@@ -365,7 +361,7 @@
 
         <div class="dl-steps reveal">
           <div><span>01 / 系统</span>Windows 10 1809 或更新版本，x64 架构</div>
-          <div><span>02 / 运行环境</span>安装 <a class="text-link" href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 桌面运行时 ↗</a><br>Beta 2 需要 10.0.16 或更高的 10.0 补丁版本</div>
+          <div><span>02 / 运行环境</span>安装 <a class="text-link" href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 桌面运行时 ↗</a><br>2.18.1 需要 10.0.16 或更高的 10.0 补丁版本</div>
           <div><span>03 / 启动</span>双击 EXE 即可运行。下载 ZIP 后请先解压，再运行其中的 EXE。</div>
         </div>
 
@@ -431,7 +427,7 @@
               <span class="faq-q">下载后打不开，或提示缺少运行时？</span>
               <i class="faq-icon" aria-hidden="true"></i>
             </summary>
-            <div class="faq-body"><p>确认系统为 Windows 10 1809 或更新版本，并安装 x64 版 <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a>。Beta 2 需要 10.0.16 或更新的 10.0 补丁版本。只安装基础运行时无法运行 WPF 界面。</p></div>
+            <div class="faq-body"><p>确认系统为 Windows 10 1809 或更新版本，并安装 x64 版 <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a>。2.18.1 需要 10.0.16 或更新的 10.0 补丁版本。只安装基础运行时无法运行 WPF 界面。</p></div>
           </details>
           <details class="faq-item">
             <summary>
@@ -491,7 +487,7 @@
           <h4>项目</h4>
           <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition" target="_blank" rel="noopener">GitHub 仓库</a>
           <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/blob/v2.18.1-beta.2/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
+          <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/blob/v2.18.1/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
           <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/issues" target="_blank" rel="noopener">问题反馈</a>
           <a href="https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">贡献指南</a>
         </nav>
