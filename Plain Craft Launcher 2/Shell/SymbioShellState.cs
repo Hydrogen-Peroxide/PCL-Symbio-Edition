@@ -29,6 +29,7 @@ public sealed record SymbioShellState
     public bool IsBedrock { get; init; }
     public string AccountName { get; init; } = string.Empty;
     public string AccountDetail { get; init; } = string.Empty;
+    internal string AccountIdentity { get; init; } = string.Empty;
     public ImageSource? AccountAvatar { get; init; }
 
     public bool HasInstance { get; init; }

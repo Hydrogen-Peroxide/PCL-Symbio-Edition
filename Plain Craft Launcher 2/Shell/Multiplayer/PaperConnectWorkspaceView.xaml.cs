@@ -3,7 +3,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
@@ -147,17 +146,10 @@ public partial class PaperConnectWorkspaceView
         }
     }
 
-    private void Room_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter || !BtnJoin.IsEnabled) return;
-        e.Handled = true;
-        BtnJoin_Click(sender, e);
-    }
-
     private async void BtnJoin_Click(object sender, RoutedEventArgs e)
     {
         if (busy) return;
-        var code = ModPaperConnect.Normalize(TextRoom.Text ?? string.Empty);
+        var code = ModPaperConnect.Normalize(RoomEntryActions.TextRoom.Text ?? string.Empty);
         if (!ModPaperConnect.IsValidRoomCode(code))
         {
             HintService.Hint("联机码格式不正确，应形如 P/NNNN-NNNN-SSSS-SSSS", HintType.Info);
@@ -193,17 +185,16 @@ public partial class PaperConnectWorkspaceView
 
     private void BtnCopyCode_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(ModPaperConnect.RoomCode)) return;
-        ModBase.ClipboardSet(ModPaperConnect.RoomCode);
-        HintService.Hint($"已复制联机码：{ModPaperConnect.RoomCode}", HintType.Success);
+        var code = ModPaperConnect.RoomCode;
+        if (string.IsNullOrEmpty(code)) return;
+        BtnCopyCode.CopyText(code);
     }
 
     private void BtnCopyAddress_Click(object sender, RoutedEventArgs e)
     {
         var address = ModPaperConnect.PlayAddress;
         if (string.IsNullOrEmpty(address)) return;
-        ModBase.ClipboardSet(address);
-        HintService.Hint($"已复制连接地址：{address}", HintType.Success);
+        BtnCopyAddress.CopyText(address);
     }
 
     /// <summary>缺组件时一键自动下载 EasyTier（走统一下载管线，带进度）。</summary>
@@ -278,8 +269,8 @@ public partial class PaperConnectWorkspaceView
             LabDetail.Text = Lang.Text("Tools.Lan.Bedrock.RuntimeHint");
         }
 
-        BtnHost.IsEnabled = !busy && !running && runtimeFound;
-        BtnJoin.IsEnabled = !busy && !running && runtimeFound;
+        RoomEntryActions.BtnHost.IsEnabled = !busy && !running && runtimeFound;
+        RoomEntryActions.BtnJoin.IsEnabled = !busy && !running && runtimeFound;
         BtnStop.IsEnabled = !busy && running;
         BtnStop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         RoomEntryActions.Visibility = running ? Visibility.Collapsed : Visibility.Visible;

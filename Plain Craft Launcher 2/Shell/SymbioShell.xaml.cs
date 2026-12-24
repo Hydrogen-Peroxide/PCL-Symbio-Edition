@@ -23,10 +23,7 @@ namespace PCL;
 /// </summary>
 public partial class SymbioShell : UserControl
 {
-    // LF-style spring depth: surfaces enter on an under-damped spring and settle with a soft overshoot;
-    // selection indicators slide with a lighter bounce; press feedback uses LF's press spring.
-    private static readonly SpringParameters EntranceSpring = SymbioMotion.Depth;
-    private static readonly SpringParameters IndicatorSpring = new(.36, .7);
+    private static readonly SpringParameters EntranceSpring = SymbioMotion.PageEntrance;
     private static readonly SpringParameters PressSpring = MotionTokens.Press;
     private static readonly SpringParameters TooltipSpring = new(.26, .8);
 
@@ -36,21 +33,27 @@ public partial class SymbioShell : UserControl
 
     private readonly SpringMotion _sheetMotion;
     private readonly SpringMotion _heroMotion;
-    private readonly SpringMotion _editionMotion;
-    private readonly SpringMotion _indicatorMotion;
+    private readonly SpringMotion _accountFlip;
+    private readonly LeafSelectionMotion _editionMotion;
+    private readonly LeafSelectionMotion _indicatorMotion;
     private readonly SpringMotion _labelXMotion;
     private readonly SpringMotion _labelOpacityMotion;
     private readonly Button[] _dockButtons;
+    private readonly Dictionary<Button, (SpringMotion X, SpringMotion Y)> _dockAttraction = new();
+    private readonly CompositionMotionClock _dockPointerClock = new();
+    private readonly Action<double> _applyDockPointer;
     private readonly GuideStep[] _guideSteps;
 
     private SymbioShellState _state = new();
     private bool _stateApplied;
-    private bool _indicatorPlaced;
     private bool _labelPlaced;
+    private Point _dockPointer;
+    private Button? _hoveredDockButton;
     private bool _layoutPending;
     private int _guideIndex;
     private bool _guideOpen;
     private bool _guideAnimating;
+    private double _accountFlipFrom = 1;
     private ImageSource? _fallbackInstanceIcon;
 
     private readonly record struct GuideStep(string TitleKey, string BodyKey, Func<FrameworkElement?> Target);
@@ -58,6 +61,8 @@ public partial class SymbioShell : UserControl
     public event Action<SymbioDestination>? NavigationRequested;
     public event Action<bool>? EditionRequested;
     internal event EventHandler? HomeDetailsRequested;
+    internal event Action<HomepageWidget?>? CustomHomepageRequested;
+    internal ContentControl HomepageHost => HomepageContentSlot;
     private void HomeDetailsButton_Click(object sender, RoutedEventArgs e) => HomeDetailsRequested?.Invoke(this, e);
     public event EventHandler? StartRequested;
     public event EventHandler? CancelRequested;
@@ -72,6 +77,7 @@ public partial class SymbioShell : UserControl
     public SymbioShell()
     {
         InitializeComponent();
+        InlineHomepage.OpenRequested += widget => CustomHomepageRequested?.Invoke(widget);
         _guideSteps =
         [
             new("Symbio.Guide.Welcome.Title", "Symbio.Guide.Welcome.Body", static () => null),
@@ -82,17 +88,21 @@ public partial class SymbioShell : UserControl
         ];
         InitializeDockPlacement();
         _dockButtons = [DockLaunch, DockDownload, DockLan, DockSkinLibrary, DockSetup, DockTools];
-        foreach (var button in _dockButtons) AttachPressSquish(button);
+        foreach (var button in _dockButtons) InitializeDockIconMotion(button);
+        _applyDockPointer = ApplyDockPointer;
 
         _sheetMotion = new SpringMotion(this, 0, ApplySheet, EntranceSpring);
         _heroMotion = new SpringMotion(this, 0, ApplyHeroContent, EntranceSpring);
-        _editionMotion = new SpringMotion(this, 0, value => EditionPillTranslation.X = value, IndicatorSpring);
-        _indicatorMotion = new SpringMotion(this, 0, value => DockIndicatorTranslation.X = value, IndicatorSpring);
+        _accountFlip = new SpringMotion(AccountFace, 1, ApplyAccountFace, new SpringParameters(.36, 1, .001, .01));
+        _editionMotion = new LeafSelectionMotion(EditionPill);
+        _indicatorMotion = new LeafSelectionMotion(DockIndicator);
         _labelXMotion = new SpringMotion(this, 0, value => DockLabelTranslation.X = value, TooltipSpring);
         _labelOpacityMotion = new SpringMotion(this, 0, value => DockLabel.Opacity = Math.Clamp(value, 0, 1), TooltipSpring);
 
         Loaded += (_, _) => ScheduleLayout();
+        Unloaded += (_, _) => ClearDockPointer();
         SizeChanged += (_, _) => ScheduleLayout();
+        DockItems.SizeChanged += (_, _) => ScheduleLayout();
         EditionItems.SizeChanged += (_, _) => ScheduleLayout();
         ApplyState(_state, true);
     }
@@ -124,6 +134,7 @@ public partial class SymbioShell : UserControl
         GuideTitle.Text = Lang.Text(step.TitleKey);
         GuideBody.Text = Lang.Text(step.BodyKey);
         GuideStepText.Text = Lang.Text("Symbio.Guide.Step", _guideIndex + 1, _guideSteps.Length);
+        GuideTrack.Update(_guideIndex, _guideSteps.Length);
         GuideSkipButton.Content = Lang.Text("Symbio.Guide.Skip");
         GuideNextButton.Content = Lang.Text(_guideIndex == _guideSteps.Length - 1
             ? "Symbio.Guide.Finish"
@@ -390,11 +401,24 @@ public partial class SymbioShell : UserControl
     {
         if (!ReferenceEquals(HostedPageHeader.Content, header)) HostedPageHeader.Content = header;
         HostedPageHeader.Visibility = header is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSheetHeaderLayout();
+    }
+
+    private void UpdateSheetHeaderLayout()
+    {
+        // 让两栏从页头下方一起排版，返回按钮改变页头高度时也能保持对齐。
+        var sidebarOnly = _state.Destination == SymbioDestination.Setup &&
+                          SidebarHost.Visibility == Visibility.Visible && HostedPageHeader.Content is null;
+        if (sidebarOnly == (Grid.GetColumnSpan(SheetHeader) == 1)) return;
+
+        Grid.SetColumnSpan(SheetHeader, sidebarOnly ? 1 : 2);
+        SheetHeader.Margin = sidebarOnly ? new Thickness(12, 20, 16, 0) : new Thickness(12, 10, 16, 10);
     }
 
     /// <summary>Respects the legacy "hide feature" preferences for the three optional destinations.</summary>
     public void SetDestinationVisibility(Visibility download, Visibility setup, Visibility tools)
     {
+        if (DockDownload.Visibility == download && DockSetup.Visibility == setup && DockTools.Visibility == tools) return;
         DockDownload.Visibility = download;
         DockSetup.Visibility = setup;
         DockTools.Visibility = tools;
@@ -408,8 +432,9 @@ public partial class SymbioShell : UserControl
         WallpaperImage.Opacity = Math.Clamp(opacity, 0, 1);
         WallpaperImage.Visibility = wallpaper is null ? Visibility.Collapsed : Visibility.Visible;
         GlassMaterial.SetIsEnabled(ShellRoot, materialEnabled && wallpaper is not null);
-        GlassMaterial.SetWallpaperSource(ShellRoot, wallpaper);
-        GlassMaterial.SetWallpaperHost(ShellRoot, wallpaper is null ? null : WallpaperImage);
+        GlassMaterial.SetWallpaperSource(ShellRoot, materialEnabled ? wallpaper : null);
+        GlassMaterial.SetWallpaperHost(ShellRoot, !materialEnabled || wallpaper is null ? null : WallpaperImage);
+        if (!materialEnabled) PCLLF.Wpf.Glass.WallpaperBlurCache.Release(WallpaperImage);
     }
 
     /// <summary>Acrylic fallback colour used when transparency is unavailable or turned off.</summary>
@@ -422,7 +447,23 @@ public partial class SymbioShell : UserControl
     public void SetState(SymbioShellState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        // 进度变化不影响账号、导航或侧栏布局，避免每次进度回调都重新布置整个窗口。
+        if (_stateApplied && state.IsLaunching && _state.IsLaunching &&
+            state == (_state with { LaunchStatus = state.LaunchStatus, LaunchProgress = state.LaunchProgress }))
+        {
+            _state = state;
+            UpdateLaunchProgress(state);
+            return;
+        }
         ApplyState(state, false);
+    }
+
+    private void UpdateLaunchProgress(SymbioShellState state)
+    {
+        LaunchStatusText.Text = state.LaunchStatus;
+        LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
+        LaunchProgressBar.Value = Math.Clamp(state.LaunchProgress ?? 0, 0, 1);
+        LaunchPercentText.Text = state.LaunchProgress is { } progress ? $"{Math.Round(progress * 100)}%" : string.Empty;
     }
 
     private void ApplyState(SymbioShellState state, bool initial)
@@ -435,13 +476,12 @@ public partial class SymbioShell : UserControl
             _sheetMotion.Retarget(state.IsHome ? 0 : 1, snap);
         ApplySheet(_sheetMotion.Value);
 
-        // Edition: SelectorBar pill slides, the launch card content enters from the chosen side.
+        // 让启动卡片沿着所选版本的方向进场。
         if (!initial && previous.IsBedrock != state.IsBedrock && !snap && state.IsHome)
         {
             _heroMotion.Snap(state.IsBedrock ? 1 : -1);
             _heroMotion.Retarget(0);
         }
-        HomeDetailsButton.ToolTip = state.IsBedrock ? "基岩版管理" : "主页内容和启动日志";
         SetForeground(JavaButton, state.IsBedrock ? "SyTextSecondary" : "SyText");
         SetForeground(BedrockButton, state.IsBedrock ? "SyText" : "SyTextSecondary");
         JavaText.FontWeight = state.IsBedrock ? FontWeights.Normal : FontWeights.SemiBold;
@@ -453,8 +493,14 @@ public partial class SymbioShell : UserControl
         AccountNameText.Text = accountName;
         AccountDetailText.Text = state.AccountDetail;
         AccountDetailText.Visibility = string.IsNullOrWhiteSpace(state.AccountDetail) ? Visibility.Collapsed : Visibility.Visible;
-        AccountAvatarImage.Source = state.AccountAvatar;
-        AccountFallbackIcon.Visibility = state.AccountAvatar is null ? Visibility.Visible : Visibility.Collapsed;
+        if (snap) _accountFlip.Snap(1);
+        else if (previous.AccountIdentity != state.AccountIdentity || previous.IsBedrock != state.IsBedrock)
+        {
+            _accountFlipFrom = AccountFaceScale.ScaleX;
+            _accountFlip.Snap(0);
+            _accountFlip.Retarget(1);
+        }
+        else ApplyAccountFace(_accountFlip.Value);
         AutomationProperties.SetName(AccountChip, $"当前账号：{accountName}");
         AccountChip.ToolTip = "切换账号";
 
@@ -476,10 +522,7 @@ public partial class SymbioShell : UserControl
         AutomationProperties.SetName(LaunchButton, LaunchButtonText.Text);
 
         LaunchProgressPanel.Visibility = state.IsLaunching ? Visibility.Visible : Visibility.Collapsed;
-        LaunchStatusText.Text = state.LaunchStatus;
-        LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
-        LaunchProgressBar.Value = Math.Clamp(state.LaunchProgress ?? 0, 0, 1);
-        LaunchPercentText.Text = state.LaunchProgress is { } progress ? $"{Math.Round(progress * 100)}%" : string.Empty;
+        UpdateLaunchProgress(state);
 
         // Page header and sidebar
         BackButton.Visibility = state.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
@@ -488,6 +531,7 @@ public partial class SymbioShell : UserControl
         var showSidebar = state.ShowSidebar && state.SidebarWidth > 1;
         SidebarHost.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
         SidebarHost.Width = showSidebar ? state.SidebarWidth : double.NaN;
+        UpdateSheetHeaderLayout();
 
         // Dock
         for (var i = 0; i < _dockButtons.Length; i++)
@@ -515,6 +559,17 @@ public partial class SymbioShell : UserControl
         }
 
         return _fallbackInstanceIcon;
+    }
+
+    private void ApplyAccountFace(double value)
+    {
+        var progress = Math.Clamp(value, 0, 1);
+        var face = Math.Cos(Math.PI * progress);
+        AccountFaceScale.ScaleX = progress < .5 ? _accountFlipFrom * face : -face;
+        AccountFaceLift.Y = -4 * Math.Sin(Math.PI * progress);
+        if (progress < .5) return;
+        AccountAvatarImage.Source = _state.AccountAvatar;
+        AccountFallbackIcon.Visibility = _state.AccountAvatar is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void SetForeground(Control control, string resourceKey) =>
@@ -555,30 +610,89 @@ public partial class SymbioShell : UserControl
         HeroContentTranslation.X = 26 * value;
     }
 
-    private void AttachPressSquish(Button button)
+    private void InitializeDockIconMotion(Button button)
     {
         if (button.Content is not FrameworkElement icon) return;
         var scale = new ScaleTransform(1, 1);
+        var offset = new TranslateTransform();
         icon.RenderTransformOrigin = new Point(.5, .5);
-        icon.RenderTransform = scale;
+        icon.RenderTransform = new TransformGroup { Children = { scale, offset } };
+        _dockAttraction.Add(button, (
+            new SpringMotion(icon, 0, value => offset.X = value, MotionTokens.Press),
+            new SpringMotion(icon, 0, value => offset.Y = value, MotionTokens.Press)));
         var motion = new SpringMotion(icon, 1, value => scale.ScaleX = scale.ScaleY = value, PressSpring);
         button.PreviewMouseLeftButtonDown += (_, _) => motion.Retarget(DockPressedScale, ShouldSnap);
         button.PreviewMouseLeftButtonUp += (_, _) => motion.Retarget(1, ShouldSnap);
         button.MouseLeave += (_, _) => motion.Retarget(1, ShouldSnap);
     }
 
-    private void DockItems_MouseMove(object sender, MouseEventArgs e)
+    private void DockItems_MouseMove(object sender, MouseEventArgs e) => QueueDockPointer(e.GetPosition(DockItems));
+
+    private void QueueDockPointer(Point pointer)
     {
-        foreach (var button in _dockButtons)
-        {
-            if (button.Visibility != Visibility.Visible || !button.IsMouseOver) continue;
-            ShowDockLabel(button);
-            return;
-        }
+        _dockPointer = pointer;
+        // 高频鼠标可能在同一帧内送来多次坐标，只需处理最后一次。
+        if (!_dockPointerClock.IsSubscribed) _dockPointerClock.Start(_applyDockPointer);
+    }
+
+    private void ApplyDockPointer(double _)
+    {
+        _dockPointerClock.Stop();
+        UpdateDockAttraction(_dockPointer);
+        RefreshDockLabel();
+    }
+
+    private void DockItems_MouseLeave(object sender, MouseEventArgs e) => ClearDockPointer();
+
+    private void ClearDockPointer()
+    {
+        _dockPointerClock.Stop();
+        UpdateDockAttraction(null);
+        _hoveredDockButton = null;
         HideDockLabel();
     }
 
-    private void DockItems_MouseLeave(object sender, MouseEventArgs e) => HideDockLabel();
+    private void RefreshDockLabel(bool layoutChanged = false)
+    {
+        Button? hovered = null;
+        foreach (var button in _dockButtons)
+        {
+            if (!button.IsVisible || !button.IsMouseOver) continue;
+            hovered = button;
+            break;
+        }
+        if (hovered == _hoveredDockButton && !layoutChanged) return;
+        _hoveredDockButton = hovered;
+        if (hovered is not null) ShowDockLabel(hovered);
+        else HideDockLabel();
+    }
+
+    private void UpdateDockAttraction(Point? pointer)
+    {
+        var snap = ShouldSnap;
+        foreach (var (button, motion) in _dockAttraction)
+        {
+            var movement = new Vector();
+            if (!snap && pointer is Point position && button.IsVisible)
+            {
+                // 只移动图标，按钮的悬停和点击区域保持稳定。
+                var slot = LayoutInformation.GetLayoutSlot(button);
+                var center = new Point(slot.Left + slot.Width / 2, slot.Top + slot.Height / 2);
+                var delta = position - center;
+                var strength = Math.Max(0, 1 - delta.Length / 56);
+                movement = delta * (.40 * strength);
+            }
+            RetargetDockAxis(motion.X, movement.X, snap);
+            RetargetDockAxis(motion.Y, movement.Y, snap);
+        }
+    }
+
+    private static void RetargetDockAxis(SpringMotion motion, double target, bool snap)
+    {
+        if ((snap && motion.IsRunning) ||
+            (target != motion.Target && (target == 0 || Math.Abs(target - motion.Target) >= .15)))
+            motion.Retarget(target, snap);
+    }
 
     private void ShowDockLabel(Button button)
     {
@@ -596,15 +710,17 @@ public partial class SymbioShell : UserControl
             _labelXMotion.Snap(x);
             _labelPlaced = true;
         }
-        else _labelXMotion.Retarget(x, ShouldSnap);
-        _labelOpacityMotion.Retarget(1, ShouldSnap);
+        else if (_labelXMotion.Target != x) _labelXMotion.Retarget(x, ShouldSnap);
+        if (_labelOpacityMotion.Target != 1) _labelOpacityMotion.Retarget(1, ShouldSnap);
     }
 
-    private void HideDockLabel() => _labelOpacityMotion.Retarget(0, ShouldSnap);
+    private void HideDockLabel()
+    {
+        if (_labelOpacityMotion.Target != 0) _labelOpacityMotion.Retarget(0, ShouldSnap);
+    }
 
     private void PlaceIndicators(bool immediate)
     {
-        // Dock: accent pill under the active destination, like an active taskbar app.
         var button = _dockButtons[(int)_state.Destination];
         if (button.ActualWidth > 0 && button.Visibility == Visibility.Visible && DockIndicator.Parent is UIElement dockParent)
         {
@@ -612,21 +728,19 @@ public partial class SymbioShell : UserControl
             var slot = LayoutInformation.GetLayoutSlot(button);
             var origin = DockItems.TranslatePoint(new Point(0, 0), dockParent).X;
             var x = origin + slot.Left + slot.Width / 2 - DockIndicator.Width / 2;
-            if (!_indicatorPlaced || immediate)
-            {
-                _indicatorMotion.Snap(x);
-                _indicatorPlaced = true;
-            }
-            else _indicatorMotion.Retarget(x);
+            _indicatorMotion.MoveTo(button, x, immediate);
         }
-        else DockIndicator.Visibility = Visibility.Hidden;
+        else
+        {
+            DockIndicator.Visibility = Visibility.Hidden;
+            _indicatorMotion.MoveTo(null, 0, true);
+        }
 
-        // SelectorBar: pill under the selected edition.
         var item = _state.IsBedrock ? BedrockButton : JavaButton;
         if (item.ActualWidth > 0)
         {
             var left = item.TranslatePoint(new Point(item.ActualWidth / 2 - EditionPill.Width / 2, 0), EditionHost).X;
-            _editionMotion.Retarget(left, immediate);
+            _editionMotion.MoveTo(item, left, immediate);
         }
     }
 
@@ -638,6 +752,7 @@ public partial class SymbioShell : UserControl
         {
             _layoutPending = false;
             PlaceIndicators(ShouldSnap);
+            if (_hoveredDockButton is not null) RefreshDockLabel(layoutChanged: true);
         }));
     }
 
@@ -648,7 +763,8 @@ public partial class SymbioShell : UserControl
     private void ShellRoot_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source) return;
-        if (IsWithin(source, PageContent) || IsWithin(source, SidebarHost) || IsWithin(source, HostedPageHeader)) return;
+        if (IsWithin(source, PageContent) || IsWithin(source, SidebarHost) ||
+            IsWithin(source, HostedPageHeader) || IsWithin(source, InlineHomepage)) return;
         for (var item = source; item is not null && !ReferenceEquals(item, ShellRoot); item = Parent(item))
             if (item is ButtonBase or TextBoxBase) return;
         DragRequested?.Invoke(this, EventArgs.Empty);

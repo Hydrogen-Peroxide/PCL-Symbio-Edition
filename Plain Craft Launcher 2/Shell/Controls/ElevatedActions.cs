@@ -5,6 +5,9 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -80,9 +83,18 @@ public abstract class ElevatedActionBase : IconActionButton
 
 public sealed class FloatingIconAction : ElevatedActionBase
 {
+    public static readonly DependencyProperty UsePlaybackWaveProperty = DependencyProperty.Register(
+        nameof(UsePlaybackWave), typeof(bool), typeof(FloatingIconAction),
+        new PropertyMetadata(false, (d, _) => ((FloatingIconAction)d).ApplyProgress()));
+
     private const double FaceSize = 52;
     private const double SlotWidth = 60;
+    private const double RingLength = 17 * Math.PI;
     private FrameworkElement? progressFill;
+    private FrameworkElement? ringHost;
+    private Ellipse? ring;
+    private Panel? waveHost;
+    private PlaybackWave? wave;
     private Panel? pulses;
     private bool rightPressed;
 
@@ -98,6 +110,17 @@ public sealed class FloatingIconAction : ElevatedActionBase
 
     public Func<bool>? ShowWhen { get; set; }
     public bool CanRightClick { get; set; }
+    public bool UsePlaybackWave { get => (bool)GetValue(UsePlaybackWaveProperty); set => SetValue(UsePlaybackWaveProperty, value); }
+    public bool UseProgressRing
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            ApplyProgress();
+        }
+    }
     public event MouseButtonEventHandler? RightClick;
 
     public double Progress
@@ -116,6 +139,11 @@ public sealed class FloatingIconAction : ElevatedActionBase
     {
         base.OnApplyTemplate();
         progressFill = GetTemplateChild("PART_Progress") as FrameworkElement;
+        ringHost = GetTemplateChild("PART_RingHost") as FrameworkElement;
+        ring = GetTemplateChild("PART_Ring") as Ellipse;
+        waveHost = GetTemplateChild("PART_WaveHost") as Panel;
+        wave = null;
+        if (ring is not null) ring.StrokeDashArray = new DoubleCollection { 0, RingLength };
         pulses = GetTemplateChild("PART_Pulses") as Panel;
         ApplyProgress();
     }
@@ -127,6 +155,35 @@ public sealed class FloatingIconAction : ElevatedActionBase
 
     private void ApplyProgress()
     {
+        if (UsePlaybackWave && waveHost is { } host)
+        {
+            host.Visibility = Visibility.Visible;
+            if (wave is null)
+            {
+                wave = new PlaybackWave();
+                wave.SetBinding(ForegroundProperty, new Binding(nameof(Foreground)) { Source = this });
+                host.Children.Add(wave);
+            }
+            wave.Update(Progress);
+            if (progressFill is not null) progressFill.Visibility = Visibility.Collapsed;
+            if (ringHost is not null) ringHost.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (waveHost is not null) waveHost.Visibility = Visibility.Collapsed;
+        if (UseProgressRing && ringHost is not null && ring is { } arc)
+        {
+            ringHost.Visibility = Visibility.Visible;
+            if (progressFill is not null) progressFill.Visibility = Visibility.Collapsed;
+            var dashes = arc.StrokeDashArray;
+            SymbioMotion.Spring(arc, "downloadRing", () => dashes[0] / RingLength, value =>
+            {
+                dashes[0] = Math.Clamp(value, 0, 1) * RingLength;
+                dashes[1] = RingLength - dashes[0];
+                arc.Opacity = value > .001 ? 1 : 0;
+            }, Progress, MotionTokens.Reveal);
+            return;
+        }
+        if (ringHost is not null) ringHost.Visibility = Visibility.Collapsed;
         if (progressFill is null) return;
         progressFill.Height = FaceSize * Progress;
         progressFill.Visibility = Progress < .0001 ? Visibility.Collapsed : Visibility.Visible;

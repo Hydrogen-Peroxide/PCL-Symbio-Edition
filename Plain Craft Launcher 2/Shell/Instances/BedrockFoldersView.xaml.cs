@@ -10,6 +10,7 @@ namespace PCL;
 public partial class BedrockFoldersView
 {
     private readonly List<ModBedrockFolders.Folder> _folders = [];
+    private int _scanGeneration;
     private bool _actionsBuilt;
     private bool _foldersBuilt;
     private List<string> _folderSignature = [];
@@ -30,12 +31,23 @@ public partial class BedrockFoldersView
         Unloaded += (_, _) => BedrockLaunchSession.Current.LibraryChanged -= RefreshFolders;
     }
 
-    internal void RefreshFolders()
+    internal async void RefreshFolders()
     {
-        var folders = ModBedrockFolders.Enumerate();
+        var generation = ++_scanGeneration;
+        List<ModBedrockFolders.Folder> folders;
+        try
+        {
+            folders = await Task.Run(ModBedrockFolders.Enumerate);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 探测本机目录失败", ModBase.LogLevel.Debug);
+            return;
+        }
+        if (generation != _scanGeneration || !IsLoaded) return;
 
         // 目录集合没变时只同步勾选状态，避免整列表反复重建造成闪烁
-        var signature = folders.Select(folder => folder.Path + "|" + folder.InstanceCount).ToList();
+        var signature = folders.Select(folder => folder.Path + "|" + folder.VersionsPath + "|" + folder.InstanceCount).ToList();
         var unchanged = _foldersBuilt && signature.SequenceEqual(_folderSignature);
 
         _folders.Clear();
@@ -62,8 +74,9 @@ public partial class BedrockFoldersView
             // 与 Java 版一致：不显示图标，标题就是文件夹本身的名字
             var item = new SelectionRow
             {
-                Title = folder.Title,
+                Title = Lang.Text("Bedrock.Select.FolderCount", folder.Title, folder.InstanceCount),
                 Info = folder.Path,
+                ToolTip = folder.VersionsPath,
                 Type = SelectionRow.CheckType.RadioBox,
                 Height = 40
             };
@@ -123,8 +136,17 @@ public partial class BedrockFoldersView
 
     private void SwitchFolder(ModBedrockFolders.Folder folder)
     {
-        if (!Directory.Exists(folder.Path))
+        var session = BedrockLaunchSession.Current;
+        if (session.IsImporting || session.IsLaunching || session.IsSwitching || session.InstallingVersions.Count > 0)
         {
+            SyncFolderChecks();
+            HintService.Hint(Lang.Text("Bedrock.Folder.ChangePathBusy"), HintType.Warning);
+            return;
+        }
+
+        if (!folder.IsDefault && !Directory.Exists(folder.Path))
+        {
+            SyncFolderChecks();
             HintService.Hint(Lang.Text("Bedrock.Select.FolderInvalid"), HintType.Error);
             return;
         }
@@ -135,7 +157,13 @@ public partial class BedrockFoldersView
         HintService.Hint(Lang.Text("Bedrock.Select.Applied", folder.Title), HintType.Success);
     }
 
-    private void AddFolder()
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        BedrockLaunchSession.Current.NotifyLibraryChanged();
+        BedrockLaunchSession.Current.DetectBedrockInstallation();
+    }
+
+    private async void AddFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
@@ -151,13 +179,13 @@ public partial class BedrockFoldersView
             return;
         }
 
-        if (!ModBedrockFolders.LooksValid(path))
+        if (!await Task.Run(() => ModBedrockFolders.LooksValid(path)))
         {
             HintService.Hint(Lang.Text("Bedrock.Select.FolderInvalid"), HintType.Error);
             return;
         }
 
-        if (ModBedrockFolders.Add(path) is null)
+        if (ModBedrockFolders.Add(path, _folders) is null)
         {
             HintService.Hint(Lang.Text("Bedrock.Select.FolderExists"), HintType.Warning);
             return;

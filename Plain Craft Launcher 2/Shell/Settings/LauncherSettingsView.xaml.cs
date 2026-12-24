@@ -10,6 +10,7 @@ using PCL.Core.App.IoC;
 using PCL.Core.UI;
 using PCL.Core.App.Localization;
 using PCL.Core.Utils.OS;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -56,9 +57,8 @@ public partial class LauncherSettingsView
         // 系统设置
         ComboSystemActivity.SelectedIndex = States.System.AnnounceSolution;
         CheckSystemDisableHardwareAcceleration.Checked = Config.System.DisableHardwareAcceleration;
-        SliderAniFPS.StepValue = Config.System.AnimationFpsLimit;
+        SliderAniFPS.StepValue = MotionPreferences.FrameRateLimit - 1;
         SliderMaxLog.StepValue = Config.System.MaxGameLog;
-        CheckSystemTelemetry.Checked = Config.System.Telemetry;
 
         // 网络
         TextSystemHttpProxy.Text = Config.Network.HttpProxy.CustomAddress;
@@ -101,8 +101,15 @@ public partial class LauncherSettingsView
     private void SliderChange(object senderRaw, bool user)
     {
         var sender = (SymbioSlider)senderRaw;
-        if (!ModAnimation.AniExitsAnyControl())
-            SetByTag(sender.Tag?.ToString(), sender.StepValue);
+        if (ModAnimation.AniExitsAnyControl()) return;
+        if (sender == SliderAniFPS)
+        {
+            // 初次显示保留自动值，显式选回 60 FPS 时也要写入这个旧版默认值。
+            if (sender.StepValue + 1 != MotionPreferences.FrameRateLimit)
+                Config.System.AnimationFpsLimitConfig.SetValue(sender.StepValue, forceNewValue: true);
+            return;
+        }
+        SetByTag(sender.Tag?.ToString(), sender.StepValue);
     }
 
     private static void SetByTag(string tag, object value)

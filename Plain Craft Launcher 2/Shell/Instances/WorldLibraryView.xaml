@@ -129,6 +129,8 @@
                                                 Click="BtnConvert_Click"
                                                 Text="{DynamicResource Instance.Saves.Convert.Button}"
                                                 Padding="13,0" />
+                            <local:SymbioButton Height="32" MinWidth="120" Padding="13,0" Margin="6,0"
+                                                Text="{DynamicResource Explorer.Seed}" Click="BtnSeed_Click" />
                         </WrapPanel>
                     </Grid>
                 </local:WorkspaceCard>
@@ -153,6 +155,8 @@
                                 <local:SymbioButton x:Name="BtnConvert" MinWidth="120" Height="32" Margin="0,0,12,10"
                                                 Text="{DynamicResource Instance.Saves.Convert.Button}" Padding="13,0"
                                                 Click="BtnConvert_Click" />
+                                <local:SymbioButton Height="32" MinWidth="120" Padding="13,0" Margin="0,0,12,10"
+                                                Text="{DynamicResource Explorer.Seed}" Click="BtnSeed_Click" />
                             </WrapPanel>
                             <!-- 存档转换状态条：可解释禁用态 + 自动补齐出口（重试 / 手动指定 / 查看日志） -->
                             <Grid x:Name="PanConvertState" Visibility="Collapsed" Margin="0,2,0,0">
@@ -174,7 +178,8 @@
                         </StackPanel>
                     </local:WorkspaceCard>
 
-                    <local:WorkspaceCard Margin="0,0,0,15" x:Name="PanListBack" VerticalAlignment="Top"
+                    <!-- 列表由空变为多行时必须按内容测量，不能将空卡片的高度固定下来。 -->
+                    <local:WorkspaceCard Margin="0,0,0,15" x:Name="PanListBack" VerticalAlignment="Top" UseAnimation="False"
                                   Title="{DynamicResource Instance.Saves.ListTitle}"
                                   MinHeight="55">
                         <Grid>
@@ -192,6 +197,7 @@
             </Grid>
         </ScrollViewer>
 
+        <Grid x:Name="ExplorerHost" Visibility="Collapsed" />
         <Grid x:Name="PanMapEditor" Visibility="Collapsed" Margin="{StaticResource SePageScrollMargin}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

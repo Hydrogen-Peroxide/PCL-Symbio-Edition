@@ -8,8 +8,13 @@
             <RowDefinition Height="1*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="{DynamicResource Bedrock.Select.FolderList}" Margin="13,6,5,6"
-                   Opacity="0.6" FontSize="12" />
+        <DockPanel Grid.Row="0" Margin="13,0,6,6">
+            <local:SymbioIconButton DockPanel.Dock="Right" Height="26" Width="26"
+                                    SvgIcon="lucide/refresh-cw" Click="Refresh_Click"
+                                    ToolTip="{DynamicResource Common.Action.Refresh}" />
+            <TextBlock Text="{DynamicResource Bedrock.Select.FolderList}" VerticalAlignment="Center"
+                       Opacity="0.6" FontSize="12" />
+        </DockPanel>
         <ScrollViewer local:ScrollInput.Enabled="True" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled" local:ScrollInput.DeltaMultiplier="0.7"
                               Style="{StaticResource ScrollViewerFullMargin}">

@@ -3003,6 +3003,12 @@ public static class ModBase
     /// </summary>
     public static Stream GetResourceStream(string path)
     {
+#if SHARE_LAUNCHER_RESOURCES
+        // 合并发布时，这四个文件只保留在宿主的 WPF 资源中。
+        if (path is "Resources/legacyfix.jar" or "Resources/authlib-injector.jar" or
+            "Resources/mcmod.buf" or "Resources/BLoader/BLoader.dll")
+            return System.Windows.Application.GetResourceStream(new Uri($"pack://application:,,,/{path}", UriKind.Absolute))?.Stream;
+#endif
         var resourceInfo =
             System.Windows.Application.GetResourceStream(new Uri($"pack://application:,,,/PCL-Symbio-Legacy;component/{path}", UriKind.Absolute));
         return resourceInfo?.Stream;

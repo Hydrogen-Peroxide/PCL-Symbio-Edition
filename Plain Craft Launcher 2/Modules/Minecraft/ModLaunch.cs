@@ -222,6 +222,7 @@ public static class ModLaunch
             return false;
         }
 
+        LaunchLogBuffer.Java.Begin((currentLaunchOptions.instance ?? ModInstanceList.McMcInstanceSelected)?.PathInstance ?? "");
         // 强制切换需要启动的实例
         if (currentLaunchOptions.instance is not null &&
             ModInstanceList.McMcInstanceSelected != currentLaunchOptions.instance)
@@ -254,9 +255,12 @@ public static class ModLaunch
     /// <summary>
     ///     记录启动日志。
     /// </summary>
-    public static void McLaunchLog(string text)
+    public static void McLaunchLog(string text) => WriteLaunchLog(text, GameLogLevel.Info);
+
+    private static void WriteLaunchLog(string text, GameLogLevel level)
     {
         text = McLogFilter.FilterUserName(McLogFilter.FilterAccessToken(text, '*'), '*');
+        LaunchLogBuffer.Java.Append(text, level);
         ModBase.RunInUi(() =>
             JavaLaunchSession.AppendLog("[" + TimeUtils.GetTimeNow() + "] " + text));
         ModBase.Log("[Launch] " + text);
@@ -310,7 +314,10 @@ public static class ModLaunch
         catch (Exception ex)
         {
             if (!ex.Message.StartsWithF("$$"))
+            {
+                WriteLaunchLog(ex.Message, GameLogLevel.Error);
                 HintService.Hint(Lang.Text("Minecraft.Launch.Precheck.Failed.WithDetail", ex.Message), HintType.Error);
+            }
             throw;
         }
 
@@ -416,7 +423,7 @@ public static class ModLaunch
             }
 
             // 没有特殊处理过的错误信息
-            McLaunchLog("错误：" + ex);
+            WriteLaunchLog("错误：" + ex, GameLogLevel.Error);
             ModBase.Log(
                 ex,
                 currentLaunchOptions?.SaveBatch is null

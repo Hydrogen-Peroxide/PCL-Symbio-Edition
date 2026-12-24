@@ -61,6 +61,7 @@ public partial class BedrockManagementSidebar
             session.StateChanged += UpdateCurrentProgress;
             session.StateChanged += RefreshInstallationStatus;
             session.LibraryChanged += RefreshStatus;
+            ModBedrockAccounts.AvatarChanged += OnLauncherAvatarChanged;
             if (session.IsLaunching) ShowCurrentLaunch();
         };
         Unloaded += (_, _) =>
@@ -70,6 +71,7 @@ public partial class BedrockManagementSidebar
             session.StateChanged -= UpdateCurrentProgress;
             session.StateChanged -= RefreshInstallationStatus;
             session.LibraryChanged -= RefreshStatus;
+            ModBedrockAccounts.AvatarChanged -= OnLauncherAvatarChanged;
         };
         void ShowCurrentLaunch() => ShowLaunchOverlay(
             ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, Config.Launch.BedrockSelectedVersion),
@@ -150,7 +152,8 @@ public partial class BedrockManagementSidebar
         var launcherAccount = ModBedrockAccounts.Active;
         if (launcherAccount is not null)
         {
-            ApplyAvatar(launcherAccount.Gamertag, launcherAccount.AvatarUrl);
+            LabAvatar.Text = GetAvatarText(launcherAccount.Gamertag);
+            ApplyAvatar(SymbioAvatars.Bedrock(launcherAccount));
             LabGamertag.Text = launcherAccount.Gamertag;
             LabAccountMail.Text = $"XUID {launcherAccount.Xuid}";
             BtnSwitchAccount.ToolTip = Lang.Text("Bedrock.Account.SwitchShort");
@@ -159,7 +162,8 @@ public partial class BedrockManagementSidebar
         }
 
         var account = DetectXboxAccount();
-        ApplyAvatar(account?.Gamertag ?? account?.Xuid);
+        var localAvatar = ModBedrockAvatar.Resolve(account?.Gamertag ?? account?.Xuid);
+        ApplyAvatar(localAvatar is null ? null : SymbioAvatars.Load(localAvatar));
         if (account is null)
         {
             // 没有 Xbox 账号时，再看 Windows 是否至少登录了 Microsoft 账号
@@ -207,49 +211,19 @@ public partial class BedrockManagementSidebar
         LabAccountHint.Text = Lang.Text("Bedrock.Account.SwitchHint");
     }
 
-    /// <summary>
-    ///     优先显示 Xbox 游戏头像，旧账号或接口不可用时回退到 Windows 本地头像。
-    /// </summary>
-    private void ApplyAvatar(string? seed, string? avatarUrl = null)
+    private void OnLauncherAvatarChanged(ModBedrockAccounts.Entry entry)
     {
-        var xboxAvatar = string.IsNullOrWhiteSpace(avatarUrl) ? null : SymbioAvatars.Load(avatarUrl);
-        var path = xboxAvatar is null ? ModBedrockAvatar.Resolve(seed) : null;
-        if (xboxAvatar is null && path is null)
+        Dispatcher.InvokeAsync(() =>
         {
-            ShapeAvatar.Fill = (System.Windows.Media.Brush)FindResource("SyAccentText");
-            LabAvatar.Visibility = Visibility.Visible;
-            return;
-        }
+            if (IsLoaded && ModBedrockAccounts.IsActive(entry)) RefreshAccount();
+        }, DispatcherPriority.Background);
+    }
 
-        try
-        {
-            var bitmap = xboxAvatar;
-            if (bitmap is null)
-            {
-                var localBitmap = new System.Windows.Media.Imaging.BitmapImage();
-                localBitmap.BeginInit();
-                localBitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                localBitmap.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache;
-                localBitmap.UriSource = new Uri(path!);
-                localBitmap.EndInit();
-                localBitmap.Freeze();
-                bitmap = localBitmap;
-            }
-
-            ShapeAvatar.Fill = new System.Windows.Media.ImageBrush(bitmap)
-            {
-                Stretch = System.Windows.Media.Stretch.UniformToFill
-            };
-            
-            LabAvatar.Visibility = Visibility.Collapsed;
-            ModBase.Log($"[Bedrock] 已载入头像：{avatarUrl ?? path}", ModBase.LogLevel.Debug);
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log(ex, "[Bedrock] 载入系统头像失败，回退为首字母", ModBase.LogLevel.Debug);
-            ShapeAvatar.Fill = (System.Windows.Media.Brush)FindResource("SyAccentText");
-            LabAvatar.Visibility = Visibility.Visible;
-        }
+    private void ApplyAvatar(ImageSource? avatar)
+    {
+        if (avatar is null) ShapeAvatar.SetResourceReference(Shape.FillProperty, "SyAccentText");
+        else ShapeAvatar.Fill = new ImageBrush(avatar) { Stretch = Stretch.UniformToFill };
+        LabAvatar.Visibility = avatar is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -920,6 +894,12 @@ public partial class BedrockManagementSidebar
         {
             ModMain.MyMsgBox(Lang.Text("Bedrock.ExternalFolder.NotFound", path),
                 Lang.Text("Bedrock.ExternalFolder.Title"), isWarn: true);
+            return;
+        }
+
+        if (!BedrockLibraryScanner.Enumerate(BedrockLibraryScanner.Resolve(path)).Any())
+        {
+            HintService.Hint(Lang.Text("Bedrock.Select.FolderInvalid"), HintType.Error);
             return;
         }
 

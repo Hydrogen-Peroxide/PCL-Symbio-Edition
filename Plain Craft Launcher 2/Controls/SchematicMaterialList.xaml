@@ -1,0 +1,21 @@
+<ListBox x:Class="PCL.SchematicMaterialList"
+         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         Background="Transparent" BorderThickness="0" Margin="6" MaxHeight="320"
+         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+         HorizontalContentAlignment="Stretch">
+    <ListBox.ItemTemplate>
+        <DataTemplate>
+            <DockPanel ToolTip="{Binding BlockId}" Margin="0,2">
+                <Image DockPanel.Dock="Left" Width="20" Height="20" Source="{Binding Icon}"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,6,0"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Count, StringFormat='×{0:N0}'}"
+                           FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource SyTextSecondary}"/>
+                <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SyAccentText}"/>
+            </DockPanel>
+        </DataTemplate>
+    </ListBox.ItemTemplate>
+</ListBox>

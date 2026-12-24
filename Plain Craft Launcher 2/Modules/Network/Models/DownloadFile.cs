@@ -1,4 +1,3 @@
-using PCL.Core.Utils;
 using PCL.Network.Loaders;
 
 namespace PCL.Network;
@@ -12,6 +11,9 @@ public class DownloadFile
     public ModBase.FileChecker? Check { get; }
     public bool UseBrowserUserAgent { get; }
     public string CustomUserAgent { get; }
+    public Uri? Referrer { get; init; }
+    public bool UseConfiguredChunkCount { get; init; }
+    public bool VerifyAfterDownload { get; init; }
     public NetState State { get; set; } = NetState.WaitingToCheck;
     public long TotalSize { get; set; } = -1;
     public bool IsUnknownSize { get; set; } = true;

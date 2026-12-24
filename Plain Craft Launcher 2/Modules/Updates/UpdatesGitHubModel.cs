@@ -159,6 +159,9 @@ public class UpdatesGitHubModel : IUpdateSource
         }
     }
 
+    internal static string? ReadSampleUrl(string json) =>
+        SelectAsset(JsonSerializer.Deserialize<GithubReleaseModel>(json), UpdateArch.x64)?.BrowserDownloadUrl;
+
     private static GithubAssetModel? SelectAsset(GithubReleaseModel? release, UpdateArch arch)
     {
         var assets = release?.Assets?

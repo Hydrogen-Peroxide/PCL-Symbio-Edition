@@ -83,8 +83,10 @@ public partial class WorldLibraryView : IRefreshable
             currentInstance = InstanceWorkspace.Current;
         }
 
+        if (currentInstance == null) return;
         ApplyInstancePath();
         Reload();
+        SetupFileSystemWatcher();
         SetConvertState(ToolProvisionService.Resolve(ChunkerTool.Id) is null
             ? SaveFeatureState.ToolMissing
             : SaveFeatureState.Ready);
@@ -93,17 +95,14 @@ public partial class WorldLibraryView : IRefreshable
         if (isLoad)
             return;
         isLoad = true;
-        CheckQuickPlay();
 
-        // 初始化文件系统监视器和排序按钮
-        SetupFileSystemWatcher();
         BtnSort.Click += BtnSortClick;
-        SetSortMethod(_currentSortMethod);
+        BtnSort.Text = Lang.Text("Instance.Saves.SortBy", GetSortName(_currentSortMethod));
     }
 
     private void ApplyInstancePath()
     {
-        worldPath = currentInstance.PathIndie + @"saves\";
+        worldPath = Path.Combine(currentInstance.PathIndie, "saves") + Path.DirectorySeparatorChar;
         if (!Directory.Exists(worldPath))
             Directory.CreateDirectory(worldPath);
     }
@@ -131,25 +130,20 @@ public partial class WorldLibraryView : IRefreshable
                     instanceList.Add(instance);
                 }
 
-            // 按存档数从多到少排序，没有存档的版本自然排在最后
+            var counts = instanceList.ToDictionary(instance => instance.Name, GetSaveCount, StringComparer.OrdinalIgnoreCase);
             instanceList.Sort((a, b) =>
             {
-                var countA = GetSaveCount(a);
-                var countB = GetSaveCount(b);
-                return countA != countB
-                    ? countB - countA
-                    : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                var order = counts[b.Name].CompareTo(counts[a.Name]);
+                return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
             });
 
-            var targetName = instanceSelectedByUser
-                ? currentInstance?.Name
-                : States.Game.SelectedInstance;
-            if (string.IsNullOrEmpty(targetName)) targetName = currentInstance?.Name;
-
-            var index = instanceList.FindIndex(instance => instance.Name == targetName);
-            if (index < 0) index = instanceList.Count > 0 ? 0 : -1;
-            if (index >= 0) currentInstance = instanceList[index];
-
+            var target = instanceSelectedByUser ? currentInstance?.Name : States.Game.SelectedInstance;
+            var selected = instanceList.FirstOrDefault(item =>
+                string.Equals(item.Name, target, StringComparison.OrdinalIgnoreCase));
+            // 独立管理页优先展示非空目录，不改变启动器的游戏选择。
+            if (selected == null || (!instanceSelectedByUser && counts[selected.Name] == 0))
+                selected = instanceList.FirstOrDefault(item => counts[item.Name] > 0) ?? selected;
+            currentInstance = selected ?? instanceList.FirstOrDefault() ?? currentInstance;
             UpdateVersionPicker();
         }
         catch (Exception ex)
@@ -219,10 +213,7 @@ public partial class WorldLibraryView : IRefreshable
     {
         try
         {
-            var savesPath = Path.Combine(instance.PathIndie, "saves");
-            if (!Directory.Exists(savesPath)) return 0;
-            return Directory.EnumerateDirectories(savesPath)
-                .Count(folder => File.Exists(Path.Combine(folder, "level.dat")));
+            return WorldSaveFolders.Scan(Path.Combine(instance.PathIndie, "saves")).Count;
         }
         catch (Exception ex)
         {
@@ -291,6 +282,7 @@ public partial class WorldLibraryView : IRefreshable
         if (GetSaveCount(instance) == 0) return;
 
         currentInstance = instance;
+        SearchBox.Text = "";
         instanceSelectedByUser = true;
         UpdateVersionPicker();
         CloseMapEditor();
@@ -343,26 +335,31 @@ public partial class WorldLibraryView : IRefreshable
 
         fileSystemWatcher = new FileSystemWatcher();
         fileSystemWatcher.Path = worldPath;
-        fileSystemWatcher.IncludeSubdirectories = false;
-        fileSystemWatcher.NotifyFilter = NotifyFilters.DirectoryName | NotifyFilters.LastWrite;
-
+        fileSystemWatcher.IncludeSubdirectories = true;
+        fileSystemWatcher.NotifyFilter = NotifyFilters.DirectoryName | NotifyFilters.FileName;
         fileSystemWatcher.Created += OnFileSystemChanged;
         fileSystemWatcher.Deleted += OnFileSystemChanged;
         fileSystemWatcher.Renamed += OnFileSystemChanged;
-
         fileSystemWatcher.EnableRaisingEvents = true;
     }
 
     private void OnFileSystemChanged(object sender, FileSystemEventArgs e)
     {
-        fileSystemRefreshTimer.Stop();
-        fileSystemRefreshTimer.Start();
+        if (!WorldSaveFolders.AffectsList(e.Name) &&
+            !(e is RenamedEventArgs renamed && WorldSaveFolders.AffectsList(renamed.OldName))) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsLoaded || sender != fileSystemWatcher) return;
+            fileSystemRefreshTimer.Stop();
+            fileSystemRefreshTimer.Start();
+        });
     }
 
     private void FileSystemRefreshTimer_Tick(object sender, EventArgs e)
     {
         fileSystemRefreshTimer.Stop();
-        ModBase.RunInUi(() => Reload(), true);
+        Reload();
+        if (isStandalone) UpdateVersionPicker();
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
@@ -378,6 +375,7 @@ public partial class WorldLibraryView : IRefreshable
 
         fileSystemRefreshTimer.Stop();
         searchTimer.Stop();
+        if (ExplorerHost.Children.Count > 0) CloseExplorer();
     }
 
     /// <summary>
@@ -385,10 +383,9 @@ public partial class WorldLibraryView : IRefreshable
     /// </summary>
     public void Reload()
     {
-        ModAnimation.AniBeginControl();
+        using var animation = ModAnimation.Suppress();
         PanBack.ScrollToHome();
         LoadFileList();
-        ModAnimation.AniEndControl();
     }
 
     private void RefreshUI()
@@ -407,15 +404,14 @@ public partial class WorldLibraryView : IRefreshable
 
             if (saveFolders.Count == 0)
             {
+                PanList.Children.Clear();
                 PanNoWorld.Visibility = Visibility.Visible;
                 PanContent.Visibility = Visibility.Collapsed;
-                PanNoWorld.UpdateLayout();
             }
             else
             {
                 PanNoWorld.Visibility = Visibility.Collapsed;
                 PanContent.Visibility = Visibility.Visible;
-                PanContent.UpdateLayout();
 
                 var showingSaves = (IsSearching ? _searchResult : saveFolders).ToList();
 
@@ -433,18 +429,21 @@ public partial class WorldLibraryView : IRefreshable
                     // 检查文件夹是否仍然存在
                     if (!Directory.Exists(curFolder)) continue;
 
-                    var saveLogo = Path.Combine(curFolder, "icon.png");
                     var tmpCurFolder = curFolder;
-                    if (File.Exists(saveLogo))
+                    var saveLogo = ModBase.pathImage + "Icons/NoIcon.png";
+                    try
                     {
-                        var target =
-                            $@"{currentInstance.PathInstance}PCL\ImgCache\{ModBase.GetStringMD5(saveLogo)}.png";
-                        ModBase.CopyFile(saveLogo, target);
-                        saveLogo = target;
+                        var icon = Path.Combine(curFolder, "icon.png");
+                        if (File.Exists(icon))
+                        {
+                            var target = Path.Combine(currentInstance.PathInstance, "PCL", "ImgCache", ModBase.GetStringMD5(icon) + ".png");
+                            ModBase.CopyFile(icon, target);
+                            if (File.Exists(target)) saveLogo = target;
+                        }
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        saveLogo = ModBase.pathImage + "Icons/NoIcon.png";
+                        ModBase.Log(ex, "[World] 存档图标缓存失败", ModBase.LogLevel.Debug);
                     }
 
                     var worldItem = new SelectionRow
@@ -522,6 +521,12 @@ public partial class WorldLibraryView : IRefreshable
                                 userSummary: Lang.Text("Instance.Saves.CopyFailed"));
                         }
                     };
+                    var btnPreview = new SymbioIconButton
+                    {
+                        SvgIcon = "lucide/globe",
+                        ToolTip = Lang.Text("Explorer.Save")
+                    };
+                    btnPreview.Click += (_, _) => OpenExplorer(tmpCurFolder);
                     var btnMap = new SymbioIconButton
                     {
                         SvgIcon = "lucide/grid-2x2",
@@ -553,9 +558,9 @@ public partial class WorldLibraryView : IRefreshable
                         ModMain.frmMain.PageChange(new FormMain.PageStackData { page = FormMain.PageType.Launch });
                     };
                     if ((bool)quickPlayFeature)
-                        worldItem.Buttons = new[] { btnOpen, btnDelete, btnCopy, btnMap, btnInfo, btnLaunch };
+                        worldItem.Buttons = new[] { btnOpen, btnDelete, btnCopy, btnPreview, btnMap, btnInfo, btnLaunch };
                     else
-                        worldItem.Buttons = new[] { btnOpen, btnDelete, btnCopy, btnMap, btnInfo };
+                        worldItem.Buttons = new[] { btnOpen, btnDelete, btnCopy, btnPreview, btnMap, btnInfo };
 
                     PanList.Children.Add(worldItem);
                 }
@@ -593,17 +598,9 @@ public partial class WorldLibraryView : IRefreshable
         try
         {
             ModBase.Log("[World] 刷新存档文件");
-            saveFolders.Clear();
-            if (Directory.Exists(worldPath))
-                saveFolders = Directory.EnumerateDirectories(worldPath)
-                    .Where(folder => File.Exists(Path.Combine(folder, "level.dat")))
-                    .ToList();
-            else
-                saveFolders = new List<string>();
-
+            saveFolders = WorldSaveFolders.Scan(worldPath);
             if (ModBase.modeDebug)
                 ModBase.Log("[World] 共发现 " + saveFolders.Count + " 个存档文件夹", ModBase.LogLevel.Debug);
-            PanList.Children.Clear();
             CheckQuickPlay();
 
             if (ModBase.modeDebug)
@@ -614,7 +611,7 @@ public partial class WorldLibraryView : IRefreshable
                     ModBase.Log("[World] 该实例不支持存档快捷启动", ModBase.LogLevel.Debug);
             }
 
-            RefreshUI(); // 确保UI刷新
+            PerformSearch();
         }
         catch (Exception ex)
         {
@@ -703,6 +700,27 @@ public partial class WorldLibraryView : IRefreshable
             { OnStateChanged = ModDownloadLib.LoaderStateChangedHintOnly };
         loader.Start(1);
         ModLoader.LoaderTaskbarAdd(loader);
+    }
+
+    private void BtnSeed_Click(object sender, RoutedEventArgs e)
+    {
+        OpenExplorer(null);
+    }
+
+    private void OpenExplorer(string? folder)
+    {
+        var explorer = new WorldExplorer(currentInstance, folder);
+        explorer.BackRequested += CloseExplorer;
+        ExplorerHost.Children.Add(explorer);
+        ExplorerHost.Visibility = Visibility.Visible;
+        PanBack.Visibility = Visibility.Collapsed;
+    }
+
+    private void CloseExplorer()
+    {
+        ExplorerHost.Children.Clear();
+        ExplorerHost.Visibility = Visibility.Collapsed;
+        PanBack.Visibility = Visibility.Visible;
     }
 
     private void BtnConvert_Click(object sender, System.Windows.RoutedEventArgs e)

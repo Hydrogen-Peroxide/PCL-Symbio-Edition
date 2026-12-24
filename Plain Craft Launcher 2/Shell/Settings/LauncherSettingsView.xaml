@@ -21,7 +21,7 @@
             </local:SettingsCard>
             <local:SettingsCard Icon="lucide/gauge" Header="{DynamicResource Setup.Misc.System.MaxFps}"
                                 Description="{DynamicResource Setup.Misc.System.MaxFps.ToolTip}" ActionWidth="240">
-                <local:SymbioSlider x:Name="SliderAniFPS" Tag="UiAniFPS" MaxValue="59" Value="59" Change="SliderChange" />
+                <local:SymbioSlider x:Name="SliderAniFPS" Tag="UiAniFPS" MaxValue="239" Change="SliderChange" />
             </local:SettingsCard>
             <local:SettingsCard Icon="lucide/scroll-text" Header="{DynamicResource Setup.Misc.System.MaxLogLines}"
                                 Description="{DynamicResource Setup.Misc.System.MaxLogLines.ToolTip}" ActionWidth="240">
@@ -30,10 +30,6 @@
             <local:SettingsCard Icon="lucide/cpu" Header="{DynamicResource Setup.Misc.System.DisableHardwareAcceleration}">
                 <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckSystemDisableHardwareAcceleration"
                                    Tag="SystemDisableHardwareAcceleration" Change="CheckSystemDisableHardwareAcceleration_OnChange" />
-            </local:SettingsCard>
-            <local:SettingsCard Icon="lucide/share-2" Header="{DynamicResource Setup.Misc.System.Telemetry}"
-                                Description="{DynamicResource Setup.Misc.System.Telemetry.ToolTip}">
-                <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckSystemTelemetry" Tag="SystemTelemetry" Change="CheckBoxChange" />
             </local:SettingsCard>
             <local:SettingsCard Icon="lucide/scroll" Header="{DynamicResource Setup.Misc.System.LaunchLog}"
                                 Description="{DynamicResource Setup.Misc.System.LaunchLog.ToolTip}">

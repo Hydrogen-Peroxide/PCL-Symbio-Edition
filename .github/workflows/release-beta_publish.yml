@@ -33,7 +33,15 @@ jobs:
         uses: taiki-e/install-action@git-cliff
 
       - name: Generate changelog
-        run: git-cliff --latest -o CHANGELOG.md
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          notes="更新公告-${RELEASE_TAG#v}.md"
+          if [ -f "$notes" ]; then
+            cp -- "$notes" CHANGELOG.md
+          else
+            git-cliff --latest -o CHANGELOG.md
+          fi
 
       - name: Add changelog to release
         uses: softprops/action-gh-release@v2.5.0

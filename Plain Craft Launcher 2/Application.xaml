@@ -122,21 +122,11 @@
             </Style>
 
             <!-- TextBlock -->
-            <Style TargetType="TextBlock">
-                <Setter Property="OverridesDefaultStyle" Value="True" />
-                <Setter Property="SnapsToDevicePixels" Value="True" />
-                <Setter Property="FontSize" Value="13" />
+            <Style TargetType="TextBlock" BasedOn="{StaticResource LaunchTextTypography}">
                 <Setter Property="Foreground" Value="{DynamicResource SyText}" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="FontFamily" Value="{DynamicResource LaunchFontFamily}" />
             </Style>
-            <Style TargetType="TextBlock" x:Key="BasedOnTextBlock">
-                <Setter Property="OverridesDefaultStyle" Value="True" />
-                <Setter Property="SnapsToDevicePixels" Value="True" />
-                <Setter Property="FontSize" Value="13" />
+            <Style TargetType="TextBlock" x:Key="BasedOnTextBlock" BasedOn="{StaticResource LaunchTextTypography}">
                 <Setter Property="Foreground" Value="{DynamicResource SyText}" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="FontFamily" Value="{DynamicResource LaunchFontFamily}" />
             </Style>
 
             <!-- ScrollViewer (Fluent: thin rounded thumb that widens on hover) -->
@@ -393,6 +383,7 @@
             </Style>
             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource SySelectOption}" />
             <Style TargetType="ContextMenu">
+                <EventSetter Event="Opened" Handler="ContextMenuOpened" />
                 <Setter Property="SnapsToDevicePixels" Value="True" />
                 <Setter Property="OverridesDefaultStyle" Value="True" />
                 <Setter Property="Grid.IsSharedSizeScope" Value="True" />
@@ -401,16 +392,20 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ContextMenu">
-                            <Border BorderBrush="{DynamicResource SySurfaceStroke}" BorderThickness="1"
-                                    CornerRadius="{StaticResource SyRadiusOverlay}"
-                                    Background="{DynamicResource SyFlyoutFill}" Margin="8,4,8,12" Padding="0,4"
-                                    SnapsToDevicePixels="True">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.18"
-                                                      Color="{DynamicResource SyShadowColor}" />
-                                </Border.Effect>
-                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
-                            </Border>
+                            <Grid Margin="8,4,8,12" SnapsToDevicePixels="True">
+                                <!-- 菜单项入场时，底板的阴影可以复用。 -->
+                                <Border Background="{DynamicResource SyFlyoutFill}" CornerRadius="{StaticResource SyRadiusOverlay}"
+                                        IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.18"
+                                                          Color="{DynamicResource SyShadowColor}" />
+                                    </Border.Effect>
+                                </Border>
+                                <Border BorderBrush="{DynamicResource SySurfaceStroke}" BorderThickness="1"
+                                        CornerRadius="{StaticResource SyRadiusOverlay}" Background="Transparent" Padding="0,4">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Grid>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>

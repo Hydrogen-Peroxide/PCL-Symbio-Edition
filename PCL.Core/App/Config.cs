@@ -25,11 +25,6 @@ public static partial class Config
         [ConfigItem<bool>("SystemDisableHardwareAcceleration", false)] public partial bool DisableHardwareAcceleration { get; set; }
 
         /// <summary>
-        /// 遥测。
-        /// </summary>
-        [ConfigItem<bool>("SystemTelemetry", false)] public partial bool Telemetry { get; set; }
-
-        /// <summary>
         /// 实时日志最大行数。
         /// </summary>
         [ConfigItem<int>("SystemMaxLog", 13)] public partial int MaxGameLog { get; set; }
@@ -89,6 +84,7 @@ public static partial class Config
             [ConfigItem<int>("ToolDownloadTranslateV2", 1)] public partial int NameFormatV2 { get; set; }
             [ConfigItem<bool>("ToolDownloadIgnoreQuilt", true)] public partial bool IgnoreQuilt { get; set; }
             [ConfigItem<bool>("ToolDownloadAutoInstallDependencies", true)] public partial bool AutoInstallDependencies { get; set; }
+            [ConfigItem<bool>("ToolCheckLocalModDependencies", true)] public partial bool CheckLocalModDependencies { get; set; }
             [ConfigItem<bool>("ToolDownloadClipboard", false)] public partial bool ReadClipboard { get; set; }
             [ConfigItem<int>("ToolDownloadMod", 1)] public partial int CompSourceSolution { get; set; }
             [ConfigItem<int>("ToolModLocalNameStyle", 0)] public partial int UiCompNameSolution { get; set; }
@@ -198,6 +194,9 @@ public static partial class Config
         /// 强制关闭全部过渡动画（低端机 / 远程桌面 / 高对比度场景）。
         /// 开启后 MotionPreferences.AllowsAnimation 恒为 false，所有 spring/淡入淡出直接跳到终值。
         /// </summary>
+        [ConfigItem<bool>("UiLowUsageMode", false, ConfigSource.Local)]
+        public partial bool LowUsageMode { get; set; }
+
         [ConfigItem<bool>("UiDisableAllMotion", false, ConfigSource.Local)]
         public partial bool DisableAllMotion { get; set; }
 
@@ -293,6 +292,12 @@ public static partial class Config
             /// 传说中的主题选择，但是没卵用。
             /// </summary>
             [ConfigItem<int>("UiLauncherTheme", 0, ConfigSource.Local)] public partial int ThemeSelected { get; set; }
+
+            [ConfigItem<SymbioColorScheme>("UiSymbioColorScheme", SymbioColorScheme.FollowTheme, ConfigSource.Local)]
+            public partial SymbioColorScheme ShellColorScheme { get; set; }
+
+            [ConfigItem<string>("UiSymbioCustomColor", "#4C7DDF", ConfigSource.Local)]
+            public partial string ShellCustomColor { get; set; }
         }
 
         /// <summary>

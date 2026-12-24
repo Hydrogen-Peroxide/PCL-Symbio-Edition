@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using SchematicKit;
+using PCLLF.WorldPreview.Wpf.Gpu;
+using Viewer = SchematicKit.SchematicViewer3D;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -17,20 +21,87 @@ namespace PCL;
 public sealed class SchematicPreviewView : UserControl
 {
     private readonly Action _onBack;
-    private readonly SchematicViewer3D? _viewer;
+    private readonly Viewer? _viewer;
     private readonly SymbioCheck _checkLayer;
     private readonly SymbioSlider _sliderLayer;
     private readonly TextBlock _labLayer;
     private readonly Border _detailPanel;
     private readonly int _layerCount;
     private readonly DispatcherTimer _layerWatch;
-    private readonly string? _jarPath;
+    internal static async Task ShowAsync(Grid host, string path, McInstance? instance, Action back,
+        string? details = null, string? url = null)
+    {
+        using var loading = new CancellationTokenSource();
+        void Cancel(object sender, RoutedEventArgs args) => loading.Cancel();
+        host.Unloaded += Cancel;
+        var cancel = new SymbioButton
+        {
+            Text = Lang.Text("Instance.Resource.Item.Info.Return"), HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 70, 0, 0)
+        };
+        cancel.Click += (_, _) => { loading.Cancel(); back(); };
+        var status = new TextBlock
+        {
+            Text = Lang.Text("Tools.Schematic.Loading"), HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        status.SetResourceReference(TextBlock.ForegroundProperty, "SyText");
+        host.Children.Add(status);
+        host.Children.Add(cancel);
+        SchematicSession? session = null;
+        Viewer? viewer = null;
+        try
+        {
+            var assets = PreviewAssets.Resolve(instance);
+            SchematicOptions.BlockLanguage = Lang.Culture.Name.Replace('-', '_').ToLowerInvariant();
+            session = await SchematicService.LoadAsync(path, assets.ClientJar, assets.ModsFolder, loading.Token);
+            loading.Token.ThrowIfCancellationRequested();
+            if (session.Textures != null)
+            {
+                viewer = new Viewer(session.Textures, !PCL.Core.App.Config.Preference.LowUsageMode) { FrameRenderer = D3D11VoxelRenderer.Auto() };
+                await viewer.InitializeAsync(session.Data, loading.Token);
+                loading.Token.ThrowIfCancellationRequested();
+            }
+            var data = session.Data;
+            var file = new FileInfo(path);
+            details ??= string.Join(Environment.NewLine,
+                Lang.Text("Instance.Resource.Item.Info.File", file.Name, ModBase.GetString(file.Length)),
+                Lang.Text("Instance.Resource.Item.Schematic.EnclosingDimensions") + $"{data.Width} × {data.Height} × {data.Length}",
+                Lang.Text("Instance.Resource.Item.Schematic.TotalBlocks") + Lang.Number(data.Blocks.Count, "N0"),
+                Lang.Text("Instance.Resource.Item.Schematic.ModifiedTime") + $"{file.LastWriteTime:g}");
+            var view = new SchematicPreviewView(file.Name, details, session, viewer, url, back);
+            if (viewer?.IsLargePreview == true) session.ReleaseBlockPositions();
+            host.Children.Clear();
+            host.Children.Add(view);
+            session = null;
+            viewer = null;
+        }
+        catch (Exception ex)
+        {
+            if (loading.IsCancellationRequested) return;
+            status.Text = Lang.Text("Tools.Schematic.LoadFailed", System.IO.Path.GetFileName(path));
+            ModBase.Log(ex, "[Schematic] 投影预览失败", ModBase.LogLevel.Debug);
+        }
+        finally
+        {
+            host.Unloaded -= Cancel;
+            viewer?.Dispose();
+            session?.Dispose();
+        }
+    }
 
-    public SchematicPreviewView(string title, string info, ModSchematicPreview.Data data,
-        ModSchematicTextures? textures, string? url, Action onBack, string? jarPath = null)
+    private SchematicPreviewView(string title, string info, SchematicSession session, Viewer? viewer,
+        string? url, Action onBack)
     {
         _onBack = onBack;
-        _jarPath = jarPath;
+        _viewer = viewer;
+        var data = session.Data;
+        IsVisibleChanged += (_, _) => _viewer?.SetSuspended(!IsVisible);
+        Unloaded += (_, _) =>
+        {
+            _viewer?.Dispose();
+            session.Dispose();
+        };
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -101,25 +172,13 @@ public sealed class SchematicPreviewView : UserControl
         var bodyGrid = new Grid();
         body.Child = bodyGrid;
 
-        if (textures is not null)
-            try
-            {
-                _viewer = new SchematicViewer3D(data, textures);
-                bodyGrid.Children.Add(_viewer);
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, "构建原理图 3D 预览失败", ModBase.LogLevel.Developer);
-            }
+        if (_viewer != null) bodyGrid.Children.Add(_viewer);
 
         if (_viewer is null)
         {
             var notice = new TextBlock
             {
-                Text = textures is null
-                    ? Lang.Text("Instance.Resource.Schematic.Preview.TooLarge", data.Blocks.Count,
-                        SchematicViewer3D.MaxRenderBlocks)
-                    : Lang.Text("Instance.Resource.Schematic.Preview.BuildFailed"),
+                Text = Lang.Text("Instance.Resource.Schematic.Preview.BuildFailed"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(40), FontSize = 13, TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center
@@ -129,7 +188,7 @@ public sealed class SchematicPreviewView : UserControl
         }
 
         // 右上角所需方块列表
-        var listPanel = BuildBlockList(data, textures);
+        var listPanel = BuildBlockList(session);
         bodyGrid.Children.Add(listPanel);
 
         // 详情浮层，默认收起
@@ -267,15 +326,10 @@ public sealed class SchematicPreviewView : UserControl
         _labLayer.Text = Lang.Text("Instance.Resource.Schematic.Preview.LayerInfo", index + 1, count, top);
     }
 
-    private Border BuildBlockList(ModSchematicPreview.Data data, ModSchematicTextures? textures)
+    private Border BuildBlockList(SchematicSession session)
     {
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var block in data.Blocks)
-        {
-            var id = TrimId(block.Name);
-            counts[id] = counts.TryGetValue(id, out var count) ? count + 1 : 1;
-        }
-
+        var counts = session.BlockCounts;
+        var data = session.Data;
         var panel = new Border
         {
             Width = 224, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
@@ -304,50 +358,7 @@ public sealed class SchematicPreviewView : UserControl
         Grid.SetRow(line, 1);
         stack.Children.Add(line);
 
-        var list = new StackPanel { Margin = new Thickness(8, 6, 8, 8) };
-        foreach (var pair in counts.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-                     .Take(600))
-        {
-            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1d, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            if (textures is not null)
-            {
-                var image = new Image
-                {
-                    Width = 20, Height = 20, Stretch = Stretch.Uniform,
-                    Source = textures.GetBlockIcon(pair.Key), Margin = new Thickness(0, 0, 8, 0),
-                    SnapsToDevicePixels = true
-                };
-                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
-                row.Children.Add(image);
-            }
-
-            var name = new TextBlock
-            {
-                Text = ModSchematicBlockNames.Get(pair.Key, _jarPath), FontSize = 12,
-                ToolTip = pair.Key, TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "SyAccentText");
-            Grid.SetColumn(name, 1);
-            row.Children.Add(name);
-
-            var count = new TextBlock
-            {
-                Text = "×" + pair.Value, FontSize = 11, Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            count.SetResourceReference(TextBlock.ForegroundProperty, "SyTextSecondary");
-            Grid.SetColumn(count, 2);
-            row.Children.Add(count);
-
-            list.Children.Add(row);
-        }
-
-        var scroll = CreateScrollViewer(list, 320);
+        var scroll = new SchematicMaterialList { ItemsSource = counts };
         Grid.SetRow(scroll, 2);
         stack.Children.Add(scroll);
         panel.Child = stack;
@@ -383,12 +394,4 @@ public sealed class SchematicPreviewView : UserControl
         return scroll;
     }
 
-    private static string TrimId(string name)
-    {
-        var id = name.Trim();
-        if (id.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase)) id = id[10..];
-        var cut = id.IndexOfAny(['[', '{']);
-        if (cut >= 0) id = id[..cut];
-        return id.ToLowerInvariant();
-    }
 }

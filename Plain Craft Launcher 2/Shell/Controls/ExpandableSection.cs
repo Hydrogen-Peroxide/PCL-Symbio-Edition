@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Shapes;
 using PCLLF.Wpf.Motion;
 
@@ -8,9 +9,11 @@ namespace PCL;
 
 public sealed class ExpandableSection : Expander
 {
-    private static readonly SpringParameters RevealSpring = new(.4, .9);
+    private static readonly SpringParameters RevealSpring = new(.36, .92, .15, 1.5);
     private ContentPresenter? presenter;
     private Path? chevron;
+    private readonly ScaleTransform fold = new();
+    private double expandedHeight;
 
     public ExpandableSection()
     {
@@ -28,6 +31,11 @@ public sealed class ExpandableSection : Expander
         if (presenter is not null) SymbioMotion.Stop(presenter, "sectionHeight");
         base.OnApplyTemplate();
         presenter = GetTemplateChild("PART_Body") as ContentPresenter;
+        if (presenter is not null)
+        {
+            presenter.RenderTransform = fold;
+            presenter.RenderTransformOrigin = new Point(.5, 0);
+        }
         chevron = GetTemplateChild("PART_Chevron") as Path;
         if (GetTemplateChild("HeaderSite") is ToggleButton header) PressFeedback.SetIsEnabled(header, true);
         ApplyExpanded(false);
@@ -53,12 +61,15 @@ public sealed class ExpandableSection : Expander
         if (!animate || ActualWidth <= 0)
         {
             SymbioMotion.Stop(body, "sectionHeight");
+            fold.ScaleX = fold.ScaleY = body.Opacity = 1;
             body.Height = double.NaN;
             body.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
             return;
         }
 
-        var from = body.Visibility == Visibility.Visible ? body.ActualHeight : 0d;
+        var from = body.Visibility == Visibility.Visible
+            ? double.IsNaN(body.Height) ? body.ActualHeight : body.Height
+            : 0d;
         var target = 0d;
         body.Visibility = Visibility.Visible;
         if (IsExpanded)
@@ -66,13 +77,23 @@ public sealed class ExpandableSection : Expander
             body.Height = double.NaN;
             body.Measure(new Size(ActualWidth, double.PositiveInfinity));
             target = body.DesiredSize.Height;
+            expandedHeight = target;
         }
+        else if (double.IsNaN(body.Height)) expandedHeight = from;
 
         body.Height = from;
-        SymbioMotion.Spring(body, "sectionHeight", () => body.Height, height => body.Height = Math.Max(height, 0),
+        SymbioMotion.Spring(body, "sectionHeight", () => body.Height, height =>
+            {
+                var progress = Math.Clamp(height / Math.Max(1, expandedHeight), 0, 1);
+                body.Height = Math.Max(height, 0);
+                body.Opacity = Math.Min(1, progress * 1.5);
+                fold.ScaleY = .80 + .20 * progress;
+                fold.ScaleX = .97 + .03 * progress;
+            },
             target, RevealSpring, completed: () =>
             {
                 body.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                fold.ScaleX = fold.ScaleY = body.Opacity = 1;
                 body.Height = double.NaN;
             });
     }

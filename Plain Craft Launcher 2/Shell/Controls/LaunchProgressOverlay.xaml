@@ -28,21 +28,8 @@
                 <SkewTransform AngleX="-3" />
             </TextBlock.RenderTransform>
         </TextBlock>
-        <Grid Height="4" Margin="30,12,30,27" SnapsToDevicePixels="True">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="ProgressLaunchingFinished" Width="0*" />
-                <ColumnDefinition x:Name="ProgressLaunchingUnfinished" Width="1*" />
-            </Grid.ColumnDefinitions>
-            <Rectangle Grid.Column="0">
-                <Rectangle.Fill>
-                    <LinearGradientBrush EndPoint="1,0" StartPoint="0,0">
-                        <GradientStop Color="{DynamicResource SyAccentColor}" Offset="0" />
-                        <GradientStop Color="{DynamicResource SyAccentColor}" Offset="0.6" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-            <Rectangle Grid.Column="1" Fill="{DynamicResource SyControlStroke}" Opacity="0.6" />
-        </Grid>
+        <local:TideProgressBar x:Name="LaunchProgress" Margin="30,12,30,27"
+                               AutomationProperties.Name="{DynamicResource Bedrock.Launching.Progress}" />
         <Grid HorizontalAlignment="Center" x:Name="PanLaunchingInfo">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition />

@@ -22,7 +22,7 @@ public partial class HelpDocumentView : IRefreshable
 
     private void ApplyContent(HelpContent content)
     {
-        // 修改时应同时修改 HomeContentView.LoadContent。
+        // 修改时应同时修改 CustomHomepageView.LoadContent。
         var xaml = ModMain.ArgumentReplace(content.Xaml);
         while (xaml.Contains("xmlns"))
             xaml = xaml.RegexReplace("xmlns[^\"']*(\"|')[^\"']*(\"|')", "").Replace("xmlns", "");

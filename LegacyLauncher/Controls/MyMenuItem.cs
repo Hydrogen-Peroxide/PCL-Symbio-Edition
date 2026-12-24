@@ -22,7 +22,7 @@ public class MyMenuItem : MenuItem
         new PropertyMetadata(string.Empty, OnSvgIconChanged));
 
     private SvgIcon? _svgIconControl;
-    private string _colorName;
+    private string? _colorName;
 
     // 基础
 
@@ -44,8 +44,21 @@ public class MyMenuItem : MenuItem
 
     private static void OnSvgIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is MyMenuItem { IsLoaded: true } item)
+        if (d is MyMenuItem item)
             item.UpdateTemplateIcon();
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _svgIconControl = null;
+        UpdateTemplateIcon();
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == IconProperty) UpdateTemplateIcon();
     }
 
     private (string BackName, string ForeName, int Time) GetVisualState()
@@ -59,55 +72,89 @@ public class MyMenuItem : MenuItem
 
     private void MyMenuItem_Loaded(object sender, RoutedEventArgs e)
     {
-        UpdateTemplateIcon();
-        ((ContextMenu)Parent).Opacity = Config.Preference.Theme.WindowOpacity / 1000.0 + 0.4;
+        if (ItemsControl.ItemsControlFromItemContainer(this) is ContextMenu menu)
+            menu.Opacity = Config.Preference.Theme.WindowOpacity / 1000.0 + 0.4;
     }
 
     private void UpdateTemplateIcon()
     {
-        var iconControl = (Path)GetTemplateChild("Icon");
-        if (iconControl is null)
-            return;
+        // 模板可能尚未应用，或由宿主替换为 WPF 的 ContentPresenter。
+        var part = GetTemplateChild("Icon");
+        if (part is not (ContentPresenter or Path)) return;
 
-        if (SvgIconControlHelper.HasSvgIcon(SvgIcon))
+        var useSvg = SvgIconControlHelper.HasSvgIcon(SvgIcon);
+        var geometry = Icon as Geometry;
+        if (!useSvg && Icon is string data && !string.IsNullOrWhiteSpace(data))
+        {
+            try
+            {
+                geometry = Geometry.Parse(data);
+            }
+            catch (FormatException)
+            {
+                // 菜单项仍需可用，即使图标数据无效。
+            }
+        }
+        if (part is ContentPresenter presenter)
+        {
+            object? visual = Icon;
+            if (useSvg)
+            {
+                _svgIconControl ??= CreateSvgIcon();
+                _svgIconControl.Icon = SvgIcon;
+                visual = _svgIconControl;
+            }
+            else if (geometry != null)
+            {
+                var path = new Path { Data = geometry, Stretch = Stretch.Uniform, Width = 15, Height = 12 };
+                path.SetBinding(Shape.FillProperty, new Binding(nameof(Foreground)) { Source = this });
+                visual = path;
+            }
+            // 外部传入的 UIElement 应保留自己的样式与绑定。
+            presenter.Content = visual;
+            presenter.Visibility = visual is null ? Visibility.Hidden : Visibility.Visible;
+            return;
+        }
+
+        if (part is not Path iconControl) return;
+        if (useSvg)
         {
             iconControl.Visibility = Visibility.Collapsed;
-            EnsureSvgIconControl(iconControl);
-            _svgIconControl!.Icon = SvgIcon;
-            _svgIconControl.Visibility = Visibility.Visible;
+            if (_svgIconControl is null && VisualTreeHelper.GetParent(iconControl) is Grid grid)
+            {
+                _svgIconControl = CreateSvgIcon();
+                _svgIconControl.Margin = iconControl.Margin;
+                Grid.SetColumn(_svgIconControl, Grid.GetColumn(iconControl));
+                Grid.SetRow(_svgIconControl, Grid.GetRow(iconControl));
+                grid.Children.Add(_svgIconControl);
+            }
+            if (_svgIconControl is { } svg)
+            {
+                svg.Icon = SvgIcon;
+                svg.Visibility = Visibility.Visible;
+            }
             return;
         }
 
         _svgIconControl?.Visibility = Visibility.Collapsed;
-        if (Icon is null) return;
-
-        iconControl.Visibility = Visibility.Visible;
-        iconControl.Data = (Geometry)new GeometryConverter().ConvertFromString(Icon.ToString());
+        iconControl.Data = geometry;
+        iconControl.Visibility = geometry is null ? Visibility.Hidden : Visibility.Visible;
     }
 
-    private void EnsureSvgIconControl(Path iconControl)
+    private SvgIcon CreateSvgIcon()
     {
-        if (_svgIconControl is not null)
-            return;
-
-        _svgIconControl = new SvgIcon
+        var icon = new SvgIcon
         {
+            Icon = SvgIcon,
             VerticalAlignment = VerticalAlignment.Center,
             Stretch = Stretch.Uniform,
-            Margin = iconControl.Margin,
-            Height = iconControl.Height,
-            Width = iconControl.Width,
-            IsHitTestVisible = false,
-            Visibility = Visibility.Collapsed
+            Height = 12,
+            Width = 15,
+            IsHitTestVisible = false
         };
-        _svgIconControl.SetBinding(Core.UI.Controls.SvgIcon.SvgIcon.IconBrushProperty,
+        icon.SetBinding(Core.UI.Controls.SvgIcon.SvgIcon.IconBrushProperty,
             new Binding(nameof(Foreground)) { Source = this });
-
-        if (VisualTreeHelper.GetParent(iconControl) is not Grid grid) return;
-
-        Grid.SetColumn(_svgIconControl, Grid.GetColumn(iconControl));
-        Grid.SetRow(_svgIconControl, Grid.GetRow(iconControl));
-        grid.Children.Add(_svgIconControl);
+        return icon;
     }
 
     private void RefreshColor()
@@ -115,7 +162,7 @@ public class MyMenuItem : MenuItem
         var (backName, foreName, time) = GetVisualState();
 
         // 重复性验证
-        if ((_colorName ?? "") == (backName ?? ""))
+        if (_colorName == backName)
             return;
         _colorName = backName;
         // 触发颜色动画

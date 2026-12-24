@@ -58,11 +58,6 @@ public partial class FormMain
 
     public bool IsShellWindowReady => isWindowLoadFinished;
 
-    public void InitializeForShellSwitch()
-    {
-        FormMain_Loaded();
-    }
-
     public void CloseForShellSwitch()
     {
         shellSwitchClosing = true;
@@ -85,15 +80,6 @@ public partial class FormMain
         var lastVersion = States.System.LastVersion;
         if (lastVersion < ModBase.versionCode)
         {
-            // 重新询问是否启用遥测数据收集
-            if (lastVersion <= 511)
-            {
-                if (!Config.System.TelemetryConfig.IsDefault() && Config.System.Telemetry)
-                {
-                    Config.System.TelemetryConfig.Reset();
-                    ModBase.Log("[Start] 遥测策略变更：由旧版本升级到含新版遥测的版本，已重置遥测设置");
-                }
-            }
             // 触发升级
             UpgradeSub(lastVersion);
         }
@@ -173,10 +159,10 @@ public partial class FormMain
 
         ModBase.Log("[Start] 第二阶段加载用时：" + (TimeUtils.GetTimeTick() - ModBase.applicationStartTick) + " ms");
         // 注册生命周期状态事件
-        Lifecycle.When(LifecycleState.WindowCreated, FormMain_Loaded);
+        Lifecycle.When(LifecycleState.WindowCreated, () => InitializeWindow(playStartupAnimation: true));
     }
 
-    private void FormMain_Loaded() // (sender As Object, e As RoutedEventArgs) Handles Me.Loaded
+    internal void InitializeWindow(bool playStartupAnimation)
     {
         FormMain_SizeChanged();
         ModBase.applicationStartTick = TimeUtils.GetTimeTick();
@@ -223,25 +209,33 @@ public partial class FormMain
         // Top = (GetWPFSize(My.Computer.Screen.WorkingArea.Height) - Height) / 2
         // Left = (GetWPFSize(My.Computer.Screen.WorkingArea.Width) - Width) / 2
         isSizeSaveable = true;
-        ShowWindowToTop();
+        if (playStartupAnimation) ShowWindowToTop();
         var hwndSource = (HwndSource)PresentationSource.FromVisual(this);
         hwndSource.AddHook(WndProc);
-        ModAnimation.AniStart(new[]
+        void FinishEntrance()
         {
-            ModAnimation.AaCode(() => ModAnimation.AniEndControl(), 50),
-            ModAnimation.AaOpacity(this, Config.Preference.Theme.WindowOpacity / 1000d + 0.4d - Opacity, 250, 100),
-            ModAnimation.AaDouble(i => TransformPos.Y += (double)i, -TransformPos.Y, 600,
-                100, new ModAnimation.AniEaseOutBack(ModAnimation.AniEasePower.Weak)),
-            ModAnimation.AaDouble(i => TransformRotate.Angle += (double)i,
-                -TransformRotate.Angle, 500, 100, new ModAnimation.AniEaseOutBack(ModAnimation.AniEasePower.Weak)),
-            ModAnimation.AaCode(() =>
+            RenderTransform = null;
+            isWindowLoadFinished = true;
+            ModBase.Log(
+                $"[System] DPI：{ModBase.dpi}，系统版本：{Environment.OSVersion.VersionString}，PCL 位置：{Basics.ExecutablePath}");
+        }
+        if (playStartupAnimation)
+        {
+            ModAnimation.AniStart(new[]
             {
-                RenderTransform = null;
-                isWindowLoadFinished = true;
-                ModBase.Log(
-                    $"[System] DPI：{ModBase.dpi}，系统版本：{Environment.OSVersion.VersionString}，PCL 位置：{Basics.ExecutablePath}");
-            }, after: true)
-        }, "Form Show");
+                ModAnimation.AaCode(() => ModAnimation.AniEndControl(), 50),
+                ModAnimation.AaOpacity(this, Config.Preference.Theme.WindowOpacity / 1000d + 0.4d - Opacity, 250, 100),
+                ModAnimation.AaDouble(i => TransformPos.Y += (double)i, -TransformPos.Y, 600,
+                    100, new ModAnimation.AniEaseOutBack(ModAnimation.AniEasePower.Weak)),
+                ModAnimation.AaDouble(i => TransformRotate.Angle += (double)i,
+                    -TransformRotate.Angle, 500, 100, new ModAnimation.AniEaseOutBack(ModAnimation.AniEasePower.Weak)),
+                ModAnimation.AaCode(FinishEntrance, after: true)
+            }, "Form Show");
+        }
+        else
+        {
+            FinishEntrance();
+        }
         // Timer 启动
         ModAnimation.AniStart();
         ModMain.TimerMainStart();
@@ -292,14 +286,6 @@ public partial class FormMain
                             }
                     }
 
-                // 遥测提示
-                if (Config.System.TelemetryConfig.IsDefault())
-                {
-                    var selection = ModMain.MyMsgBox(
-                                Lang.Text("Main.Telemetry.Message"),
-                                Lang.Text("Main.Telemetry.Title"), Lang.Text("Common.Action.Agree"), Lang.Text("Common.Action.Decline"));
-                    Config.System.TelemetryConfig.SetValue(selection == 1, forceNewValue: true);
-                }
                 // SE 版本说明（每个版本首次启动时显示，可选择不再提示）
                 if (!States.System.SeVersionNoticeDisabled && !States.System.SeVersionNoticeShown)
                 {
@@ -1762,8 +1748,7 @@ public partial class FormMain
     public MyPageLeft pageLeft;
     public MyPageRight pageRight;
 
-    private MyPageLeft? lobbyLeft;
-    private MyPageRight? lobbyRight;
+    private PageLanLeft? lobbyLeft;
 
     // 引发实际页面切换的入口
     private bool isChangingPage;
@@ -1995,9 +1980,8 @@ public partial class FormMain
                         break;
                     }
                 case PageType.Lan:
-                    lobbyLeft ??= new MyPageLeft { Width = 0 };
-                    lobbyRight ??= new MyPageRight { Child = LegacyShellHost.CreateLobby(PageGameLeft.IsBedrockMode) };
-                    PageChangeAnim(lobbyLeft, lobbyRight);
+                    lobbyLeft ??= new PageLanLeft(PageGameLeft.IsBedrockMode);
+                    PageChangeAnim(lobbyLeft, lobbyLeft.PageRight);
                     break;
                 case PageType.Tools: // 工具
                     {

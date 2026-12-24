@@ -49,6 +49,7 @@ public static class FileDownloader
         Exception? lastException = null;
         foreach (var url in urlList)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 await DownloadSingleAsync(url, localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
@@ -78,8 +79,17 @@ public static class FileDownloader
         CleanupTempFiles(localPath);
 
         var perFileThreadLimit = enableParallelChunks ? Math.Max(1, ModNet.NetTaskThreadLimit) : 1;
-        // 限制最大分块数，防止大文件下载时内存爆炸
-        var chunkCount = Math.Min(perFileThreadLimit, 4);
+        var useConfiguredChunks = trackedFile?.UseConfiguredChunkCount == true;
+        // 安装包可独占一个下载任务，小文件仍需限制分块，避免过多短连接。
+        var chunkCount = Math.Min(perFileThreadLimit, useConfiguredChunks ? 256 : 4);
+        using var client = GetHttpClient(url);
+        if (trackedFile?.Referrer is { } referrer)
+            client.DefaultRequestHeaders.Referrer = referrer;
+        if (!string.IsNullOrWhiteSpace(customUserAgent))
+        {
+            client.DefaultRequestHeaders.UserAgent.Clear();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(customUserAgent);
+        }
         var configuration = new DownloadConfiguration
         {
             ChunkCount = chunkCount,
@@ -90,7 +100,8 @@ public static class FileDownloader
             BlockTimeout = 60000,
             DownloadFileExtension = ModNet.netDownloadEnd,
             EnableAutoResumeDownload = false,
-            CustomHttpClientFactory = () => GetHttpClient(url),
+            CustomHttpClientFactory = () => client,
+            MinimumChunkSize = useConfiguredChunks ? 1024 * 1024L : 0,
             MinimumSizeOfChunking = 1024 * 1024L,
             MaximumMemoryBufferBytes = 256L * 1024 * 1024,
         };
@@ -120,21 +131,21 @@ public static class FileDownloader
                 return;
 
             trackedFile.State = PCL.Network.NetState.Reading;
-            trackedFile.TotalSize = Math.Max(trackedFile.TotalSize, args.TotalBytesToReceive);
+            trackedFile.TotalSize = args.TotalBytesToReceive;
             trackedFile.IsUnknownSize = args.TotalBytesToReceive <= 0;
             trackedFile.DownloadedBytes = 0;
             trackedFile.Speed = 0;
             trackedFile.ActiveThreads = 0;
         };
         downloader.DownloadProgressChanged += (_, args) => UpdateDownloadStat(args);
-        downloader.ChunkDownloadProgressChanged += (_, args) => UpdateDownloadStat(args);
         downloader.DownloadFileCompleted += (_, args) =>
         {
             if (trackedFile is not null)
             {
                 trackedFile.Speed = 0;
                 trackedFile.ActiveThreads = 0;
-                trackedFile.DownloadedBytes = Math.Max(trackedFile.DownloadedBytes, trackedFile.TotalSize);
+                if (!args.Cancelled && args.Error is null)
+                    trackedFile.DownloadedBytes = Math.Max(trackedFile.DownloadedBytes, trackedFile.TotalSize);
             }
 
             if (args.Cancelled)
@@ -166,9 +177,12 @@ public static class FileDownloader
             }
             if (!File.Exists(localPath))
                 throw new IOException($"下载未产生任何文件：{localPath}");
+            cancellationToken.ThrowIfCancellationRequested();
+            if (trackedFile?.VerifyAfterDownload == true && trackedFile.Check?.Check(localPath) is { } error)
+                throw new IOException(error);
             ModBase.Log($"[Download] 下载成功：{localPath}");
         }
-        catch (TaskCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }

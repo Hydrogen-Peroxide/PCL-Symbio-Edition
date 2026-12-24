@@ -26,6 +26,17 @@ public enum ColorTheme
     KleinBlue = 4
 }
 
+public enum SymbioColorScheme
+{
+    FollowTheme = 0,
+    Ocean = 1,
+    Forest = 2,
+    Iris = 3,
+    Amber = 4,
+    Rose = 5,
+    Custom = 6
+}
+
 /// <summary>
 /// 更新通道
 /// </summary>

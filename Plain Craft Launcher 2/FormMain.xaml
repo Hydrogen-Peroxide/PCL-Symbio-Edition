@@ -85,6 +85,7 @@
                                          SvgIcon="lucide/arrow-up-to-line" />
                     <local:FloatingIconAction x:Name="BtnExtraDownload" HorizontalAlignment="Right"
                                          Click="BtnExtraDownload_Click"
+                                         UseProgressRing="True"
                                          VerticalAlignment="Center" ToolTip="{DynamicResource Main.Extra.TaskManager.ToolTip}" Visibility="Collapsed"
                                          SvgIcon="lucide/download" />
                     <local:FloatingIconAction x:Name="BtnExtraApril" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -101,7 +102,7 @@
                                          SvgIcon="lucide/scroll-text" />
                     <local:FloatingIconAction x:Name="BtnExtraMusic" HorizontalAlignment="Right" VerticalAlignment="Center"
                                          Click="BtnExtraMusic_Click" RightClick="BtnExtraMusic_RightClick"
-                                         Visibility="Collapsed" CanRightClick="True" />
+                                         Visibility="Collapsed" CanRightClick="True" UsePlaybackWave="True" />
                 </StackPanel>
                 <Grid x:Name="DialogLayer" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2"
                       Panel.ZIndex="2" Visibility="Collapsed">

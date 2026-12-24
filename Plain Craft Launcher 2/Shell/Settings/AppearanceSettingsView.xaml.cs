@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using PCL.Core.App;
 using PCL.Core.App.Configuration;
 using PCL.Core.UI;
@@ -15,43 +16,20 @@ namespace PCL;
 
 public partial class AppearanceSettingsView
 {
-    // 配色下拉框的显示顺序；列表里的下标与枚举值并不总是一致（HMCL 仅在愚人节出现）
-    private static readonly ColorTheme[] ThemeValues =
-    [
-        ColorTheme.SkyBlue, ColorTheme.CatBlue, ColorTheme.DeathBlue, ColorTheme.KleinBlue
-    ];
-
-    private static readonly ColorTheme[] AprilFoolThemeValues =
-    [
-        ColorTheme.SkyBlue, ColorTheme.CatBlue, ColorTheme.DeathBlue, ColorTheme.KleinBlue, ColorTheme.HmclBlue
-    ];
-
-    private static ColorTheme[] CurrentThemeValues => Basics.IsAprilFool ? AprilFoolThemeValues : ThemeValues;
-
-    public string[] ThemeColors => CurrentThemeValues.Select(ThemeDisplayName).ToArray();
-
-    /// <summary>
-    /// 取得配色主题的显示名称。
-    /// </summary>
-    public static string ThemeDisplayName(ColorTheme theme) => Lang.Text(theme switch
-    {
-        ColorTheme.SkyBlue => "Setup.Ui.Theme.Color.SkyBlue",
-        ColorTheme.CatBlue => "Setup.Ui.Theme.Color.CatBlue",
-        ColorTheme.DeathBlue => "Setup.Ui.Theme.Color.CrashBlue",
-        ColorTheme.HmclBlue => "Setup.Ui.Theme.Color.Hmcl",
-        ColorTheme.KleinBlue => "Setup.Ui.Theme.Color.Klein",
-        _ => "Setup.Ui.Theme.Color.CatBlue"
-    });
-
     public new bool isLoaded;
+    private Color? _savedShellCustomColor;
+    private Color? _draftShellCustomColor;
+    private bool _updatingShellColor;
 
     public AppearanceSettingsView()
     {
         InitializeComponent();
+        LoadShellColorOptions();
         Loaded += AppearanceSettingsView_Loaded;
         Loaded += (_, _) =>
         {
             ModSetup.AppearanceOptionsChanged += RefreshAppearanceOptions;
+            LocalizationService.LanguageChanged += LoadShellColorOptions;
             ShellNavigation.VisibilityChanged += RefreshVisibility;
             LauncherBackground.CatalogChanged += RefreshBackgroundOptions;
             ModVideoBack.GamingStateChanged += RefreshVideoState;
@@ -61,7 +39,9 @@ public partial class AppearanceSettingsView
         };
         Unloaded += (_, _) =>
         {
+            ShellCustomColorPopup.IsOpen = false;
             ModSetup.AppearanceOptionsChanged -= RefreshAppearanceOptions;
+            LocalizationService.LanguageChanged -= LoadShellColorOptions;
             ShellNavigation.VisibilityChanged -= RefreshVisibility;
             LauncherBackground.CatalogChanged -= RefreshBackgroundOptions;
             ModVideoBack.GamingStateChanged -= RefreshVideoState;
@@ -85,8 +65,6 @@ public partial class AppearanceSettingsView
         isLoaded = true;
 
         SliderLoad();
-
-        PanLauncherHide.Visibility = Visibility.Visible;
     }
 
     public void Reload(bool resetInvalid = true)
@@ -97,8 +75,6 @@ public partial class AppearanceSettingsView
             SliderLauncherOpacity.StepValue = Config.Preference.Theme.WindowOpacity;
             CheckLauncherLogo.Checked = Config.Preference.ShowStartupLogo;
             ComboDarkMode.SelectedIndex = (int)Config.Preference.Theme.ColorMode;
-            ComboDarkColor.SelectedIndex = Array.IndexOf(CurrentThemeValues, Config.Preference.Theme.DarkColor);
-            ComboLightColor.SelectedIndex = Array.IndexOf(CurrentThemeValues, Config.Preference.Theme.LightColor);
             CheckShowLaunchingHint.Checked = Config.Preference.ShowLaunchingHint;
 
             // 字体设置
@@ -110,13 +86,13 @@ public partial class AppearanceSettingsView
             SliderBlurSamplingRate.StepValue = Config.Preference.Blur.SamplingRate;
             ComboBlurType.SelectedIndex = Config.Preference.Blur.KernelType;
             CheckLockWindowSize.Checked = Config.Preference.LockWindowSize;
+            CheckLowUsage.Checked = Config.Preference.LowUsageMode;
             CheckDisableMotion.Checked = Config.Preference.DisableAllMotion;
             ComboDockPlacement.SelectedIndex = Math.Clamp(Config.Preference.DockPlacement, 0, 2);
 
             // 背景图片
             SliderBackgroundOpacity.StepValue = Config.Preference.Background.WallpaperOpacity;
             SliderBackgroundBlur.StepValue = Config.Preference.Background.WallpaperBlurRadius;
-            ComboBackgroundSuit.SelectedIndex = Config.Preference.Background.WallpaperSuitMode;
             CheckBackgroundColorful.Checked = Config.Preference.Background.BackgroundColorful;
             var autoPauseVideo = Config.Preference.Background.AutoPauseVideo;
             CheckAutoPauseVideo.Checked = autoPauseVideo;
@@ -135,7 +111,6 @@ public partial class AppearanceSettingsView
             CheckMusicAuto.Checked = Config.Preference.Music.StartOnStartup;
             CheckMusicStop.Checked = Config.Preference.Music.StopInGame;
             CheckMusicStart.Checked = Config.Preference.Music.StartInGame;
-            CheckMusicSMTC.Checked = Config.Preference.Music.EnableSMTC;
             SliderMusicVolume.StepValue = Config.Preference.Music.Volume;
             RefreshMusicOptions();
 
@@ -149,7 +124,7 @@ public partial class AppearanceSettingsView
                 Config.Preference.Homepage.SelectedPresetConfig.Reset();
             }
 
-            ((SymbioRadio)FindName("RadioCustomType" + Config.Preference.Homepage.Type)).Checked = true;
+            (FindName("RadioCustomType" + Config.Preference.Homepage.Type) as SymbioRadio ?? RadioCustomType0).Checked = true;
             TextCustomNet.Text = Config.Preference.Homepage.CustomUrl;
             RefreshAppearanceOptions();
 
@@ -188,7 +163,6 @@ public partial class AppearanceSettingsView
             CheckHiddenVersionServer.Checked = uiHidden.InstanceServer;
 
             // 特定功能
-            CheckHiddenFunctionSelect.Checked = uiHidden.FunctionSelect;
             CheckHiddenFunctionModUpdate.Checked = uiHidden.FunctionModUpdate;
             CheckHiddenFunctionHidden.Checked = uiHidden.FunctionHidden;
         }
@@ -214,6 +188,8 @@ public partial class AppearanceSettingsView
 
     private void RefreshAppearanceOptions()
     {
+        if (_savedShellCustomColor != SymbioPalette.CustomColor) LoadShellColorOptions();
+        else RefreshShellColorSelection();
         PanBlurValue.Visibility = Config.Preference.Blur.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         var title = ThemeService.CurrentTheme == ColorTheme.HmclBlue ? 4 : (int)Config.Preference.WindowTitleType;
         CheckLogoLeft.Visibility = title == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -233,6 +209,102 @@ public partial class AppearanceSettingsView
         CustomEventService.SetEventType(HintCustom, homepage == 2 ? EventType.OpenUrl : EventType.None);
         CustomEventService.SetEventData(HintCustom, homepage == 2
             ? "https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/wiki" : "");
+    }
+
+    private void LoadShellColorOptions()
+    {
+        var color = SymbioPalette.CustomColor;
+        ShellColorOptions.ItemsSource = SymbioPalette.GetOptions().ToArray();
+        if (_savedShellCustomColor != color)
+        {
+            _savedShellCustomColor = color;
+            SetShellCustomColorDraft(color, formatHex: true);
+        }
+        RefreshShellColorSelection();
+    }
+
+    private void RefreshShellColorSelection()
+    {
+        var scheme = SymbioPalette.SelectedScheme;
+        ShellColorOptions.SelectedValue = scheme;
+        var isCustom = scheme == SymbioColorScheme.Custom;
+        if (!isCustom) ShellCustomColorPopup.IsOpen = false;
+        ShellCustomColorEditor.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShellColorOptions_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ListBox { IsLoaded: true, SelectedValue: SymbioColorScheme scheme } ||
+            ModAnimation.AniExitsAnyControl() || scheme == SymbioPalette.SelectedScheme) return;
+        Config.Preference.Theme.ShellColorScheme = scheme;
+    }
+
+    private void SetShellCustomColorDraft(Color color, bool formatHex)
+    {
+        _updatingShellColor = true;
+        try
+        {
+            if (formatHex) ShellCustomColorHex.Text = SymbioPalette.FormatColor(color);
+            ShellVisualColorPicker.SelectedColor = color;
+        }
+        finally { _updatingShellColor = false; }
+
+        UpdateShellCustomColorPreview(color);
+    }
+
+    private void UpdateShellCustomColorPreview(Color? color)
+    {
+        _draftShellCustomColor = color;
+        ShellCustomColorError.Visibility = color is null ? Visibility.Visible : Visibility.Collapsed;
+        ShellCustomColorApply.IsEnabled = color is { } value && value != _savedShellCustomColor;
+        if (color is { } preview) ShellCustomColorPreview.Background = SymbioPalette.CreateCustomSwatch(preview);
+    }
+
+    private void ShellCustomColorHex_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_updatingShellColor) return;
+        if (SymbioPalette.TryParseColor(ShellCustomColorHex.Text, out var color))
+            SetShellCustomColorDraft(color, formatHex: false);
+        else
+            UpdateShellCustomColorPreview(null);
+    }
+
+    private void ShellCustomColorPickerButton_Click(object sender, RoutedEventArgs e) =>
+        ShellCustomColorPopup.IsOpen = !ShellCustomColorPopup.IsOpen;
+
+    private void ShellCustomColorPopup_Opened(object? sender, EventArgs e) => ShellVisualColorPicker.FocusColorPlane();
+
+    private void ShellCustomColorPopup_Closed(object? sender, EventArgs e) => ShellVisualColorPicker.ResetInteraction();
+
+    private void ShellVisualColorPicker_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        ShellCustomColorPopup.IsOpen = false;
+        ShellCustomColorPickerButton.Focus();
+    }
+
+    private void ShellVisualColorPicker_ColorPicked(object? sender, EventArgs e)
+    {
+        if (_updatingShellColor || _savedShellCustomColor is null) return;
+        SetShellCustomColorDraft(ShellVisualColorPicker.SelectedColor, formatHex: true);
+    }
+
+    private void ShellCustomColorHex_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        ApplyShellCustomColor();
+    }
+
+    private void ShellCustomColorApply_Click(object sender, RoutedEventArgs e) => ApplyShellCustomColor();
+
+    private void ApplyShellCustomColor()
+    {
+        if (_draftShellCustomColor is not { } color) return;
+        ShellCustomColorPopup.IsOpen = false;
+        if (_savedShellCustomColor == color) SetShellCustomColorDraft(color, formatHex: true);
+        else Config.Preference.Theme.ShellCustomColor = SymbioPalette.FormatColor(color);
     }
 
     private void RefreshVisibility()
@@ -258,7 +330,10 @@ public partial class AppearanceSettingsView
     {
         var sender = (SymbioSlider)senderRaw;
         if (!ModAnimation.AniExitsAnyControl())
+        {
             SetByTag(sender.Tag?.ToString(), sender.StepValue);
+            if (sender == SliderBackgroundOpacity) RefreshBackgroundOptions(LauncherBackground.ItemCount);
+        }
     }
 
     private void ComboDockPlacement_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -331,25 +406,18 @@ public partial class AppearanceSettingsView
 
     private void RefreshBackgroundOptions(int count)
     {
-        if (count > 0)
-        {
-            PanBackgroundOpacity.Visibility = Visibility.Visible;
-            PanBackgroundBlur.Visibility = Visibility.Visible;
-            PanBackgroundSuit.Visibility = Visibility.Visible;
-            BtnBackgroundClear.Visibility = Visibility.Visible;
-            CheckAutoPauseVideo.Visibility = Visibility.Visible;
-            HeaderBackground.Text = Lang.Text("Setup.Ui.Background.TitleWithCount", count);
-        }
-        else
-        {
-            PanBackgroundOpacity.Visibility = Visibility.Collapsed;
-            PanBackgroundBlur.Visibility = Visibility.Collapsed;
-            PanBackgroundSuit.Visibility = Visibility.Collapsed;
-            BtnBackgroundClear.Visibility = Visibility.Collapsed;
-            CheckAutoPauseVideo.Visibility = Visibility.Collapsed;
-            HeaderBackground.Text = Lang.Text("Setup.Ui.Background.TitleDefault");
-        }
-
+        var window = ModMain.frmMain;
+        var active = count > 0 && window.ImgBack.Visibility == Visibility.Visible;
+        var video = active && window.ImgBack.Background is not ImageBrush && window.VideoBack.Source != null;
+        // 新版图片由外壳单独绘制，只有视频经过 ImgBack 的模糊效果。
+        PanBackgroundBlur.Visibility = CheckAutoPauseVideo.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+        PanBackgroundOpacity.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        PanBackgroundColorful.Visibility = active && SliderBackgroundOpacity.StepValue < 1000
+            ? Visibility.Visible : Visibility.Collapsed;
+        BtnBackgroundClear.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HeaderBackground.Text = count > 0
+            ? Lang.Text("Setup.Ui.Background.TitleWithCount", count)
+            : Lang.Text("Setup.Ui.Background.TitleDefault");
     }
 
     private void BtnBackgroundClear_Click(object sender, System.Windows.RoutedEventArgs e)
@@ -598,22 +666,6 @@ public partial class AppearanceSettingsView
     private void BtnCustomTutorial_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         ModBase.OpenWebsite("https://docs.pclc.cc/ce/customization/xaml-format");
-    }
-
-    // 主题
-    private void ThemeColor_Change(object senderRaw, SelectionChangedEventArgs e)
-    {
-        var sender = (SymbioSelect)senderRaw;
-        var values = CurrentThemeValues;
-        if (sender.SelectedIndex >= 0 && sender.SelectedIndex < values.Length)
-            SetByTag(sender.Tag?.ToString(), (int)values[sender.SelectedIndex]);
-        ThemeManager.ThemeRefresh();
-    }
-
-    // 赞助
-    private void BtnLauncherDonate_Click(object sender, System.Windows.RoutedEventArgs e)
-    {
-        ModBase.OpenWebsite("https://afdian.com/a/LTCat");
     }
 
     // 滑动条

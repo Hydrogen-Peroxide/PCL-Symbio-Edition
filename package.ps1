@@ -7,11 +7,11 @@
     只注入 CI 同款 4 项密钥（基岩版 CIK×2、微软 Client ID、CurseForge Key）。
 
     刻意不读 local-secrets.ps1 里的 PCL_GITHUB_TOKEN / PCL_CNB_TOKEN：
-    源生成器会把**所有** `PCL_*` 环境变量编进程序集（混淆但不加密），
+    源生成器会把允许的环境变量编进程序集（混淆但不加密），
     把写权限令牌打进公开分发的 exe 等同泄露。
 
 .PARAMETER Configuration
-    Release（默认）或 Debug。
+    Release（默认）、Beta 或 Debug。
 
 .PARAMETER Platform
     x64（默认）或 ARM64。
@@ -25,7 +25,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Release', 'Debug')]
+    [ValidateSet('Release', 'Beta', 'Debug')]
     [string]$Configuration = 'Release',
 
     [ValidateSet('x64', 'ARM64')]
@@ -68,7 +68,6 @@ if (Test-Path $secretsFile) {
     }
 }
 
-$env:PCL_WRITE_SECRET = '1'
 $env:PCL_GITHUB_SHA = (& git rev-parse HEAD)
 $injected = $keep | Where-Object { [Environment]::GetEnvironmentVariable($_) }
 Write-Host "版本    : $version"
@@ -79,19 +78,8 @@ Write-Host "提交    : $env:PCL_GITHUB_SHA"
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if ([string]::IsNullOrWhiteSpace($dotnet)) { throw '未找到 dotnet，请先安装 .NET 10 SDK。' }
 
-& $dotnet publish 'Plain Craft Launcher 2\Plain Craft Launcher 2.csproj' `
-    "-p:Configuration=$Configuration" `
-    "-p:Platform=$Platform" `
-    '-p:DeleteExistingFiles=true' `
-    '-p:UseSharedCompilation=false' `
-    '-o' $publishDir `
-    '--no-self-contained' `
-    -v q --nologo
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCODE" }
-
+& (Join-Path $root 'scripts/publish-launcher.ps1') -PublishDir $publishDir -Configuration $Configuration -Platform $Platform -Dotnet $dotnet -LocalPackage
 $built = Join-Path $publishDir 'Plain Craft Launcher 2.exe'
-if (-not (Test-Path $built)) { throw "没有找到产物：$built" }
-& (Join-Path $root 'scripts/pack-legacy-ui.ps1') -PublishDir $publishDir
 
 # ---- 固定文件名（覆盖；被正在运行的实例占用时降级为带时间戳的副本）----
 $exeTarget = Join-Path $outDir "$name.exe"

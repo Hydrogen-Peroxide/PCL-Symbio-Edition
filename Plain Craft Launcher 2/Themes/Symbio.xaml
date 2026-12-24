@@ -31,6 +31,13 @@
     <SolidColorBrush x:Key="SyTextDisabled" Color="#5C000000" />
     <SolidColorBrush x:Key="SyTextOnAccent" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="SyTextOnAccentDisabled" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="SyButtonFill" Color="#B3FFFFFF" />
+    <SolidColorBrush x:Key="SyButtonHover" Color="#80F9F9F9" />
+    <SolidColorBrush x:Key="SyButtonPressed" Color="#4DF9F9F9" />
+    <SolidColorBrush x:Key="SyPrimaryButtonFill" Color="#FF005FB8" />
+    <SolidColorBrush x:Key="SyPrimaryButtonHover" Color="#E6005FB8" />
+    <SolidColorBrush x:Key="SyPrimaryButtonPressed" Color="#CC005FB8" />
+    <SolidColorBrush x:Key="SyPrimaryButtonText" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="SyTransparent" Color="#00000000" />
     <SolidColorBrush x:Key="SyControl" Color="#B3FFFFFF" />
     <SolidColorBrush x:Key="SyControlHover" Color="#80F9F9F9" />
@@ -51,13 +58,14 @@
     <SolidColorBrush x:Key="SyAcrylicTint" Color="#D9F9F9F9" />
     <SolidColorBrush x:Key="SyFrostFill" Color="#C7F7F8FA" />
     <SolidColorBrush x:Key="SyFrostHover" Color="#C7FDFDFD" />
-    <SolidColorBrush x:Key="SyTitleBarFill" Color="#B8F3F3F3" />
+    <SolidColorBrush x:Key="SyTitleBarFill" Color="#FFF3F3F3" />
     <SolidColorBrush x:Key="SyTextControlElevation" Color="#72000000" />
     <SolidColorBrush x:Key="SyControlStrongStroke" Color="#72000000" />
     <SolidColorBrush x:Key="SyFlyoutFill" Color="#FFF9F9F9" />
     <SolidColorBrush x:Key="SyControlInputActive" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="SyControlAlt" Color="#06000000" />
     <SolidColorBrush x:Key="SyCritical" Color="#FFC42B1C" />
+    <SolidColorBrush x:Key="SyLogWarning" Color="#FF995100" />
     <SolidColorBrush x:Key="SyFrostEdge" Color="#2635475B" />
     <SolidColorBrush x:Key="SyVeil" Color="#99F3F3F3" />
     <SolidColorBrush x:Key="SySurfaceStroke" Color="#24000000" />
@@ -100,10 +108,22 @@
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
+    <!-- 按钮与正文共用排版，前景色由各自的容器决定。 -->
+    <Style x:Key="LaunchTextTypography" TargetType="TextBlock">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="FontFamily" Value="{DynamicResource LaunchFontFamily}" />
+    </Style>
+
     <!-- Fluent standard button -->
     <Style x:Key="SyButton" TargetType="Button">
+        <Style.Resources>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource LaunchTextTypography}" />
+        </Style.Resources>
         <Setter Property="Foreground" Value="{DynamicResource SyText}" />
-        <Setter Property="Background" Value="{DynamicResource SyControl}" />
+        <Setter Property="Background" Value="{DynamicResource SyButtonFill}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SyControlElevation}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,0" />
@@ -119,19 +139,21 @@
                     <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter x:Name="Content"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          RecognizesAccessKey="True" />
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <ContentPresenter x:Name="Content" Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyControlHover}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyButtonHover}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyControlPressed}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyButtonPressed}" />
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SyControlStroke}" />
                             <Setter Property="Foreground" Value="{DynamicResource SyTextSecondary}" />
                         </Trigger>
@@ -148,8 +170,8 @@
 
     <!-- Fluent accent button -->
     <Style x:Key="SyAccentButton" TargetType="Button" BasedOn="{StaticResource SyButton}">
-        <Setter Property="Foreground" Value="{DynamicResource SyTextOnAccent}" />
-        <Setter Property="Background" Value="{DynamicResource SyAccentFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource SyPrimaryButtonText}" />
+        <Setter Property="Background" Value="{DynamicResource SyPrimaryButtonFill}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SyAccentElevation}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -157,18 +179,20 @@
                     <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          RecognizesAccessKey="True" />
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <local:ButtonRipple Brush="{TemplateBinding Foreground}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyAccentHover}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyPrimaryButtonHover}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyAccentPressed}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyPrimaryButtonPressed}" />
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -190,9 +214,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}"
-                            Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            Background="{TemplateBinding Background}">
+                        <Grid>
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -278,7 +306,10 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}" Background="Transparent"
                             BorderThickness="1" BorderBrush="Transparent">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Grid>
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -304,9 +335,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}" Background="Transparent"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}" Background="Transparent">
+                        <Grid>
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -376,6 +409,7 @@
                 <ControlTemplate TargetType="Button">
                     <Grid>
                         <Border x:Name="Chrome" CornerRadius="{StaticResource SyRadiusControl}" Background="Transparent" />
+                        <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
                         <Border x:Name="Pill" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left"
                                 Background="{DynamicResource SyAccentFill}" Visibility="Collapsed" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
@@ -426,24 +460,20 @@
         <Setter Property="Padding" Value="4" />
     </Style>
     <Style x:Key="SySettingsPage" TargetType="StackPanel">
-        <Setter Property="Margin" Value="36,24,36,32" />
+        <Setter Property="Margin" Value="36,6,36,32" />
         <Setter Property="MaxWidth" Value="1000" />
     </Style>
 
-    <Style x:Key="SyProgress" TargetType="ProgressBar">
-        <Setter Property="Height" Value="3" />
+    <Style x:Key="SyProgress" TargetType="local:TideProgressBar">
+        <Setter Property="Height" Value="6" />
         <Setter Property="Minimum" Value="0" />
         <Setter Property="Maximum" Value="1" />
         <Setter Property="Foreground" Value="{DynamicResource SyAccentFill}" />
         <Setter Property="Background" Value="{DynamicResource SyControlStroke}" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="ProgressBar">
-                    <Grid x:Name="PART_Track" ClipToBounds="True">
-                        <Border Height="1" CornerRadius="0.5" Background="{TemplateBinding Background}" VerticalAlignment="Center" />
-                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="1.5"
-                                Background="{TemplateBinding Foreground}" />
-                    </Grid>
+                <ControlTemplate TargetType="local:TideProgressBar">
+                    <Grid />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -456,36 +486,41 @@
                 <ControlTemplate TargetType="local:SymbioButton">
                     <Border x:Name="Chrome" CornerRadius="{TemplateBinding CornerRadius}"
                             Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <local:ButtonRipple x:Name="Ripple" Brush="{TemplateBinding Foreground}" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyControlHover}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyButtonHover}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyControlPressed}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyButtonPressed}" />
                         </Trigger>
                         <Trigger Property="ColorType" Value="Red">
                             <Setter Property="Foreground" Value="{DynamicResource SyCritical}" />
                         </Trigger>
                         <Trigger Property="ColorType" Value="Highlight">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyAccentFill}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyPrimaryButtonFill}" />
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SyAccentElevation}" />
-                            <Setter Property="Foreground" Value="{DynamicResource SyTextOnAccent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource SyPrimaryButtonText}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions><Condition Property="ColorType" Value="Highlight" /><Condition Property="IsMouseOver" Value="True" /></MultiTrigger.Conditions>
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyAccentHover}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyPrimaryButtonHover}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions><Condition Property="ColorType" Value="Highlight" /><Condition Property="IsPressed" Value="True" /></MultiTrigger.Conditions>
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyAccentPressed}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SyPrimaryButtonPressed}" />
                         </MultiTrigger>
                         <Trigger Property="IsTextAction" Value="True">
                             <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
                             <Setter TargetName="Chrome" Property="BorderThickness" Value="0" />
+                            <Setter TargetName="Ripple" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -527,7 +562,6 @@
         <Setter Property="Height" Value="32" />
         <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <!-- Fluent ToggleSwitch look for SymbioCheck: 40x20 pill track, knob slides on a spring (SymbioCheck.UpdateGlyph) -->
     <Style x:Key="SyToggleSwitch" TargetType="local:SymbioCheck">
         <Setter Property="Foreground" Value="{DynamicResource SyText}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -539,27 +573,24 @@
                     <Grid Background="Transparent" Width="40" Height="20">
                         <Border x:Name="SwitchTrack" CornerRadius="10" BorderThickness="1"
                                 Background="{DynamicResource SyControlAlt}" BorderBrush="{DynamicResource SyControlStrongStroke}" />
+                        <Border x:Name="SwitchInk" CornerRadius="10" Background="{DynamicResource SyAccentFill}" IsHitTestVisible="False">
+                            <Border.Clip>
+                                <EllipseGeometry Center="10,10" />
+                            </Border.Clip>
+                        </Border>
                         <Ellipse x:Name="SwitchKnob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0,0,0"
                                  VerticalAlignment="Center" Fill="{DynamicResource SyTextSecondary}" RenderTransformOrigin="0.5,0.5" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource SySubtleHover}" />
+                            <Setter TargetName="SwitchInk" Property="Background" Value="{DynamicResource SyAccentHover}" />
                             <Setter TargetName="SwitchKnob" Property="Width" Value="14" />
                             <Setter TargetName="SwitchKnob" Property="Height" Value="14" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource SyAccentFill}" />
-                            <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="{DynamicResource SyAccentFill}" />
                             <Setter TargetName="SwitchKnob" Property="Fill" Value="{DynamicResource SyTextOnAccent}" />
                         </Trigger>
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="IsChecked" Value="True" />
-                                <Condition Property="IsMouseOver" Value="True" />
-                            </MultiTrigger.Conditions>
-                            <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource SyAccentHover}" />
-                        </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />
                         </Trigger>
@@ -580,8 +611,18 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Border x:Name="Mark" Width="20" Height="20" CornerRadius="4" VerticalAlignment="Center"
                                 Background="{DynamicResource SyControlAlt}" BorderBrush="{DynamicResource SyControlStrongStroke}" BorderThickness="1">
-                            <Grid><Path x:Name="CheckGlyph" Data="M3,10 L8,15 L17,5" StrokeThickness="2" Stroke="{DynamicResource SyTextOnAccent}" Stretch="Uniform" Margin="3" RenderTransformOrigin=".5,.5"><Path.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0" /></Path.RenderTransform></Path>
-                                    <Border x:Name="MixedGlyph" Background="{DynamicResource SyTextOnAccent}" Width="10" Height="2" CornerRadius="1" RenderTransformOrigin=".5,.5"><Border.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0" /></Border.RenderTransform></Border></Grid>
+                            <Grid>
+                                <Viewbox Width="14" Height="14">
+                                    <Path x:Name="CheckGlyph" Width="16" Height="16" Data="M2,7 L6,11 L14,3"
+                                          Stroke="{DynamicResource SyTextOnAccent}" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashCap="Round" StrokeLineJoin="Round"
+                                          StrokeDashArray="8.5,8.5" StrokeDashOffset="8.5" Opacity="0" />
+                                </Viewbox>
+                                <Border x:Name="MixedGlyph" Background="{DynamicResource SyTextOnAccent}" Width="10" Height="2"
+                                        CornerRadius="1" RenderTransformOrigin=".5,.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0" /></Border.RenderTransform>
+                                </Border>
+                            </Grid>
                         </Border>
                         <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                     </Grid>
@@ -738,29 +779,28 @@
                                 BorderBrush="{DynamicResource SyControlElevation}" BorderThickness="1" />
                         <ToggleButton x:Name="Opener" Focusable="False" IsTabStop="False"
                                       IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Path x:Name="DropDownChevron" Data="M0 0 L4 4 L8 0" Stroke="{DynamicResource SyTextSecondary}"
+                                  StrokeThickness="1.4" />
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border Background="Transparent" Padding="0,0,10,0">
-                                        <Path x:Name="Chevron" Data="M0 0 L4 4 L8 0" Stroke="{DynamicResource SyTextSecondary}"
-                                              StrokeThickness="1.4" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <ContentPresenter HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                          IsHitTestVisible="False" />
                                     </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsPressed" Value="True">
-                                            <Setter TargetName="Chevron" Property="local:SpringOffset.Y" Value="2" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <ContentPresenter x:Name="SelectionText" Content="{TemplateBinding SelectionBoxItem}"
-                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" IsHitTestVisible="False"
-                                          Margin="10,1,30,1" VerticalAlignment="Center" />
+                        <Grid x:Name="SelectionSurface" IsHitTestVisible="False" ClipToBounds="True"
+                              Margin="10,1,30,1" VerticalAlignment="Center">
+                            <ContentPresenter x:Name="SelectionText" Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                        </Grid>
                         <local:SymbioTextField x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,30,1"
                                               HasBackground="False" BorderThickness="0" Padding="9,0"
                                               HintText="{TemplateBinding HintText}" Tag="{TemplateBinding Tag}" />
-                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="3" Focusable="False"
-                               AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}"
-                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                        <local:SymbioDropDownPopup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="3" Focusable="False"
+                                                AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                                PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
                             <Border x:Name="DropDown" Background="{DynamicResource SyFlyoutFill}"
                                     BorderBrush="{DynamicResource SyCardStroke}" BorderThickness="1" Padding="0,3"
                                     CornerRadius="{StaticResource SyRadiusOverlay}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
@@ -770,12 +810,12 @@
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                                 </ScrollViewer>
                             </Border>
-                        </Popup>
+                        </local:SymbioDropDownPopup>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEditable" Value="True">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="SelectionText" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="SelectionSurface" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="DropDownWidthSync" Value="True">
                             <Setter TargetName="DropDown" Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" />
@@ -827,11 +867,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:IconActionButton">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <Grid>
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SySubtleHover}" /></Trigger>
@@ -856,6 +900,10 @@
         <Style.Triggers>
             <Trigger Property="ColorType" Value="Highlight"><Setter Property="Foreground" Value="{DynamicResource SyAccentText}" /></Trigger>
         </Style.Triggers>
+    </Style>
+    <Style x:Key="SyCopyButton" TargetType="local:CopyFeedbackButton" BasedOn="{StaticResource SyGlyphAction}">
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style x:Key="SySliderRail" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False" />
@@ -892,7 +940,7 @@
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Border Width="20" Height="20" CornerRadius="10" Background="{DynamicResource SyFlyoutFill}">
-                                                <Border Width="10" Height="10" CornerRadius="5" Background="{DynamicResource SyAccentFill}"
+                                                <Border Width="11" Height="8" CornerRadius="4" Background="{DynamicResource SyAccentFill}"
                                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                         </ControlTemplate>
@@ -904,13 +952,13 @@
                                               Background="{DynamicResource SyControlStrongStroke}" />
                             </Track.IncreaseRepeatButton>
                         </Track>
-                        <Popup x:Name="PART_ValueHint" Placement="Top" PlacementTarget="{Binding ElementName=Thumb}"
-                               AllowsTransparency="True" IsHitTestVisible="False" IsOpen="False" VerticalOffset="-4">
+                        <local:SymbioDropDownPopup x:Name="PART_ValueHint" Placement="Top" PlacementTarget="{Binding ElementName=Thumb}"
+                                                  AllowsTransparency="True" IsHitTestVisible="False" IsOpen="False" VerticalOffset="-4">
                             <Border CornerRadius="{StaticResource SyRadiusControl}" Padding="8,5"
                                     Background="{DynamicResource SyFlyoutFill}" BorderThickness="1" BorderBrush="{DynamicResource SyCardStroke}">
-                                <TextBlock Text="{TemplateBinding ValueHint}" Foreground="{DynamicResource SyText}" />
+                                <local:OdometerText x:Name="PART_HintDigits" TextElement.Foreground="{DynamicResource SyText}" />
                             </Border>
-                        </Popup>
+                        </local:SymbioDropDownPopup>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource SyAccentHover}" /></Trigger>
@@ -923,6 +971,55 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="SyWorkspaceTab" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource SyTextSecondary}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource SyFocusVisual}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid MinHeight="36" Background="Transparent">
+                        <Border x:Name="Face" CornerRadius="{StaticResource SyRadiusControl}" Margin="0,0,0,3">
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="11,5,11,8">
+                            <svgIcon:SvgIcon Icon="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                             Style="{StaticResource SyIcon}" Margin="0,0,7,0" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border x:Name="Marker" VerticalAlignment="Bottom" Margin="9,0" Height="3" CornerRadius="1.5"
+                                Background="{DynamicResource SyAccentFill}" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource SySubtleHover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
+                            <Setter Property="Foreground" Value="{DynamicResource SyAccentText}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="SyPixelLandscape">
+        <Viewbox Stretch="Uniform" IsHitTestVisible="False">
+            <Canvas Width="160" Height="56" RenderOptions.EdgeMode="Aliased">
+                <Path Fill="{DynamicResource SyAccentFill}" Opacity=".20"
+                      Data="M0,56 V48 H16 V40 H24 V32 H36 V24 H52 V32 H60 V40 H76 V32 H84 V24 H92 V16 H108 V24 H116 V32 H124 V40 H144 V48 H160 V56 Z" />
+                <Path Fill="{DynamicResource SyAccentFill}" Opacity=".45"
+                      Data="M16,56 V52 H32 V48 H48 V44 H68 V40 H84 V44 H96 V48 H112 V40 H128 V36 H144 V44 H160 V56 Z" />
+                <Path Fill="{DynamicResource SyAccentFill}" Opacity=".72"
+                      Data="M130,36 V28 H118 V16 H122 V8 H142 V16 H146 V28 H134 V36 Z M58,44 V36 H50 V24 H54 V20 H66 V24 H70 V36 H62 V44 Z" />
+                <Path Fill="{DynamicResource SyAccentFill}" Opacity=".34"
+                      Data="M4,16 V12 H12 V8 H28 V12 H40 V16 Z M68,8 V4 H76 V0 H88 V4 H96 V8 Z" />
+            </Canvas>
+        </Viewbox>
+    </DataTemplate>
+
     <Style x:Key="SySegment" TargetType="local:SymbioSegment">
         <Setter Property="Foreground" Value="{DynamicResource SyText}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource SyFocusVisual}" />
@@ -931,11 +1028,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:SymbioSegment">
-                    <Border x:Name="Chrome" Background="Transparent" CornerRadius="{StaticResource SyRadiusControl}" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Chrome" Background="Transparent" CornerRadius="{StaticResource SyRadiusControl}">
                         <Grid>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border x:Name="Marker" Height="2" Width="16" CornerRadius="1" Margin="0,0,0,-2"
-                                    VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{DynamicResource SyAccentFill}" Visibility="Collapsed" />
+                            <local:ButtonRipple Brush="{DynamicResource SyAccentFill}" CornerRadius="{StaticResource SyRadiusControl}" />
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border x:Name="Marker" Height="2" Width="16" CornerRadius="1" Margin="0,0,0,-2"
+                                        VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{DynamicResource SyAccentFill}" Visibility="Collapsed" />
+                            </Grid>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -979,10 +1079,12 @@
                                                    HasBackground="False" Padding="0" BorderThickness="0"
                                                    FontSize="13.5" VerticalContentAlignment="Center"
                                                    HintText="{TemplateBinding HintText}" />
-                            <local:SymbioIconButton x:Name="PART_Clear" Grid.Column="2" Width="25" Height="26"
-                                                    SvgIcon="lucide/x" Theme="Black" IsHitTestVisible="False"
-                                                    IsTabStop="False" Opacity="0"
-                                                    AutomationProperties.Name="{DynamicResource Common.Action.Clear}" />
+                            <Grid x:Name="PART_ClearSlot" Grid.Column="2" Opacity="0" RenderTransformOrigin=".5,.5">
+                                <local:SymbioIconButton x:Name="PART_Clear" Width="25" Height="26"
+                                                        SvgIcon="lucide/x" Theme="Black" IsHitTestVisible="False"
+                                                        IsTabStop="False"
+                                                        AutomationProperties.Name="{DynamicResource Common.Action.Clear}" />
+                            </Grid>
                             <local:SymbioButton x:Name="PART_Search" Grid.Column="3" Margin="3,3,0,3" MinWidth="60"
                                                 Visibility="{TemplateBinding SearchButtonVisibility}" ColorType="Highlight"
                                                 Text="{DynamicResource Common.Action.Search}" />
@@ -1074,8 +1176,8 @@
         </Setter>
     </Style>
     <Style x:Key="SyElevatedAction" TargetType="{x:Type local:ElevatedActionBase}">
-        <Setter Property="Background" Value="{DynamicResource SyAccentFill}" />
-        <Setter Property="Foreground" Value="{DynamicResource SyTextOnAccent}" />
+        <Setter Property="Background" Value="{DynamicResource SyPrimaryButtonFill}" />
+        <Setter Property="Foreground" Value="{DynamicResource SyPrimaryButtonText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SyAccentElevation}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource SyRadiusOverlay}" />
@@ -1084,10 +1186,10 @@
         <Setter Property="Height" Value="52" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource SyAccentHover}" />
+                <Setter Property="Background" Value="{DynamicResource SyPrimaryButtonHover}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="{DynamicResource SyAccentPressed}" />
+                <Setter Property="Background" Value="{DynamicResource SyPrimaryButtonPressed}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource SyAccentDisabled}" />
@@ -1113,8 +1215,22 @@
                         </Border>
                         <Border x:Name="PART_Progress" Background="#2FFFFFFF" CornerRadius="{TemplateBinding CornerRadius}"
                                 VerticalAlignment="Bottom" IsHitTestVisible="False" />
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Grid x:Name="PART_RingHost" Width="36" Height="36" IsHitTestVisible="False" Visibility="Collapsed">
+                            <Ellipse Stroke="{TemplateBinding Foreground}" StrokeThickness="2" Opacity=".25" />
+                            <Ellipse x:Name="PART_Ring" Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
+                                     StrokeDashCap="Round" RenderTransformOrigin=".5,.5">
+                                <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
+                            </Ellipse>
+                        </Grid>
+                        <Grid x:Name="PART_WaveHost" Width="27" Height="12" IsHitTestVisible="False" Visibility="Collapsed"
+                              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7" />
+                        <ContentPresenter x:Name="FloatingGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="UsePlaybackWave" Value="True">
+                            <Setter TargetName="FloatingGlyph" Property="Margin" Value="0,0,0,12" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

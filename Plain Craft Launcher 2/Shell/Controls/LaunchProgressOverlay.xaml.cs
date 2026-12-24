@@ -62,8 +62,7 @@ public partial class LaunchProgressOverlay
     public void SetProgress(double progress, string? stage = null)
     {
         var value = Math.Clamp(progress, 0d, 1d);
-        ProgressLaunchingFinished.Width = new GridLength(value, GridUnitType.Star);
-        ProgressLaunchingUnfinished.Width = new GridLength(Math.Max(0.0001d, 1d - value), GridUnitType.Star);
+        LaunchProgress.Value = value;
         LabLaunchingProgress.Text = (value * 100d).ToString("0") + " %";
         if (!string.IsNullOrWhiteSpace(stage)) LabLaunchingStage.Text = stage;
     }

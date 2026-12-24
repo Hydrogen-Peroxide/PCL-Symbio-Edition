@@ -2915,11 +2915,7 @@ public partial class PageBedrockRight
 
             var savePath = Path.Combine(saveDir, fileName);
 
-            var checker = md5 is not null
-                ? new ModBase.FileChecker(hash: md5, canUseExistsFile: true)
-                : new ModBase.FileChecker(canUseExistsFile: true);
-
-            var downloadFile = new DownloadFile(urls, savePath, checker);
+            var downloadFile = BedrockDownload.CreatePackage(urls, savePath, md5);
 
             var loaderName = Lang.Text("Bedrock.Download.Title") + " " + versionId;
             var downloadLoader = new LoaderDownload(

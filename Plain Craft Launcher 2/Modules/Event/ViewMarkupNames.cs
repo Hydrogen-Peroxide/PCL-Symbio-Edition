@@ -8,7 +8,7 @@ namespace PCL;
 /// <summary>Translate saved page markup to current control types before normal XAML validation.</summary>
 internal static partial class ViewMarkupNames
 {
-    private static bool IsLauncherNamespace(XNamespace? ns) =>
+    internal static bool IsLauncherNamespace(XNamespace? ns) =>
         ns?.NamespaceName == "clr-namespace:PCL" ||
         ns?.NamespaceName == "clr-namespace:PCL;assembly=Plain Craft Launcher 2";
 

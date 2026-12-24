@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PCLLF.Wpf.Motion;
 
@@ -15,6 +16,10 @@ public sealed class SymbioSlider : Slider
 
     private readonly DispatcherTimer hideHint = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private Popup? hint;
+    private Track? track;
+    private ScaleTransform? gripScale;
+    private RotateTransform? gripRotation;
+    private OdometerText? hintDigits;
     private bool reverting;
     private bool dragging;
     public Delegate? getHintText;
@@ -56,18 +61,16 @@ public sealed class SymbioSlider : Slider
     public override void OnApplyTemplate()
     {
         HideHint();
-        if (hint is not null) hint.Opened -= Hint_Opened;
         base.OnApplyTemplate();
         hint = GetTemplateChild("PART_ValueHint") as Popup;
-        if (hint is not null) hint.Opened += Hint_Opened;
-    }
-
-    /// <summary>值提示气泡以前是瞬时出现，接上与下拉框一致的进入动效。</summary>
-    private void Hint_Opened(object? sender, EventArgs e)
-    {
-        if (hint?.Child is not FrameworkElement child) return;
-        child.RenderTransformOrigin = new Point(0.5, 1);
-        UiAnim.RunOnce(child, () => SymbioMotion.EnterDepth(child, 4, .97, SymbioMotion.Pop));
+        track = GetTemplateChild("PART_Track") as Track;
+        hintDigits = GetTemplateChild("PART_HintDigits") as OdometerText;
+        if (track?.Thumb is { } thumb)
+        {
+            gripScale = new ScaleTransform();
+            gripRotation = new RotateTransform();
+            thumb.RenderTransform = new TransformGroup { Children = { gripScale, gripRotation } };
+        }
     }
 
     protected override void OnValueChanged(double oldValue, double newValue)
@@ -91,6 +94,7 @@ public sealed class SymbioSlider : Slider
         base.OnValueChanged(oldValue, newValue);
         if (notify) Change?.Invoke(this, false);
         if (hint?.IsOpen == true) RefreshPopup();
+        if (notify && IsSnapToTickEnabled && (dragging || IsKeyboardFocusWithin)) NudgeGrip(newValue - oldValue);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -110,6 +114,7 @@ public sealed class SymbioSlider : Slider
     {
         if (hint is null || getHintText is null) return;
         ValueHint = getHintText.DynamicInvoke(StepValue)?.ToString() ?? "";
+        hintDigits?.Update(StepValue, ValueHint);
         hint.IsOpen = true;
     }
 
@@ -126,19 +131,40 @@ public sealed class SymbioSlider : Slider
         dragging = true;
         hideHint.Stop();
         RefreshPopup();
-        if (e.OriginalSource is Thumb thumb) SymbioMotion.SpringScale(thumb, .9, MotionTokens.Press);
+        SetGrip(true);
     }
 
     private void EndHint(object sender, DragCompletedEventArgs e)
     {
         dragging = false;
         HideHint();
-        if (e.OriginalSource is Thumb thumb) SymbioMotion.SpringScale(thumb, 1, MotionTokens.Press);
+        SetGrip(false);
     }
 
     private void HideHint()
     {
         hideHint.Stop();
         if (hint is not null) hint.IsOpen = false;
+    }
+
+    private void SetGrip(bool held)
+    {
+        if (track?.Thumb is not { } thumb || gripScale is not { } scale) return;
+        SymbioMotion.Spring(thumb, "sliderGrip", () => scale.ScaleX, value =>
+        {
+            scale.ScaleX = value;
+            scale.ScaleY = 1 - (value - 1) * .6;
+        }, held ? 1.24 : 1, MotionTokens.Press);
+    }
+
+    private void NudgeGrip(double delta)
+    {
+        if (track?.Thumb is not { } thumb || gripRotation is not { } rotation ||
+            !MotionPreferences.AllowsAnimation || ModAnimation.AniExitsAnyControl()) return;
+        const string channel = "sliderNotch";
+        SymbioMotion.Stop(thumb, channel);
+        rotation.Angle = -Math.Sign(delta) * 15;
+        SymbioMotion.Spring(thumb, channel, () => rotation.Angle, value => rotation.Angle = value, 0,
+            MotionTokens.Press);
     }
 }

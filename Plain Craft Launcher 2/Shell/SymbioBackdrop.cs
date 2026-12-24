@@ -15,33 +15,36 @@ internal static class SymbioBackdrop
     private const int Width = 960;
     private const int Height = 600;
 
-    private static (double Hue, bool Dark)? _cachedKey;
+    private static (double Hue, bool Dark, double Chroma)? _cachedKey;
     private static BitmapSource? _cached;
 
-    public static BitmapSource Create(double hue, bool dark)
+    public static BitmapSource Create(double hue, bool dark, double chroma = 1)
     {
-        if (_cached is not null && _cachedKey == (hue, dark)) return _cached;
+        if (_cached is not null && _cachedKey == (hue, dark, chroma)) return _cached;
 
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             var rect = new Rect(0, 0, Width, Height);
-            var baseColor = dark ? Lch(0.19, 0.012, hue) : Lch(0.965, 0.010, hue);
+            var baseColor = dark ? Lch(0.19, 0.012 * chroma, hue) : Lch(0.965, 0.010 * chroma, hue);
             context.DrawRectangle(new SolidColorBrush(baseColor), null, rect);
 
             // Three washes: theme hue top-left, a cooler neighbour bottom-right, a warmer neighbour mid-right.
             DrawWash(context, new Point(Width * 0.12, Height * 0.10), Width * 0.70,
-                dark ? Lch(0.34, 0.075, hue) : Lch(0.86, 0.070, hue));
+                dark ? Lch(0.34, 0.075 * chroma, hue) : Lch(0.86, 0.070 * chroma, hue));
             DrawWash(context, new Point(Width * 0.92, Height * 0.95), Width * 0.75,
-                dark ? Lch(0.30, 0.065, hue + 48) : Lch(0.88, 0.060, hue + 48));
+                dark ? Lch(0.30, 0.065 * chroma, hue + 48) : Lch(0.88, 0.060 * chroma, hue + 48));
             DrawWash(context, new Point(Width * 0.78, Height * 0.22), Width * 0.45,
-                dark ? Lch(0.27, 0.050, hue - 42) : Lch(0.91, 0.050, hue - 42));
+                dark ? Lch(0.27, 0.050 * chroma, hue - 42) : Lch(0.91, 0.050 * chroma, hue - 42));
         }
 
-        var bitmap = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
+        // 背景只含大面积缓变色，用较少像素采样，同时保留壁纸的逻辑尺寸。
+        const int downsample = 3;
+        var bitmap = new RenderTargetBitmap(Width / downsample, Height / downsample,
+            96d / downsample, 96d / downsample, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
-        _cachedKey = (hue, dark);
+        _cachedKey = (hue, dark, chroma);
         _cached = bitmap;
         return bitmap;
     }

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -16,6 +18,10 @@ public sealed class SymbioSearchField : Control
     private SymbioTextField? editor;
     private Button? clear;
     private Button? search;
+    private FrameworkElement? clearSlot;
+    private ScaleTransform? clearScale;
+    private RotateTransform? clearRotation;
+    private bool? clearShown;
 
     public SymbioSearchField()
     {
@@ -38,8 +44,15 @@ public sealed class SymbioSearchField : Control
         editor = GetTemplateChild("PART_Query") as SymbioTextField;
         clear = GetTemplateChild("PART_Clear") as Button;
         search = GetTemplateChild("PART_Search") as Button;
+        clearSlot = GetTemplateChild("PART_ClearSlot") as FrameworkElement;
+        clearShown = null;
+        if (clearSlot is not null)
+        {
+            clearScale = new ScaleTransform();
+            clearRotation = new RotateTransform();
+            clearSlot.RenderTransform = new TransformGroup { Children = { clearScale, clearRotation } };
+        }
         SyncText();
-        UpdateClear();
         if (editor is not null) editor.TextChanged += Edit;
         if (clear is not null) clear.Click += Clear;
         if (search is not null) search.Click += Submit;
@@ -48,13 +61,13 @@ public sealed class SymbioSearchField : Control
     private void SyncText()
     {
         if (editor is not null && editor.Text != Text) editor.SetCurrentValue(TextBox.TextProperty, Text ?? "");
+        UpdateClear();
     }
 
     private void Edit(object sender, TextChangedEventArgs e)
     {
         if (editor is null) return;
         SetCurrentValue(TextProperty, editor.Text);
-        UpdateClear();
         TextChanged?.Invoke(sender, e);
     }
 
@@ -62,9 +75,22 @@ public sealed class SymbioSearchField : Control
     {
         if (clear is null) return;
         var hasText = !string.IsNullOrEmpty(Text);
+        if (clearShown == hasText) return;
+        var immediate = clearShown is null || !IsLoaded;
+        clearShown = hasText;
         clear.IsHitTestVisible = hasText;
         clear.IsTabStop = hasText;
-        SymbioMotion.Fade(clear, hasText ? 1 : 0, immediate: !IsLoaded);
+        if (clearSlot is not { } slot || clearScale is not { } scale || clearRotation is not { } rotation)
+        {
+            SymbioMotion.Fade(clear, hasText ? 1 : 0, immediate);
+            return;
+        }
+        SymbioMotion.Reveal(slot, hasText, value =>
+        {
+            var progress = Math.Clamp(value, 0, 1);
+            scale.ScaleX = scale.ScaleY = .72 + .28 * progress;
+            rotation.Angle = -40 * (1 - progress);
+        }, MotionTokens.Reveal, immediate);
     }
 
     private void Clear(object sender, RoutedEventArgs e)

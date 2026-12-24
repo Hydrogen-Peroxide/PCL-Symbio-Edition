@@ -13,22 +13,14 @@ using System.Windows.Media;
 namespace PCLLF.Wpf.Motion;
 
 /// <summary>
-/// Staggered list entrance: each item fades in while rising a few pixels and growing from 96 %, one after another.
-/// Timing follows the list entrance of BlockHelm Launcher (330 ms cubic ease-out, 30 ms steps, at most 12 steps);
-/// independent implementation.
-/// <para>
-/// The start state is applied synchronously, so items never flash at rest before the cascade. The cascade is
-/// frame-driven: time starts at the first rendered frame and each frame advances at most <see cref="MaxFrame"/>, so a
-/// stalled UI thread pauses the entrance instead of skipping it. Original opacity and transforms are restored when an
-/// item finishes or when it is replayed; reduced motion leaves items untouched.
-/// </para>
+/// 页面和列表会同时进场，缩短逐项延迟，避免前一帧耗时过长时整页一直等待。
 /// </summary>
 public static class StaggeredEntrance {
-    public static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(330);
-    public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(30);
-    public const int MaxSteps = 12;
-    public const double StartScale = .96, Rise = 14;
-    private const double MaxFrame = 1 / 40d;
+    public static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(160);
+    public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(12);
+    public const int MaxSteps = 5;
+    public const double StartScale = .99, Rise = 6;
+    private const double MaxFrame = 1 / 12d;
 
     private static readonly List<Entry> Active = new();
     private static readonly Dictionary<UIElement, Entry> ByElement = new(ReferenceEqualityComparer.Instance);
@@ -38,14 +30,17 @@ public static class StaggeredEntrance {
     /// <summary>True while any entrance is still playing.</summary>
     public static bool IsPlaying => Active.Count > 0;
 
-    public static void Play(IEnumerable<UIElement> items) {
+    public static void Play(IEnumerable<UIElement> items) => Play(items, new Vector(0, Rise));
+
+    internal static void Play(IEnumerable<UIElement> items, Vector offset) {
         if (!MotionPreferences.AllowsAnimation) return;
         int index = 0;
         foreach (UIElement item in items) {
             if (item.Visibility != Visibility.Visible) continue;
-            if (ByElement.TryGetValue(item, out Entry? previous)) { previous.Restore(); Active.Remove(previous); }
+            if (ByElement.Remove(item, out Entry? previous)) { previous.Restore(); Active.Remove(previous); }
+            if (ScrollViewport.IsOutside(item)) continue;
             // Long lists only stagger the first screenful; later items enter with the last step.
-            var entry = new Entry(item, Step.TotalSeconds * Math.Min(index, MaxSteps));
+            var entry = new Entry(item, Step.TotalSeconds * Math.Min(index, MaxSteps), offset);
             Active.Add(entry); ByElement[item] = entry;
             index++;
         }
@@ -105,22 +100,25 @@ public static class StaggeredEntrance {
         private readonly Point _origin;
         private readonly TransformGroup _group = new();
         private readonly ScaleTransform _scale = new(StartScale, StartScale);
-        private readonly TranslateTransform _rise = new(0, Rise);
+        private readonly TranslateTransform _translation;
+        private readonly Vector _offset;
         private readonly double _delay;
         private double _elapsed;
         private bool _done;
         internal UIElement Element { get; }
 
-        internal Entry(UIElement element, double delay) {
+        internal Entry(UIElement element, double delay, Vector offset) {
             Element = element;
             _delay = delay;
+            _offset = offset;
+            _translation = new TranslateTransform(offset.X, offset.Y);
             _localOpacity = element.ReadLocalValue(UIElement.OpacityProperty);
             _targetOpacity = element.Opacity; // disabled or dimmed items keep their own resting opacity
             _transform = element.RenderTransform;
             _origin = element.RenderTransformOrigin;
             if (_transform is not null && !_transform.Value.IsIdentity) _group.Children.Add(_transform);
             _group.Children.Add(_scale);
-            _group.Children.Add(_rise);
+            _group.Children.Add(_translation);
             element.RenderTransformOrigin = new Point(.5, .5);
             element.RenderTransform = _group;
             element.Opacity = 0;
@@ -138,7 +136,8 @@ public static class StaggeredEntrance {
             double eased = 1 - Math.Pow(1 - t, 3);
             Element.Opacity = _targetOpacity * eased;
             _scale.ScaleX = _scale.ScaleY = StartScale + (1 - StartScale) * eased;
-            _rise.Y = Rise * (1 - eased);
+            _translation.X = _offset.X * (1 - eased);
+            _translation.Y = _offset.Y * (1 - eased);
             if (t < 1) return true;
             Restore();
             return false;

@@ -1979,10 +1979,13 @@ public partial class PageInstanceCompResource : IRefreshable
         DeleteModsCore(list, isShiftPressed);
     }
 
+    private bool CheckLocalModDependencies =>
+        currentCompType == ModComp.CompType.Mod && Config.Download.Comp.CheckLocalModDependencies;
+
     // 后台内嵌（Jar-in-Jar）解析未完成时，级联反查可能遗漏内嵌依赖，禁用/删除前提示确认
     private bool _ConfirmCascadeReady()
     {
-        if (currentCompType != ModComp.CompType.Mod || ModLocalComp.CompJijResolved) return true;
+        if (!CheckLocalModDependencies || ModLocalComp.CompJijResolved) return true;
         if (ModMain.MyMsgBox(
             Lang.Text("Instance.Resource.Mod.JarInJar.ParsePending.Message"),
             Lang.Text("Instance.Resource.Mod.JarInJar.ParsePending.Title"),
@@ -2020,7 +2023,7 @@ public partial class PageInstanceCompResource : IRefreshable
 
     private List<ModLocalComp.LocalCompFile> _JijFindAffected(List<ModLocalComp.LocalCompFile> targets)
     {
-        if (currentCompType != ModComp.CompType.Mod) return new List<ModLocalComp.LocalCompFile>();
+        if (!CheckLocalModDependencies) return [];
         var output = ModLocalComp.compResourceListLoader.output;
         if (output is null) return new List<ModLocalComp.LocalCompFile>();
         var index = new ModJarInJarIndex(output, PageInstanceLeft.McInstance?.Info?.VanillaName);
@@ -2053,7 +2056,7 @@ public partial class PageInstanceCompResource : IRefreshable
             var modEntity = ModE; // 仅用于去除迭代变量无法修改的限制
             // 用户可能在 Phase 2 尚未完成时选择继续操作。重命名前先同步补齐该项，
             // 否则后台仍持有旧路径实体，而新实体会复制空树并永久丢失本次会话的 JIJ 状态。
-            if (currentCompType == ModComp.CompType.Mod && modEntity.JijPending)
+            if (CheckLocalModDependencies && modEntity.JijPending)
             {
                 var resolved = false;
                 try

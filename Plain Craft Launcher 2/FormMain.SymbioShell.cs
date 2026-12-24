@@ -17,7 +17,10 @@ public partial class FormMain
 {
     private SymbioShell? shell;
     private SymbioAccountPanel? shellAccountPanel;
+    private CustomHomepageView? customHomepage;
+    private ContentControl? customHomepageHost;
     private bool shellAccountPageOpen;
+    private bool IsShellHome => (pageCurrent.page is PageType.Launch or PageType.Bedrock) && !shellAccountPageOpen;
     private ImageSource? shellWallpaper;
     private SymbioShellState shellState = new();
 
@@ -33,6 +36,8 @@ public partial class FormMain
     private static bool IsDetachedDock(int placement) => placement == 1;
 
     internal SymbioShell? Stage => shell;
+    internal IRefreshable? InlineHomepageRefresh =>
+        ReferenceEquals(customHomepageHost, shell?.HomepageHost) ? customHomepage : null;
     internal bool BedrockMode { get; private set; }
 
     private bool IsBedrockShell => BedrockMode || pageCurrent.page == PageType.Bedrock ||
@@ -84,6 +89,8 @@ public partial class FormMain
         var accountPanel = new SymbioAccountPanel();
         shell = view;
         shellAccountPanel = accountPanel;
+        ModBedrockAccounts.AvatarChanged += RefreshBedrockAvatar;
+        Closed += (_, _) => ModBedrockAccounts.AvatarChanged -= RefreshBedrockAvatar;
 
         view.NavigationRequested += destination =>
         {
@@ -102,8 +109,13 @@ public partial class FormMain
             RefreshShell();
         };
         view.EditionRequested += SwitchEdition;
-        // 基岩版的“管理”入口保持为启动日志页；实例选择和实例设置由下方两个独立按钮负责。
-        view.HomeDetailsRequested += (_, _) => PageChange(IsBedrockShell ? PageType.Bedrock : PageType.HomeContent);
+        view.HomeDetailsRequested += (_, _) => PageChange(PageType.LaunchLogs);
+        view.CustomHomepageRequested += widget =>
+        {
+            homeContent ??= new HomeContentView();
+            homeContent.RequestWidget(widget);
+            PageChange(PageType.HomeContent);
+        };
         view.MinimizeRequested += (_, args) => BtnTitleMin_Click(this, args);
         view.CloseRequested += (_, args) => BtnTitleClose_Click(this, args);
         view.DragRequested += (_, _) => DragMove();
@@ -142,6 +154,12 @@ public partial class FormMain
         // Theme and colour-mode changes rewrite the PCL ramp; the shell palette follows right after.
         PCL.Core.UI.Theme.ThemeService.ColorModeChanged += (_, _) => ModBase.RunInUi(RefreshShell);
         PCL.Core.UI.Theme.ThemeService.ColorThemeChanged += _ => ModBase.RunInUi(RefreshShell);
+        void RefreshContrast(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast)) RefreshShell();
+        }
+        SystemParameters.StaticPropertyChanged += RefreshContrast;
+        Closed += (_, _) => SystemParameters.StaticPropertyChanged -= RefreshContrast;
 
         view.TitleHelpRequested += BtnTitleHelp_Click;
         PanForm.Children.Remove(PanMain);
@@ -262,7 +280,7 @@ public partial class FormMain
         };
 
         var direction = Order(pageCurrent.page) >= Order(pageLast.page) ? 1 : -1;
-        SymbioMotion.EnterDepth(PanMainRight, 22 * direction, .97);
+        SymbioMotion.EnterDepth(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
     }
 
     private void LeaveAccountPage()
@@ -300,10 +318,11 @@ public partial class FormMain
 
         SymbioPalette.Apply(ThemeManager.IsDarkMode);
         // Fluent acrylic fallback colours (AcrylicInAppFillColorDefault fallback).
-        view.SetMaterialFallback(SymbioPalette.IsDark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xF9, 0xF9, 0xF9));
+        view.SetMaterialFallback(SymbioPalette.MaterialFallback);
         var hide = Config.Preference.Hide;
         static Visibility Destination(bool hidden) => hidden && !ShellNavigation.RevealHidden ? Visibility.Collapsed : Visibility.Visible;
         view.SetDestinationVisibility(Destination(hide.PageDownload), Destination(hide.PageSetup), Destination(hide.PageTools));
+        BtnExtraShutdown.ShowRefresh();
         RefreshShellBackdrop(view);
 
         var isBedrock = BedrockMode;
@@ -317,13 +336,16 @@ public partial class FormMain
         };
         view.SetHostedPageHeader(isSkinLibrary && !shellAccountPageOpen ? skinLibraryHeader : null);
 
-        var (accountName, accountDetail, accountAvatar) = ResolveShellAccount(isBedrock);
-        var instance = ResolveShellInstance(isBedrock);
+        var (accountName, accountDetail, accountAvatar, accountIdentity) = ResolveShellAccount(isBedrock);
+        // 子页面不显示启动卡片，返回主页时再解析实例元数据和图标。
+        var instance = IsShellHome ? ResolveShellInstance(isBedrock) :
+            (HasInstance: shellState.HasInstance, Name: shellState.InstanceName,
+                Description: shellState.InstanceDescription, Icon: shellState.InstanceIcon);
         var launch = ResolveShellLaunch(isBedrock);
 
         var next = new SymbioShellState
         {
-            IsHome = pageCurrent.page is PageType.Launch or PageType.Bedrock && !shellAccountPageOpen,
+            IsHome = IsShellHome,
             Destination = pageCurrent.page switch
             {
                 PageType.Download => SymbioDestination.Download,
@@ -341,6 +363,7 @@ public partial class FormMain
             AccountName = accountName,
             AccountDetail = accountDetail,
             AccountAvatar = accountAvatar,
+            AccountIdentity = accountIdentity,
             HasInstance = instance.HasInstance,
             InstanceName = instance.Name,
             InstanceDescription = instance.Description,
@@ -352,10 +375,25 @@ public partial class FormMain
             LaunchStatus = launch.Status,
             LaunchProgress = launch.Progress
         };
+        UpdateHomepageHost(next.IsHome ? view.HomepageHost :
+            pageCurrent.page == PageType.HomeContent && !shellAccountPageOpen ? homeContent?.HomepageHost : null);
         // 状态没变就不重推一遍：record 是值比较，能挡掉大部分无效刷新（尤其是启动进度条那种高频回调）
         if (next == shellState) return;
         shellState = next;
         view.SetState(next);
+    }
+
+    private void UpdateHomepageHost(ContentControl? host)
+    {
+        if (ReferenceEquals(host, customHomepageHost)) return;
+        // 主页和详情复用同一棵控件树，保留自定义交互和文件监听状态。
+        if (customHomepageHost is not null) customHomepageHost.Content = null;
+        customHomepageHost = host;
+        if (host is null) return;
+        customHomepage ??= new CustomHomepageView();
+        customHomepage.SetPreviewMode(ReferenceEquals(host, shell?.HomepageHost));
+        host.Content = customHomepage;
+        if (ReferenceEquals(host, homeContent?.HomepageHost)) homeContent?.RevealRequestedWidget();
     }
 
     /// <summary>
@@ -381,7 +419,7 @@ public partial class FormMain
 
     private string ShellPageTitle()
     {
-        if (shellAccountPageOpen) return "切换账号";
+        if (shellAccountPageOpen) return Lang.Text("Symbio.Account.Title");
 
         return pageCurrent.page switch
         {
@@ -412,11 +450,16 @@ public partial class FormMain
         var shape = shell?.BuildWindowShape(PanBack, size);
         PanBack.Clip = shape ?? (Geometry)RectForm;
 
+        // 遮罩仍覆盖外置导航栏，弹窗只在主面板内测量，避免底部按钮被窗口轮廓裁掉。
+        var dockBand = shell?.DetachedDockBand ?? 0;
+        if (PanMsg is not null)
+            PanMsg.Margin = new Thickness(0, 0, 0, dockBand);
+
         // 外置 Dock 时窗口被裁成「主面板 + Dock 岛」，主面板底部上方留出一条透明带；
         // 右下角的悬浮按钮（启动器扩展按钮）必须整体上移到主面板以内，Dock 本身仍保持外置。
         if (PanExtraButtons is not null)
             PanExtraButtons.Margin = new Thickness(0, 0, ExtraButtonMargin,
-                ExtraButtonMargin + (shell?.DetachedDockBand ?? 0) + ExtraButtonInsideGap);
+                ExtraButtonMargin + dockBand + ExtraButtonInsideGap);
     }
 
     private void RefreshShellBackdrop(SymbioShell view)
@@ -431,25 +474,30 @@ public partial class FormMain
         ImageSource? backdrop = userWallpaper;
         var opacity = userWallpaper is null ? 1 : Config.Preference.Background.WallpaperOpacity / 1000d;
         if (backdrop is null && !isVideo)
-            backdrop = SymbioBackdrop.Create(SymbioPalette.AccentHue(), SymbioPalette.IsDark);
+            backdrop = SymbioBackdrop.Create(SymbioPalette.AccentHue(), SymbioPalette.IsDark, SymbioPalette.BackdropChroma);
 
         // Frosted glass is the shell's base material (LF-style), not tied to PCL's old "advanced material" switch.
         // Windows "transparency effects off" and high contrast still fall back to solid surfaces inside GlassMaterial.
         shellWallpaper = backdrop;
-        view.SetBackdrop(backdrop, opacity, true);
+        view.SetBackdrop(backdrop, opacity, !Config.Preference.LowUsageMode);
     }
 
-    private (string Name, string Detail, ImageSource? Avatar) ResolveShellAccount(bool isBedrock)
+    private void RefreshBedrockAvatar(ModBedrockAccounts.Entry entry)
+    {
+        if (ModBedrockAccounts.IsActive(entry)) RefreshShell();
+    }
+
+    private (string Name, string Detail, ImageSource? Avatar, string Identity) ResolveShellAccount(bool isBedrock)
     {
         if (isBedrock)
         {
             var active = ModBedrockAccounts.Active;
-            if (active is null) return ("未登录", "基岩版 · Xbox", null);
-            return (active.Gamertag, "基岩版 · Xbox", SymbioAvatars.Bedrock(active.Gamertag, active.AvatarUrl));
+            if (active is null) return ("未登录", "基岩版 · Xbox", null, "");
+            return (active.Gamertag, "基岩版 · Xbox", SymbioAvatars.Bedrock(active), active.Xuid);
         }
 
         var profile = ModProfile.selectedProfile;
-        if (profile is null) return ("未登录", "Java 版", null);
+        if (profile is null) return ("未登录", "Java 版", null, "");
         var kind = profile.Type switch
         {
             ModLaunch.McLoginType.Ms => "正版",
@@ -457,21 +505,19 @@ public partial class FormMain
             ModLaunch.McLoginType.Auth => "外置",
             _ => string.Empty
         };
-        return (profile.Username, string.IsNullOrEmpty(kind) ? "Java 版" : $"Java 版 · {kind}", SymbioAvatars.Java(profile));
+        return (profile.Username, string.IsNullOrEmpty(kind) ? "Java 版" : $"Java 版 · {kind}", SymbioAvatars.Java(profile),
+            $"{profile.Type}:{profile.Server}:{profile.Uuid}");
     }
 
     private (bool HasInstance, string Name, string Description, ImageSource? Icon) ResolveShellInstance(bool isBedrock)
     {
         if (isBedrock)
         {
-            var version = Config.Launch.BedrockSelectedVersion;
-            if (string.IsNullOrWhiteSpace(version)) version = ModBedrockInstance.SelectedVersionId;
-            if (string.IsNullOrWhiteSpace(version)) return (false, "选择基岩版实例", "还没有选中实例", BedrockIcon());
-            var versions = ModBedrockInstance.GetLocalVersions();
-            if (!versions.Any(item => string.Equals(item, version, StringComparison.OrdinalIgnoreCase)))
-                return (false, "选择基岩版实例", "还没有选中实例", BedrockIcon());
-            var versionsDirectory = ModBedrockInstance.ResolveVersionsDirectory(version);
-            return (true, ModBedrockInstance.GetDisplayName(versionsDirectory, version), "基岩版实例", BedrockIcon());
+            var game = ModBedrockInstance.GetSelectedInstance();
+            if (game == null)
+                return (false, Lang.Text("Bedrock.Select.Title"), Lang.Text("Bedrock.Status.NotSelected"), BedrockIcon());
+            return (true, ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, game.Id, game.Name),
+                Lang.Text("Bedrock.Select.Instances"), BedrockIcon());
         }
 
         var instance = ModInstanceList.McMcInstanceSelected;
@@ -556,7 +602,7 @@ public partial class FormMain
 
                 // Persist the account: a memory-only session falls back to the system Xbox account after restart.
                 var account = ModBedrockAccounts.SaveLogin(result);
-                ModBedrockAccounts.EnsureAvatarAsync(account, result.Session).GetAwaiter().GetResult();
+                ModBedrockAccounts.QueueAvatar(account, result.Session, refresh: true);
                 if (string.IsNullOrWhiteSpace(result.RefreshToken))
                     ModBase.Log("[Bedrock] 本次登录未取得 refresh_token，账号将按票据有效期缓存，过期后需重新登录",
                         ModBase.LogLevel.Debug);

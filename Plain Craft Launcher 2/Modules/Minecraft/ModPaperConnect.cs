@@ -9,8 +9,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using PCL.Core.App;
+using PCL.Core.App.Localization;
 using PCL.Core.Multiplayer;
 using PCL.Core.Provision;
+using PCL.Core.Utils.OS;
 using PaperConnect.Core;
 using PaperConnect.Core.Entry;
 using PaperConnect.Core.Entry.Easytier;
@@ -176,6 +178,7 @@ internal static class ModPaperConnect
     private static readonly List<AgreementEntry.PlayerEntry> PlayerList = [];
 
     private static Process? easyTier;
+    private static volatile string? easyTierFatalError;
     private static CancellationTokenSource? session;
     private static PaperConnectServer? server;
     private static PaperConnectClient? client;
@@ -391,8 +394,11 @@ internal static class ModPaperConnect
             RedirectStandardError = true
         };
         var process = Process.Start(info) ?? throw new InvalidOperationException("无法启动 EasyTier 进程。");
-        process.OutputDataReceived += (_, e) => ForwardEasyTierLog(e.Data);
-        process.ErrorDataReceived += (_, e) => ForwardEasyTierLog(e.Data);
+        // 输出回调按进程归属判断，避免旧进程残留的日志影响新一次启动
+        easyTier = process;
+        easyTierFatalError = null;
+        process.OutputDataReceived += (_, e) => ForwardEasyTierLog(process, e.Data);
+        process.ErrorDataReceived += (_, e) => ForwardEasyTierLog(process, e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
@@ -402,9 +408,13 @@ internal static class ModPaperConnect
     ///     EasyTier 在端口转发失败时会以毫秒级频率重复输出同一类错误。
     ///     只保留分类后的首条并设置总量上限，避免一个联机失败把启动器日志写到数十 GB。
     /// </summary>
-    private static void ForwardEasyTierLog(string? line)
+    private static void ForwardEasyTierLog(Process source, string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+
+        // TUN 创建失败时 EasyTier 可能只停掉实例而进程仍在，只看 HasExited 会把失败当成功
+        if (ReferenceEquals(easyTier, source) && IsEasyTierFatalLine(line))
+            easyTierFatalError = line.Trim();
 
         var key = line switch
         {
@@ -436,10 +446,45 @@ internal static class ModPaperConnect
         ModBase.Log($"[EasyTier] {line}", ModBase.LogLevel.Debug);
     }
 
+    private static bool IsEasyTierFatalLine(string line) =>
+        line.Contains("Failed to create adapter", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("tun device error", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("some instances stopped with errors", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     EasyTier 的致命日志异步到达，且 TUN 创建失败时进程可能仍然存活，
+    ///     所以在隧道确认可用之前不能向界面报告成功。
+    /// </summary>
+    private static void EnsureEasyTierRunning()
+    {
+        if (easyTierFatalError is { } fatal)
+        {
+            ModBase.Log($"[PaperConnect] EasyTier 输出致命错误：{fatal}", ModBase.LogLevel.Hint);
+            throw new InvalidOperationException(Lang.Text("PaperConnect.Error.TunnelFailed"));
+        }
+
+        if (easyTier is null || easyTier.HasExited)
+            throw new InvalidOperationException(Lang.Text("PaperConnect.Error.EasyTierExited",
+                easyTier?.HasExited == true ? easyTier.ExitCode.ToString() : "?"));
+    }
+
+    private static async Task VerifyEasyTierStartedAsync(CancellationToken token)
+    {
+        // 失败日志通常在一两百毫秒内到达，多等一会儿避免把“正在启动”误判成成功
+        for (var i = 0; i < 4; i++)
+        {
+            if (easyTierFatalError is not null || easyTier is null || easyTier.HasExited) break;
+            await Task.Delay(500, token).ConfigureAwait(false);
+        }
+
+        EnsureEasyTierRunning();
+    }
+
     private static void StopEasyTier()
     {
         var process = easyTier;
         easyTier = null;
+        easyTierFatalError = null;
         if (process is null) return;
         try
         {
@@ -512,6 +557,7 @@ internal static class ModPaperConnect
         var sawPeer = false;
         while (Environment.TickCount64 < deadline)
         {
+            EnsureEasyTierRunning();
             token.ThrowIfCancellationRequested();
             var peers = ReadPeers();
             ModBase.Log($"[PaperConnect] EasyTier 节点数 {peers.Count}：" +
@@ -535,9 +581,9 @@ internal static class ModPaperConnect
             await Task.Delay(1500, token);
         }
 
-        throw new TimeoutException(sawPeer
-            ? "联机中心发现失败：对端列表里没有 pcs-（或 paper-connect-server-）开头的主机，房间可能已经关闭。"
-            : "没有连上任何共享节点：请在「共享节点」里填一个可用的 EasyTier 共享节点，或填房主的局域网直连地址。");
+        throw new TimeoutException(Lang.Text(sawPeer
+            ? "PaperConnect.Error.CenterNotFound"
+            : "PaperConnect.Error.NoSharedPeer"));
     }
 
     #endregion
@@ -553,8 +599,13 @@ internal static class ModPaperConnect
         LastError = null;
         GamePort = gamePort;
         session = new CancellationTokenSource();
+        var token = session.Token;
         try
         {
+            // 房主固定走 TUN 模式才能让基岩版 UDP 进入本机游戏，没有管理员权限必然失败
+            if (!ProcessInterop.IsAdmin())
+                throw new InvalidOperationException(Lang.Text("PaperConnect.Error.AdminRequiredHost"));
+
             // 开房前确认本机端口真有基岩版世界在应答：房客（尤其 BedrockBoot）加入时会 ping
             // 127.0.0.1:<gamePort>，本机没人应答它就报「未检测到本地基岩房间」，而房主看不出原因。
             SetStatus("正在检查本机基岩版世界…");
@@ -614,13 +665,14 @@ internal static class ModPaperConnect
                        $"--listeners tcp://0.0.0.0:{DirectListenPort} " +
                        BuildPeerArgs();
             easyTier = StartEasyTier(args);
+            await VerifyEasyTierStartedAsync(token);
 
             Role = RoomRole.Host;
             RoomCode = code;
             SetStatus("房间已创建，等待其他玩家加入…");
             ModBase.Log($"[PaperConnect] 房主 hostname = {hostName}",
                 ModBase.LogLevel.Normal);
-            ModBase.Log($"[PaperConnect] 开房成功，联机码 {code}，控制面端口 {roomServer.ServerPort}，游戏端口 {gamePort}，" +
+            ModBase.Log($"[PaperConnect] 开房成功，联机码 {code}，网络名 {network.NetworkName}，控制面端口 {roomServer.ServerPort}，游戏端口 {gamePort}，" +
                         $"直连地址 {DirectAddress}，共享节点 {(ReadRelays().Length == 0 ? "无" : string.Join(" ", ReadRelays()))}",
                 ModBase.LogLevel.Normal);
             return code;
@@ -665,10 +717,15 @@ internal static class ModPaperConnect
                        BuildPeerArgs();
         try
         {
+            if (tun && !ProcessInterop.IsAdmin())
+                throw new InvalidOperationException(Lang.Text("PaperConnect.Error.AdminRequiredTun"));
+
+            ModBase.Log($"[PaperConnect] 开始加入房间，网络名 {network.NetworkName}", ModBase.LogLevel.Normal);
             SetStatus("正在寻找联机中心…");
 
             // 第一段：只入网，用于发现房主
             easyTier = StartEasyTier(baseArgs);
+            await VerifyEasyTierStartedAsync(token);
             var centerPort = await WaitForCenterAsync(token);
             ModBase.Log($"[PaperConnect] 找到联机中心，控制面端口 {centerPort}，模式 {(tun ? "TUN" : "端口转发")}",
                 ModBase.LogLevel.Normal);

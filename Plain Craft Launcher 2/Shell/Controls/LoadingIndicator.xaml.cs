@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using PCL.Core.App.Localization;
-using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -36,7 +35,7 @@ public partial class LoadingIndicator
         SetCurrentValue(TextProperty, Lang.Text("Application.Control.Loading.Default"));
         SetCurrentValue(TextErrorProperty, Lang.Text("Application.Control.Loading.Failed"));
         Loaded += (_, _) => { Observe(State); Render(); };
-        Unloaded += (_, _) => { Observe(null); Activity.IsIndeterminate = false; };
+        Unloaded += (_, _) => Observe(null);
     }
 
     public bool AutoRun { get; set; } = true;
@@ -102,8 +101,10 @@ public partial class LoadingIndicator
         var previous = displayed;
         displayed = status;
 
-        Activity.Visibility = status == LoadingStatus.Run && HasAnimation ? Visibility.Visible : Visibility.Collapsed;
-        Activity.IsIndeterminate = Activity.Visibility == Visibility.Visible && (!ShowProgress || !current.IsLoader) && MotionPreferences.AllowsAnimation;
+        var showActivity = status == LoadingStatus.Run && HasAnimation;
+        var determinate = ShowProgress && current.IsLoader;
+        Activity.Visibility = showActivity && determinate ? Visibility.Visible : Visibility.Collapsed;
+        Signal.Visibility = showActivity && !determinate ? Visibility.Visible : Visibility.Collapsed;
         Activity.Value = ShowProgress && current.IsLoader && double.IsFinite(current.Progress) ? Math.Clamp(current.Progress, 0, 1) * 100 : 0;
         Retry.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
         Caption.SetResourceReference(TextBlock.ForegroundProperty, error ? "SyCritical" : "SyTextSecondary");

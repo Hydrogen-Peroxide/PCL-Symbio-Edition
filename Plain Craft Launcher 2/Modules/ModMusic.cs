@@ -41,6 +41,7 @@ public static class ModMusic
             MusicRefreshUI();
 
             var lastVolume = Config.Preference.Music.Volume;
+            var lastProgress = double.NaN;
             currentWave.Volume = lastVolume / 1000.0f;
 
             // 播放主循环
@@ -58,7 +59,15 @@ public static class ModMusic
                 if (reader.TotalTime.TotalMilliseconds > 0d)
                 {
                     var progress = reader.CurrentTime.TotalMilliseconds / reader.TotalTime.TotalMilliseconds;
-                    ModBase.RunInUi(() => ModMain.frmMain.BtnExtraMusic.Progress = progress);
+                    if (progress != lastProgress)
+                    {
+                        lastProgress = progress;
+                        ModBase.RunInUi(() =>
+                        {
+                            if (ReferenceEquals(currentWave, musicNAudio))
+                                ModMain.frmMain.BtnExtraMusic.Progress = progress;
+                        });
+                    }
                 }
 
                 Thread.Sleep(100);

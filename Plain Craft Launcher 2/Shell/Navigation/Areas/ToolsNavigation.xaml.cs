@@ -11,13 +11,15 @@ public partial class ToolsNavigation
     private bool isPageSwitched; // 如果在 Loaded 前切换到其他页面，会导致触发 Loaded 时再次切换一次
     private WorldLibraryView? frmSaves;
     private DeviceInfoView? frmDeviceInfo;
+    private OnlineServicesView? network;
     private LauncherToolsView? launcherTools;
     private SchematicLibraryView? frmSchematic;
+    private WorldExplorer? seedExplorer;
 
     public ToolsNavigation()
     {
         InitializeComponent();
-        foreach (var entry in new[] { ItemTest, ItemSaves, ItemSchematic, ItemDeviceInfo })
+        foreach (var entry in PanItem.Children.OfType<NavigationEntry>())
             entry.Chosen += PageCheck;
         AnimatedControl = PanItem;
         Loaded += PageLinkLeft_Loaded;
@@ -50,6 +52,18 @@ public partial class ToolsNavigation
         if (pageID == FormMain.PageSubType.ToolsDeviceInfo)
         {
             ItemDeviceInfo.Select(true);
+            return;
+        }
+
+        if (pageID == FormMain.PageSubType.ToolsNetwork)
+        {
+            ItemNetwork.Select(true);
+            return;
+        }
+
+        if (pageID == FormMain.PageSubType.ToolsSeed)
+        {
+            ItemSeed.Select(true);
             return;
         }
 
@@ -164,6 +178,12 @@ public partial class ToolsNavigation
                 frmDeviceInfo ??= new DeviceInfoView();
                 return frmDeviceInfo;
             }
+            case FormMain.PageSubType.ToolsNetwork:
+            {
+                return network ??= new OnlineServicesView();
+            }
+            case FormMain.PageSubType.ToolsSeed:
+                return seedExplorer ??= new WorldExplorer();
             case FormMain.PageSubType.ToolsSchematic:
             {
                 frmSchematic ??= new SchematicLibraryView();

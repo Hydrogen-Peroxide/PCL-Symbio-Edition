@@ -6,6 +6,7 @@
 using System;
 using System.ComponentModel;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -42,12 +43,11 @@ public class GlassSurface : Border {
         value => value is double number && double.IsFinite(number) && number >= 0 && number <= 1);
 
     private readonly MaterialLayer _material;
-    private Rect _lastWallpaperBounds = Rect.Empty;
     private FrameworkElement? _watchedHost;
     private Effect? _watchedEffect;
     private ImageSource? _watchedImage;
     private bool _layoutSubscribed;
-    private readonly Dictionary<UIElement, TransformWatch> _transformWatches = new();
+    private readonly List<TransformWatch> _transformWatches = new();
     private readonly List<DependencyObject> _surfacePath = new(), _hostPath = new();
     private static readonly DependencyPropertyDescriptor? HostOpacity = DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, typeof(UIElement));
     private static readonly DependencyPropertyDescriptor? HostEffect = DependencyPropertyDescriptor.FromProperty(UIElement.EffectProperty, typeof(UIElement));
@@ -125,7 +125,6 @@ public class GlassSurface : Border {
         if (_material is null) return;
         WatchWallpaperHost();
         UpdateLayoutSubscription();
-        _lastWallpaperBounds = Rect.Empty;
         _material.Update();
     }
 
@@ -139,7 +138,12 @@ public class GlassSurface : Border {
         ((GlassSurface)element).InvalidateMaterial();
 
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs args) {
-        if (IsLoaded && IsVisible) InvalidateMaterial();
+        if (!IsLoaded) return;
+        if (IsVisible) InvalidateMaterial();
+        else {
+            SetLayoutSubscription(false);
+            UnwatchWallpaperHost();
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs args) {
@@ -158,7 +162,7 @@ public class GlassSurface : Border {
 
     protected override void OnVisualParentChanged(DependencyObject oldParent) {
         base.OnVisualParentChanged(oldParent);
-        if (IsLoaded && PaintsWallpaper && WallpaperSource is not null && CanUseTransparency)
+        if (IsLoaded && IsVisible && PaintsWallpaper && WallpaperSource is not null && CanUseTransparency)
             WatchRelativeTransforms(WallpaperCoordinateHost);
     }
 
@@ -178,7 +182,7 @@ public class GlassSurface : Border {
     }
 
     private void WatchWallpaperHost() {
-        var host = IsLoaded && PaintsWallpaper && WallpaperSource is not null ? WallpaperCoordinateHost : null;
+        var host = IsLoaded && IsVisible && PaintsWallpaper && WallpaperSource is not null && CanUseTransparency ? WallpaperCoordinateHost : null;
         bool watchEffect = !GlassMaterial.GetIgnoreWallpaperHostEffect(this);
         if (!ReferenceEquals(host, _watchedHost)) {
             UnwatchWallpaperHost(); _watchedHost = host;
@@ -214,14 +218,13 @@ public class GlassSurface : Border {
         if (_watchedImage is { IsFrozen: false }) _watchedImage.Changed -= WallpaperSourceChanged;
         _watchedImage = null;
         _watchedHost = null; _watchedEffect = null;
-        foreach (TransformWatch watch in _transformWatches.Values) watch.Dispose();
+        foreach (TransformWatch watch in _transformWatches) watch.Release();
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
     }
     private void HostEffectPropertyChanged(object? sender, EventArgs args) {
         if (!GlassMaterial.GetIgnoreWallpaperHostEffect(this)) InvalidateMaterial();
     }
     private void HostSizeChanged(object sender, SizeChangedEventArgs args) {
-        _lastWallpaperBounds = Rect.Empty;
         _material.PrepareWallpaper();
         _material.InvalidateWallpaper();
     }
@@ -253,23 +256,47 @@ public class GlassSurface : Border {
     }
     private void WatchRelativeTransforms(FrameworkElement? host) {
         if (host is not null && SamePath(this, _surfacePath) && SamePath(host, _hostPath)) return;
-        foreach (TransformWatch watch in _transformWatches.Values) watch.Dispose();
+        foreach (TransformWatch watch in _transformWatches) watch.Release();
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
         if (host is null) return;
         for (DependencyObject? node = this; node is not null; node = MaterialParent(node)) _surfacePath.Add(node);
         for (DependencyObject? node = host; node is not null; node = MaterialParent(node)) _hostPath.Add(node);
-        var relative = new HashSet<DependencyObject>(_surfacePath); relative.SymmetricExceptWith(_hostPath);
-        foreach (DependencyObject node in relative)
-            if (node is UIElement element) _transformWatches.Add(element, new TransformWatch(element, RelativeTransformChanged));
+        int surface = _surfacePath.Count, wallpaper = _hostPath.Count;
+        while (surface > 0 && wallpaper > 0 && ReferenceEquals(_surfacePath[surface - 1], _hostPath[wallpaper - 1]))
+        {
+            surface--;
+            wallpaper--;
+        }
+        WatchPath(_surfacePath, surface);
+        WatchPath(_hostPath, wallpaper);
     }
-    internal sealed class TransformWatch : IDisposable {
+
+    private void WatchPath(List<DependencyObject> path, int count)
+    {
+        for (int i = 0; i < count; i++)
+            if (path[i] is UIElement element)
+                _transformWatches.Add(TransformWatch.Acquire(element));
+    }
+
+    private sealed class TransformWatch
+    {
+        // 同一页面上的卡片共享祖先的变换通知，最后一个使用者离开时解除订阅。
+        private static readonly ConditionalWeakTable<UIElement, TransformWatch> Watches = new();
         private static readonly DependencyPropertyDescriptor? TransformProperty = DependencyPropertyDescriptor.FromProperty(UIElement.RenderTransformProperty, typeof(UIElement));
         private static readonly DependencyPropertyDescriptor? OriginProperty = DependencyPropertyDescriptor.FromProperty(UIElement.RenderTransformOriginProperty, typeof(UIElement));
         private readonly UIElement _element;
-        private readonly Action _changed;
+        private int _references;
         private Transform? _transform;
-        internal TransformWatch(UIElement element, Action changed) {
-            _element = element; _changed = changed;
+        internal static TransformWatch Acquire(UIElement element)
+        {
+            var watch = Watches.GetValue(element, static e => new TransformWatch(e));
+            watch._references++;
+            return watch;
+        }
+
+        private TransformWatch(UIElement element)
+        {
+            _element = element;
             TransformProperty?.AddValueChanged(element, Changed); OriginProperty?.AddValueChanged(element, Changed); AttachTransform();
         }
         private void AttachTransform() {
@@ -278,30 +305,25 @@ public class GlassSurface : Border {
             _transform = _element.RenderTransform;
             if (_transform is { IsFrozen: false }) _transform.Changed += Changed;
         }
-        private void Changed(object? sender, EventArgs args) { AttachTransform(); _changed(); }
-        public void Dispose() {
+        private void Changed(object? sender, EventArgs args)
+        {
+            AttachTransform();
+            // LayoutUpdated 是整个调度器共享的，等本帧变换生效后统一校准可见卡片。
+            _element.InvalidateArrange();
+        }
+
+        internal void Release()
+        {
+            if (--_references != 0) return;
+            Watches.Remove(_element);
             TransformProperty?.RemoveValueChanged(_element, Changed); OriginProperty?.RemoveValueChanged(_element, Changed);
             if (_transform is { IsFrozen: false }) _transform.Changed -= Changed;
             _transform = null;
         }
     }
-    private void RelativeTransformChanged() {
-        if (!IsLoaded || !PaintsWallpaper || WallpaperSource is null || !CanUseTransparency) return;
-        // WPF may not have applied RenderTransformOrigin to VisualTransform yet.
-        // Invalidate once now; OnRender samples the final matrix after the event batch.
-        _lastWallpaperBounds = Rect.Empty;
-        _material.InvalidateWallpaper();
-    }
-    private void RefreshWallpaperPosition() {
-        if (!IsLoaded || !PaintsWallpaper || WallpaperSource is null || !CanUseTransparency) return;
-        var bounds = GetWallpaperBounds(this);
-        if (bounds == _lastWallpaperBounds) return;
-        _lastWallpaperBounds = bounds;
-        _material.InvalidateWallpaper();
-    }
     private void OnLayoutUpdated(object? sender, EventArgs args) {
-        if (WallpaperSource is null || !PaintsWallpaper || !CanUseTransparency) return;
-        RefreshWallpaperPosition();
+        if (_layoutSubscribed && !ScrollViewport.IsOutside(this))
+            _material.RefreshViewport();
     }
 
     private FrameworkElement WallpaperCoordinateHost => WallpaperHost ?? Window.GetWindow(this)?.Content as FrameworkElement ?? this;
@@ -368,6 +390,7 @@ public class GlassSurface : Border {
         }
 
         internal void InvalidateWallpaper() => _wallpaper.InvalidateVisual();
+        internal void RefreshViewport() => _wallpaper.RefreshViewport();
 
         internal void InvalidatePaint(bool includeBackdrop) {
             _finish.InvalidateVisual();
@@ -462,6 +485,14 @@ public class GlassSurface : Border {
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         }
         internal void Release() { Frame = null; if (_brush is not null) _brush.ImageSource = null; }
+        internal void RefreshViewport()
+        {
+            // 保留已绘制的矩形和圆角裁剪，移动时只需更新画刷的采样区域。
+            if (_brush?.ImageSource is null) return;
+            var bounds = _owner.GetWallpaperBounds(this, Frame?.Padding ?? 0);
+            if (bounds.Width > 0 && bounds.Height > 0 && bounds != _brush.Viewport)
+                _brush.Viewport = bounds;
+        }
         protected override void OnRender(DrawingContext drawingContext) {
             if (_owner.WallpaperSource is not { } source || !_owner.CanUseTransparency) return;
             var prepared = Frame;

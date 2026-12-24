@@ -9,19 +9,29 @@ public static class LegacyShellHost
 {
     private static Action<int>? requestSwitch;
 
-    internal static Func<bool, FrameworkElement> CreateLobby { get; private set; } = null!;
+    internal static Func<bool, (FrameworkElement View, Action<bool> SelectEdition)> CreateLobby { get; private set; } = null!;
 
-    public static Window CreateWindow(Action<int> switchRequested, Func<bool, FrameworkElement> createLobby)
+    public static Window CreateWindow(Action<int> switchRequested,
+        Func<bool, (FrameworkElement View, Action<bool> SelectEdition)> createLobby, bool isStartup,
+        Action<Window> showWindow)
     {
         requestSwitch = switchRequested;
         CreateLobby = createLobby;
-        // 内嵌旧界面会跳过旧 Application 的启动事件，入场动画仍需配对释放一次。
+        // 只有冷启动的入场动画会延迟释放动画锁。
         ModAnimation.AniBeginControl();
         try
         {
             var window = new FormMain();
-            window.Show();
-            window.InitializeForShellSwitch();
+            if (!isStartup)
+            {
+                // 手动切换时第一帧就要与来源窗口重合，不能先显示启动动画的初始位置。
+                window.TransformPos.Y = 0;
+                window.TransformRotate.Angle = 0;
+                window.Topmost = false;
+            }
+            showWindow(window);
+            window.InitializeWindow(playStartupAnimation: isStartup);
+            if (!isStartup) ModAnimation.AniEndControl();
             return window;
         }
         catch

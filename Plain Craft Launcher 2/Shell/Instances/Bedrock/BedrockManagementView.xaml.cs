@@ -16,7 +16,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using System.Xml.Linq;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
 using PCL.Core.UI;
@@ -194,7 +193,11 @@ public partial class BedrockManagementView
                 Config.Launch.BedrockFolder = target;
             }
 
+            Config.Launch.BedrockSelectedVersion = "";
+            ModBedrockInstance.SelectedVersionId = "";
+            BedrockInstanceWorkspace.CurrentVersion = null;
             UpdateBedrockPathDisplay();
+            Session.NotifyLibraryChanged();
             Session.DetectBedrockInstallation();
             HintService.Hint(
                 string.IsNullOrEmpty(Config.Launch.BedrockFolder)
@@ -423,85 +426,17 @@ public partial class BedrockManagementView
         }
     }
 
-    /// <summary>
-    ///     首次使用时在常见位置探测其它启动器的基岩版版本目录（例如 &lt;盘符&gt;:\PCL2CE\bedrock_versions），
-    ///     只在确实含基岩版版本时才登记，避免把无关目录写进配置。返回是否新登记了目录。
-    /// </summary>
-    private static bool EnsureExternalDirectoriesDiscovered()
-    {
-        if (ModBedrockInstance.ExternalDirectories.Count > 0) return false;
-
-        var candidates = new List<string>();
-        foreach (var drive in new[] { "C", "D", "E", "F" })
-        {
-            foreach (var folder in new[] { "PCL2CE\\bedrock_versions", "PCL2\\bedrock_versions", "PCL\\bedrock_versions" })
-                candidates.Add($@"{drive}:\{folder}");
-        }
-
-        foreach (var candidate in candidates)
-        {
-            try
-            {
-                if (!Directory.Exists(candidate)) continue;
-                // 至少要有一个子目录带 MicrosoftGame.Config 或 Minecraft.Windows.exe，才算基岩版版本目录
-                var looksLikeBedrock = Directory.EnumerateDirectories(candidate).Any(dir =>
-                    ModBedrockGdk.IsGdkBuild(dir) ||
-                    File.Exists(Path.Combine(dir, "Minecraft.Windows.exe")));
-                if (!looksLikeBedrock) continue;
-
-                ModBedrockInstance.AddExternalDirectory(candidate);
-                ModBase.Log($"[Bedrock] 已自动识别外部版本目录：{candidate}", ModBase.LogLevel.Normal);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, $"[Bedrock] 探测外部版本目录失败（{candidate}）", ModBase.LogLevel.Debug);
-            }
-        }
-
-        return false;
-    }
-
     internal void RefreshLocalVersions()
     {
-        EnsureExternalDirectoriesDiscovered();
         PanLocalVersions.Children.Clear();
         _localVersionIds.Clear();
         Session.UpdateInstalledVersionId();
 
-        var items = new List<(string Id, string FilePath)>();
-        // 主版本目录 + 已登记的外部版本目录都要列出
-        var roots = new List<string> { BedrockVersionsDir };
-        roots.AddRange(ModBedrockInstance.ExternalDirectories);
-
-        foreach (var root in roots)
-        {
-            if (!Directory.Exists(root)) continue;
-            foreach (var dir in Directory.GetDirectories(root))
-            {
-                // 跳过安装时的临时解压目录与 cache/loaders 等辅助目录
-                var name = Path.GetFileName(dir);
-                if (name.Equals("extracted", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name.Equals("cache", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name.Equals("loaders", StringComparison.OrdinalIgnoreCase)) continue;
-
-                var files = BedrockLaunchSession.GetPackageFiles(dir);
-                // 外部目录多为已解包的 GDK 版本（没有 .msixvc），这类也要列出来
-                if (files.Count == 0 && !ModBedrockGdk.IsGdkBuild(dir)) continue;
-
-                if (items.Any(item => string.Equals(item.Id, name, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                items.Add((name, files.Count > 0 ? files[0] : dir));
-            }
-        }
-
-        // 与在线列表保持一致：按版本号降序
-        items.Sort((a, b) => ModDownload.CompareBedrockVersions(b.Id, a.Id));
-
+        var items = ModBedrockInstance.GetInstances(BedrockVersionsDir);
         foreach (var item in items)
         {
             _localVersionIds.Add(item.Id);
-            PanLocalVersions.Children.Add(BuildLocalCard(item.Id, item.FilePath));
+            PanLocalVersions.Children.Add(BuildLocalCard(item));
         }
 
         if (items.Count == 0)
@@ -513,26 +448,23 @@ public partial class BedrockManagementView
     /// <summary>
     ///     构建一个版本实例卡片：版本号、构建类型、包版本与注册状态，右侧常显启动与操作按钮。
     /// </summary>
-    private FrameworkElement BuildLocalCard(string versionId, string filePath)
+    private FrameworkElement BuildLocalCard(BedrockLocalInstance instance)
     {
-        var fileName = Path.GetFileName(filePath);
+        var versionId = instance.Id;
+        var package = instance.Package ?? BedrockLibraryScanner.FindPackage(BedrockVersionsDir, versionId, instance.IsGdk)?.Package;
+        var fileName = Path.GetFileName(package ?? instance.Directory);
         var fileSize = "";
         try
         {
-            fileSize = FormatFileSize(new FileInfo(filePath).Length);
+            if (package != null) fileSize = FormatFileSize(new FileInfo(package).Length);
         }
-        catch
-        {
-            // 安装包被占用或已删除时忽略大小
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
 
         var isInstalling = Session.InstallingVersions.Contains(versionId);
-        // GDK 便携版只要解包完成就可以直接运行，不需要注册系统包。
-        // 用统一的目录解析，外部登记的版本目录同样能被识别为「已就绪」。
-        var isGdk = BedrockLaunchSession.IsGdkVersion(versionId);
-        var gdkReady = isGdk && BedrockLaunchSession.FindGdkReadyDirectory(versionId) is not null;
+        var isGdk = instance.IsGdk;
+        var gdkReady = isGdk && !instance.IsPackageOnly;
         var isRegistered = string.Equals(Session.RegisteredVersionId, versionId, StringComparison.OrdinalIgnoreCase);
-        var isInstalled = !isInstalling && (gdkReady || isRegistered);
+        var isInstalled = !isInstalling && (!instance.IsPackageOnly || isRegistered);
         var isSelected = string.Equals(Config.Launch.BedrockSelectedVersion, versionId, StringComparison.OrdinalIgnoreCase);
 
         var icon = new SvgIconControl
@@ -559,7 +491,7 @@ public partial class BedrockManagementView
         iconTile.SetResourceReference(Border.BackgroundProperty,
             isSelected ? "SyAccentText" : isInstalled ? "SyControlStroke" : "SyDivider");
 
-        var displayName = ModBedrockInstance.GetDisplayName(BedrockVersionsDir, versionId);
+        var displayName = ModBedrockInstance.GetDisplayName(BedrockVersionsDir, versionId, instance.Name);
         var title = new TextBlock
         {
             Text = displayName,
@@ -578,7 +510,7 @@ public partial class BedrockManagementView
             Children =
             {
                 title,
-                CreateChip(isGdk ? "GDK" : "UWP",
+                CreateChip(Lang.Text(isGdk ? "Bedrock.Select.Gdk" : "Bedrock.Select.Uwp"),
                     isGdk ? "SyControlStroke" : "SyDivider",
                     isGdk ? "SyAccentText" : "SyTextSecondary",
                     new Thickness(8, 0, 0, 0)),
@@ -600,7 +532,7 @@ public partial class BedrockManagementView
         var detailParts = new List<string>();
         if (isInstalled)
         {
-            var packageVersion = TryReadExtractedIdentityVersion(versionId);
+            var packageVersion = instance.Version;
             if (!string.IsNullOrEmpty(packageVersion)) detailParts.Add(packageVersion);
         }
 
@@ -723,7 +655,7 @@ public partial class BedrockManagementView
                 ? Lang.Text("Bedrock.Local.Reinstall")
                 : Lang.Text("Bedrock.Local.Install");
         installBtn.Click += LocalInstall_Click;
-        buttons.Children.Add(installBtn);
+        if (package != null) buttons.Children.Add(installBtn);
 
         var deleteBtn = new SymbioIconButton
         {
@@ -824,26 +756,6 @@ public partial class BedrockManagementView
     }
 
     /// <summary>
-    ///     读取解包目录中 AppxManifest 的 Identity 版本号，用于版本卡片的副标题。
-    /// </summary>
-    private static string? TryReadExtractedIdentityVersion(string versionId)
-    {
-        var (_, manifestPath) = BedrockLaunchSession.FindExtractedVersion(versionId);
-        if (manifestPath is null) return null;
-
-        try
-        {
-            var identity = XDocument.Load(manifestPath).Descendants()
-                .FirstOrDefault(element => element.Name.LocalName == "Identity");
-            return identity?.Attribute("Version")?.Value;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     ///     选择该 GDK 版本的模组加载器：原版不做注入，LeviLamina 注入 mods 目录内的 DLL。
     /// </summary>
     private void LocalLoader_Click(object sender, EventArgs e)
@@ -906,11 +818,10 @@ public partial class BedrockManagementView
         if (Session.InstallingVersions.Contains(versionId))
             return;
 
-        var dir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
-        var allFiles = BedrockLaunchSession.GetPackageFiles(dir);
-        if (allFiles.Count == 0) return;
-
-        Session.StartInstall(allFiles[0], versionId);
+        var game = BedrockLibraryScanner.Find(BedrockVersionsDir, versionId);
+        if (game == null) return;
+        var package = game.Package ?? BedrockLibraryScanner.FindPackage(BedrockVersionsDir, versionId, game.IsGdk)?.Package;
+        if (package != null) Session.StartInstall(package, versionId);
     }
 
     private void LocalOpenFolder_Click(object sender, EventArgs e)
@@ -1439,11 +1350,7 @@ public partial class BedrockManagementView
 
             var savePath = Path.Combine(saveDir, fileName);
 
-            var checker = md5 is not null
-                ? new ModBase.FileChecker(hash: md5, canUseExistsFile: true)
-                : new ModBase.FileChecker(canUseExistsFile: true);
-
-            var downloadFile = new DownloadFile(urls, savePath, checker);
+            var downloadFile = BedrockDownload.CreatePackage(urls, savePath, md5);
 
             var loaderName = Lang.Text("Bedrock.Download.Title") + " " + versionId;
             var downloadLoader = new LoaderDownload(

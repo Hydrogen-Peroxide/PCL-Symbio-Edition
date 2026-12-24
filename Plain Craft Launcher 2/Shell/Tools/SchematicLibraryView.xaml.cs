@@ -36,7 +36,7 @@ public partial class SchematicLibraryView
 
     private McInstance? _instance;
     private bool _initializing;
-    private bool _loadingPreview;
+
     private bool _sortByTime = true;
 
     public SchematicLibraryView()
@@ -453,90 +453,12 @@ public partial class SchematicLibraryView
 
     #region 预览
 
-    private void OpenPreview(string path)
+    private async void OpenPreview(string path)
     {
-        if (_instance is null || _loadingPreview || PanPreview.Visibility == Visibility.Visible) return;
-
-        var instance = _instance;
-        _loadingPreview = true;
-        HintService.Hint(Lang.Text("Tools.Schematic.Loading"));
-        ModBase.RunInNewThread(() =>
-        {
-            try
-            {
-                var data = ModSchematicPreview.Read(path);
-                if (data.IsEmpty)
-                {
-                    var error = data.Error ?? Lang.Text("Tools.Schematic.LoadFailed", Path.GetFileName(path));
-                    ModBase.RunInUi(() =>
-                    {
-                        _loadingPreview = false;
-                        ModMain.MyMsgBox(error, Path.GetFileName(path), Lang.Text("Instance.Resource.Item.Info.Return"));
-                    });
-                    return;
-                }
-
-                var jarPath = Path.Combine(instance.PathInstance, instance.Name + ".jar");
-                var textures = SchematicViewer3D.CanRender(data)
-                    ? ModSchematicTextures.Build(data.Blocks.Select(block => block.Name).Distinct(), jarPath)
-                    : null;
-                var info = BuildPreviewInfo(path, data);
-                ModBase.RunInUi(() =>
-                {
-                    _loadingPreview = false;
-                    ShowPreview(path, info, data, textures);
-                });
-            }
-            catch (Exception ex)
-            {
-                ModBase.RunInUi(() => _loadingPreview = false);
-                ModBase.Log(ex, $"[SchematicPage] 读取投影失败（{path}）", ModBase.LogLevel.Hint,
-                    userSummary: Lang.Text("Tools.Schematic.LoadFailed", Path.GetFileName(path)));
-            }
-        }, "Read Schematic");
-    }
-
-    private static string BuildPreviewInfo(string path, ModSchematicPreview.Data data)
-    {
-        var file = new FileInfo(path);
-        var minX = int.MaxValue;
-        var minY = int.MaxValue;
-        var minZ = int.MaxValue;
-        var maxX = int.MinValue;
-        var maxY = int.MinValue;
-        var maxZ = int.MinValue;
-        foreach (var block in data.Blocks)
-        {
-            minX = Math.Min(minX, block.X);
-            minY = Math.Min(minY, block.Y);
-            minZ = Math.Min(minZ, block.Z);
-            maxX = Math.Max(maxX, block.X);
-            maxY = Math.Max(maxY, block.Y);
-            maxZ = Math.Max(maxZ, block.Z);
-        }
-
-        var width = maxX - minX + 1;
-        var height = maxY - minY + 1;
-        var length = maxZ - minZ + 1;
-        var lines = new List<string>
-        {
-            Lang.Text("Instance.Resource.Item.Info.File", file.Name, ModBase.GetString(file.Length)),
-            Lang.Text("Instance.Resource.Item.Schematic.EnclosingDimensions") + $"{width} × {height} × {length}",
-            Lang.Text("Instance.Resource.Item.Schematic.TotalBlocks") + Lang.Number(data.Blocks.Count, "N0"),
-            Lang.Text("Instance.Resource.Item.Schematic.ModifiedTime") + $"{file.LastWriteTime:g}"
-        };
-        return string.Join("\r\n", lines);
-    }
-
-    private void ShowPreview(string path, string info, ModSchematicPreview.Data data,
-        ModSchematicTextures? textures)
-    {
-        PanPreview.Children.Clear();
-        var jarPath = _instance is null ? null : Path.Combine(_instance.PathInstance, _instance.Name + ".jar");
-        var view = new SchematicPreviewView(Path.GetFileName(path), info, data, textures, null, ClosePreview, jarPath);
-        PanPreview.Children.Add(view);
+        if (_instance is null || PanPreview.Visibility == Visibility.Visible) return;
         PanBack.Visibility = Visibility.Collapsed;
         PanPreview.Visibility = Visibility.Visible;
+        await SchematicPreviewView.ShowAsync(PanPreview, path, _instance, ClosePreview);
     }
 
     private void ClosePreview()

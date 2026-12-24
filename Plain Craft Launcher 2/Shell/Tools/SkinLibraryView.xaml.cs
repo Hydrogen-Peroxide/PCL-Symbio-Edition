@@ -19,8 +19,10 @@ public partial class SkinLibraryView
 {
     /// <summary>右侧皮肤卡片使用的全身图倍率，5 倍表示每个皮肤像素放大到 5 像素。</summary>
     private const int FigureScale = 5;
+    private const double SideBySideMinimumWidth = 700;
 
     private string? selectedFile;
+    private bool _isCompactLayout;
 
     /// <summary>皮肤卡片上的选中高亮层，用于淡入淡出的选中动效。</summary>
     private readonly Dictionary<string, Border> _cellHighlights = new(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +39,21 @@ public partial class SkinLibraryView
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
                 SymbioMotion.EnterDepth(PanBack, 12, .985, SymbioMotion.Pop)));
         };
+    }
+
+    private void LibraryLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        var compact = e.NewSize.Width < SideBySideMinimumWidth;
+        if (compact == _isCompactLayout) return;
+        _isCompactLayout = compact;
+
+        // 预览栏在窄窗口下另起一行，让操作按钮和皮肤列表占满可用宽度。
+        LibraryGap.Width = new GridLength(compact ? 0 : 16);
+        PreviewColumn.Width = compact ? new GridLength(0) : new GridLength(.85, GridUnitType.Star);
+        Grid.SetColumn(PreviewCard, compact ? 0 : 2);
+        Grid.SetRow(PreviewCard, compact ? 1 : 0);
+        PreviewCard.Margin = new Thickness(0, compact ? 16 : 0, 0, 0);
     }
 
     /// <summary>皮肤库文件夹，存放导入的 PNG 皮肤。</summary>

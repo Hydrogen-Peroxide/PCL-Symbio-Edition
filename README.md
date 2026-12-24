@@ -25,6 +25,12 @@ PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 维护�
 |---|---|---|
 | [正式版 2.18.0](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.0) | 2026-12-06 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.0/PCL-Symbio-Edition-2.18.0-x64.exe) |
 | [测试版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
+新版和经典界面打包在同一个 EXE 中。在「设置 → 个性化」中切换界面，重启后会保留选择。
+
+**Beta 2 新增**
+
+添加 BedrockBoot 根目录即可识别基岩版实例。游戏安装包、UWP 依赖和 lip 工具支持多线程下载。还可关闭「自动解析本地模组依赖」，需要时再打开「模组关系」手动解析。
+
 - 上游基线：PCL `2.12.1`
 - 技术栈：C# / WPF / .NET 10
 
@@ -170,6 +176,7 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 - [PCL](https://github.com/Meloong-Git/PCL) — 原作者 龙腾猫跃
 - [PCL CE](https://github.com/PCL-Community/PCL-CE) — 社区维护分支，本项目的直接上游
 - [PCL Living Fork](https://github.com/DDZmumo/PCL-Living-Fork) — DDZmumo 维护的 PCL 分支，百宝箱彩蛋的查找、下载与切换流程改写自其 `SymbioLauncherSwitch`（MPL-2.0）
+- 启动器动效参考了 [UI Moments](https://github.com/guanmo-ai/ui-moments) 的 Leaf Tabs、Ripple Pad、Ink Switch、Tide Progress、Copy Button、Like Burst、Stroke Checklist、Odometer Stepper、Download Ring、Signal Return、Paper Fold、Code Shake、Notch Slider、Detent Dial、Plan Picker、Flip Coin、Step Track、Bell Toggle、Magnet Grid、Jelly Cube、Scrub Wave 和 Domino Row。
 - [BedrockBoot](https://github.com/Round-Studio/BedrockBoot) 与 [BedrockLauncher.Core](https://github.com/Round-Studio/BedrockLauncher.Core) — Round Studio 开发的基岩版项目（GPL-3.0），本项目基岩版安装、解密与启动方案的移植参考，来源与适用范围见 [NOTICE](NOTICE)
 - [BLoader](https://github.com/Chlna6666/BLoader) — Chlna6666 开发的基岩版 Mod 加载器（GPL-3.0），随启动器分发并注入，许可证见 [THIRD-PARTY/BLoader/LICENSE](<Plain Craft Launcher 2/THIRD-PARTY/BLoader/LICENSE>)
 - [LeviLamina](https://github.com/LiteLDev/LeviLamina) 与 [lip](https://github.com/LiteLDev/lip) — 按游戏版本通过官方 lip 安装的 LeviLamina 客户端（LGPL-3.0 / GPL-3.0），不随本项目分发

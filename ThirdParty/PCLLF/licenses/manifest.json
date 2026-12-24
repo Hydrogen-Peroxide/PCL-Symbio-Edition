@@ -1,0 +1,475 @@
+{
+  "schema": 1,
+  "project": "PCL Living Fork",
+  "originalSourceLicense": "MPL-2.0",
+  "originalSourceList": "licenses/MPL-COVERED-FILES.txt",
+  "originalLicenseText": "LICENSE",
+  "components": [
+    {
+      "id": "authlib-injector",
+      "license": "AGPL-3.0-or-later WITH AUTHLIB-INJECTOR exception",
+      "version": "1.2.8 (build 56)",
+      "scope": "Unmodified Java agent for the local offline skin service. Binary https://authlib-injector.yushi.moe/artifact/56/authlib-injector-1.2.8.jar SHA-256 9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10. Corresponding source including build files https://github.com/yushijinhun/authlib-injector/archive/5437f5b465ee3f5be0a1e5e1ae3c50978114f6fb.zip. Additional bundled notices are in META-INF/licenses/ of the JAR.",
+      "source": "https://github.com/yushijinhun/authlib-injector/tree/5437f5b465ee3f5be0a1e5e1ae3c50978114f6fb",
+      "texts": ["licenses/texts/authlib-injector-AGPL-3.0-exception.txt"]
+    },
+    {
+      "id": "PCL",
+      "license": "LicenseRef-PCL",
+      "scope": "inherited source/assets; PCL 2.99 daily-luck reconstruction (see modern/Main/SOURCE_PROVENANCE.md)",
+      "source": "https://github.com/Meloong-Git/PCL/tree/5ef81e490ae46b1100d61e33d0183094c7a80ca8",
+      "texts": [
+        "LICENCE"
+      ]
+    },
+    {
+      "id": "PCL-CE",
+      "license": "Apache-2.0 AND LicenseRef-PCL-CE-Application",
+      "scope": "reference/selectively adapted source; license depends on path",
+      "source": "https://github.com/PCL-Community/PCL-CE/tree/1a7653127d578efdb2a9388999a3fdc67d9e49d5",
+      "texts": [
+        "licenses/texts/PCL-CE-Apache-2.0.txt",
+        "licenses/texts/PCL-CE-Application-LICENCE.txt"
+      ]
+    },
+    {
+      "id": "MeloongCore",
+      "license": "Apache-2.0",
+      "scope": "runtime and adapted WPF sources",
+      "version": "c774ae4c85fd94e0eaa171db21e78a65870df19b",
+      "source": "https://github.com/Meloong-Git/MeloongCore/tree/c774ae4c85fd94e0eaa171db21e78a65870df19b",
+      "texts": [
+        "licenses/texts/MeloongCore-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "Apache Maven Artifact",
+      "license": "Apache-2.0",
+      "scope": "adapted ComparableVersion and VersionRange logic in PCLCS/Minecraft/ModDependencyVersions.Maven.cs",
+      "version": "3.8.5",
+      "source": "https://github.com/apache/maven/tree/maven-3.8.5/maven-artifact",
+      "texts": [
+        "licenses/texts/Apache-Maven-3.8.5-LICENSE.txt",
+        "licenses/texts/Apache-Maven-3.8.5-NOTICE.txt"
+      ]
+    },
+    {
+      "id": "fNbt",
+      "license": "BSD-3-Clause",
+      "scope": "runtime NBT reader for schematic previews",
+      "version": "1.0.0",
+      "source": "https://github.com/mstefarov/fNbt",
+      "texts": [
+        "licenses/texts/fNbt-BSD-3-Clause.txt"
+      ]
+    },
+    {
+      "id": "Markdig",
+      "license": "BSD-2-Clause",
+      "scope": "runtime",
+      "version": "1.6.0",
+      "source": "https://github.com/xoofx/markdig/tree/8b4ffd59be3c5d7e80b5c097ec384e7c583ceb0f",
+      "texts": [
+        "licenses/texts/Markdig-BSD-2-Clause.txt"
+      ]
+    },
+    {
+      "id": "cubiomes",
+      "license": "MIT",
+      "scope": "runtime",
+      "version": "53b86c8bee85806347d3051b2f43d7ca206f7aba + btree215.h (ca9fcb4e2b4f29a88b15a19fe1f00a73bf503ec2)",
+      "source": "https://github.com/Cubitect/cubiomes/tree/53b86c8bee85806347d3051b2f43d7ca206f7aba",
+      "texts": ["licenses/texts/cubiomes-MIT.txt"]
+    },
+    {
+      "id": "Tomlyn",
+      "license": "BSD-2-Clause",
+      "scope": "runtime",
+      "version": "2.11.2",
+      "source": "https://github.com/xoofx/Tomlyn/tree/fcfe30f3887390cefb45a7c29adf8d2d79b137b9",
+      "texts": [
+        "licenses/texts/Tomlyn-BSD-2-Clause.txt"
+      ]
+    },
+    {
+      "id": "Newtonsoft.Json",
+      "license": "MIT",
+      "scope": "runtime",
+      "version": "13.0.3",
+      "source": "https://github.com/JamesNK/Newtonsoft.Json/tree/0a2e291c0d9c0c7675d445703e51750363a549ef",
+      "texts": [
+        "licenses/texts/Newtonsoft.Json-MIT.txt"
+      ]
+    },
+    {
+      "id": "Ookii.Dialogs.Wpf",
+      "license": "BSD-3-Clause",
+      "scope": "runtime",
+      "version": "5.0.1",
+      "source": "https://github.com/ookii-dialogs/ookii-dialogs-wpf/tree/edf9e7a07044ba72d69da9f41b52dd7964e79125",
+      "texts": [
+        "licenses/texts/Ookii.Dialogs-BSD-3-Clause.txt"
+      ]
+    },
+    {
+      "id": "NAudio",
+      "license": "MS-PL",
+      "scope": "runtime; inherited DLL",
+      "version": "1.7.3.0",
+      "source": "https://github.com/naudio/NAudio/blob/f98664ba3d5966a736dd5cf45329e542be5fece8/license.txt",
+      "texts": [
+        "licenses/texts/NAudio-Ms-PL.txt"
+      ]
+    },
+    {
+      "id": "CacheCow",
+      "license": "MIT",
+      "scope": "runtime; Client, Client.FileStore, Common",
+      "version": "2.13.1.0",
+      "source": "https://github.com/aliostad/CacheCow/tree/d979a288f2ae8b32336b9d9067ecc197223a3d39",
+      "runtimeNames": [
+        "CacheCow.Client",
+        "CacheCow.Client.FileStore",
+        "CacheCow.Common"
+      ],
+      "texts": [
+        "licenses/texts/CacheCow-MIT.txt"
+      ]
+    },
+    {
+      "id": "ThrottleDebounce",
+      "license": "Apache-2.0",
+      "scope": "runtime",
+      "version": "2.0.2",
+      "source": "https://github.com/Aldaviva/ThrottleDebounce/tree/1c11c61abc41eddc2ea8107d0dd0800eb73d56b9",
+      "texts": [
+        "licenses/texts/ThrottleDebounce-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "Imazen.WebP",
+      "license": "MIT",
+      "scope": "runtime; managed wrapper",
+      "version": "10.0.1.0",
+      "source": "https://github.com/imazen/libwebp-net",
+      "texts": [
+        "licenses/texts/Imazen.WebP-MIT.txt"
+      ]
+    },
+    {
+      "id": "libwebp",
+      "license": "BSD-3-Clause AND LicenseRef-WebP-Patent-Grant",
+      "scope": "embedded native libwebp64.dll; exact version not recorded",
+      "source": "https://github.com/webmproject/libwebp",
+      "texts": [
+        "licenses/texts/libwebp-COPYING.txt",
+        "licenses/texts/libwebp-PATENTS.txt"
+      ]
+    },
+    {
+      "id": "Java Launch Wrapper",
+      "license": "MIT",
+      "scope": "embedded JavaWrapper.jar and its libjlw native payloads",
+      "version": "libjlw payloads identify 1.4.4",
+      "source": "https://github.com/00ll00/java_launch_wrapper",
+      "texts": [
+        "licenses/texts/Java-Launch-Wrapper-MIT.txt"
+      ]
+    },
+    {
+      "id": "LWJGL Unsafe Agent",
+      "license": "Apache-2.0",
+      "scope": "embedded LwjglUnsafeAgent.jar",
+      "source": "https://github.com/HMCL-dev/lwjgl-unsafe-agent",
+      "texts": [
+        "licenses/texts/LWJGL-Unsafe-Agent-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "HMCL Transformer Discovery Service",
+      "license": "GPL-3.0-or-later WITH LicenseRef-HMCL-Additional-Terms",
+      "scope": "embedded transformer.jar, extracted Java component",
+      "source": "https://github.com/HMCL-dev/HMCL/tree/main/minecraft/libraries/HMCLTransformerDiscoveryService",
+      "texts": [
+        "licenses/texts/HMCL-GPL-3.0-with-additional-terms.txt"
+      ],
+      "pending": "Exact corresponding source for the inherited 2020-05-03 binary must be identified; the current source link alone is not a version match."
+    },
+    {
+      "id": "System.Net.Http.Formatting",
+      "license": "LicenseRef-Microsoft-NET-Library-EULA",
+      "scope": "runtime; Microsoft.AspNet.WebApi.Client binary terms",
+      "version": "5.2.9.0",
+      "source": "https://www.nuget.org/packages/Microsoft.AspNet.WebApi.Client/5.2.9",
+      "texts": [
+        "licenses/texts/Microsoft-NET-Library-EULA.txt"
+      ]
+    },
+    {
+      "id": "System.Runtime.Caching",
+      "license": "MIT",
+      "scope": "runtime",
+      "version": "10.0.0",
+      "source": "https://www.nuget.org/packages/System.Runtime.Caching/10.0.0",
+      "texts": [
+        "licenses/texts/Dotnet-runtime-MIT.txt",
+        "licenses/texts/System.Runtime.Caching-THIRD-PARTY-NOTICES.txt"
+      ]
+    },
+    {
+      "id": ".NET host/bundle reader",
+      "license": "MIT",
+      "scope": "apphost and selectively adapted bundle identity reader",
+      "version": "runtime 6aa72daa24f66c01c3d7b6a32519e9d21396deec",
+      "source": "https://github.com/dotnet/runtime/tree/6aa72daa24f66c01c3d7b6a32519e9d21396deec",
+      "texts": [
+        "licenses/texts/Dotnet-runtime-MIT.txt"
+      ]
+    },
+    {
+      "id": "Microsoft Reference Source",
+      "license": "MIT",
+      "scope": "shadow/path/compatibility reference and adapted fragments",
+      "source": "https://github.com/microsoft/referencesource",
+      "texts": [
+        "licenses/texts/Microsoft-Reference-Source-MIT.txt"
+      ]
+    },
+    {
+      "id": "CoreCLR numeric conversion",
+      "license": "MIT",
+      "scope": "adapted LegacyPackMetadataNumberParser.cs; attribution also retained in source",
+      "version": "abbb8f685929c7aeaa087dae46fedc1bc2af4b17",
+      "source": "https://github.com/dotnet/coreclr/tree/abbb8f685929c7aeaa087dae46fedc1bc2af4b17",
+      "texts": [
+        "licenses/texts/Dotnet-runtime-MIT.txt"
+      ]
+    },
+    {
+      "id": "ClipboardInterceptor / uye",
+      "license": "Apache-2.0",
+      "scope": "file-specific Apache grant; not the whole MAA project",
+      "source": "https://github.com/DDZmumo/PCL-Living-Fork/blob/f4aa0fae62c3ee8af24c81e61844c8fdd13c8983/Plain%20Craft%20Launcher%202/Controls/Behaviors/ClipboardInterceptor.vb",
+      "texts": [
+        "licenses/texts/ClipboardInterceptor-permission.txt",
+        "licenses/texts/MeloongCore-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "Tabler Icons",
+      "license": "MIT",
+      "scope": "keyboard.svg and file-export.svg only",
+      "version": "ed177a085b652fe04ec4f37ced867c94621e7840",
+      "source": "https://github.com/tabler/tabler-icons/tree/ed177a085b652fe04ec4f37ced867c94621e7840",
+      "texts": [
+        "licenses/texts/Tabler-Icons-MIT.txt"
+      ]
+    },
+    {
+      "id": "PolySharp",
+      "license": "MIT",
+      "scope": "build-time generator; generated compatibility code",
+      "version": "1.15.0",
+      "source": "https://github.com/Sergio0694/PolySharp/tree/02753db24d9685e54db06739eb63183d86eb5b62",
+      "texts": [
+        "licenses/texts/PolySharp-MIT.txt"
+      ]
+    },
+    {
+      "id": "PCLLF.MMCC.Core",
+      "license": "MPL-2.0",
+      "scope": "original independent MMC component, patch and launch-definition semantic core; host and inherited sources retain their existing scope",
+      "source": "https://github.com/DDZmumo/PCL-Living-Fork/tree/main/PCLLF.MMCC.Core",
+      "texts": [
+        "PCLLF.MMCC.Core/LICENSE"
+      ]
+    },
+    {
+      "id": "PCLLF.Agent.Core",
+      "license": "MPL-2.0",
+      "scope": "original independent embedded C# agent harness core, multi-root workspace guard, and launcher toolchains",
+      "source": "https://github.com/DDZmumo/PCL-Living-Fork/tree/main/PCLLF.Agent.Core",
+      "texts": [
+        "PCLLF.Agent.Core/LICENSE"
+      ]
+    },
+    {
+      "id": "Microsoft Agent Framework",
+      "license": "MIT",
+      "scope": "runtime; embedded agent harness runtime and provider adapters",
+      "version": "1.29.0",
+      "source": "https://github.com/microsoft/agent-framework",
+      "runtimeNames": [
+        "Microsoft.Agents.AI",
+        "Microsoft.Agents.AI.Abstractions",
+        "Microsoft.Agents.AI.Anthropic",
+        "Microsoft.Agents.AI.Harness",
+        "Microsoft.Agents.AI.OpenAI"
+      ],
+      "texts": [
+        "licenses/texts/Microsoft-Agent-Framework-MIT.txt"
+      ]
+    },
+    {
+      "id": "Microsoft.Extensions.AI and .NET Extensions",
+      "license": "MIT",
+      "scope": "runtime; unified IChatClient abstractions and .NET extension libraries",
+      "version": "10.0.10–11.1.0",
+      "source": "https://github.com/dotnet/extensions",
+      "runtimeNames": [
+        "Microsoft.Extensions.AI",
+        "Microsoft.Extensions.AI.Abstractions",
+        "Microsoft.Extensions.AI.Evaluation",
+        "Microsoft.Extensions.AI.OpenAI",
+        "Microsoft.Extensions.Caching.Abstractions",
+        "Microsoft.Extensions.Compliance.Abstractions",
+        "Microsoft.Extensions.Configuration.Abstractions",
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.Diagnostics.Abstractions",
+        "Microsoft.Extensions.FileProviders.Abstractions",
+        "Microsoft.Extensions.FileSystemGlobbing",
+        "Microsoft.Extensions.Hosting.Abstractions",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.ObjectPool",
+        "Microsoft.Extensions.Options",
+        "Microsoft.Extensions.Primitives",
+        "Microsoft.Extensions.VectorData.Abstractions",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Memory.Data",
+        "System.Numerics.Tensors"
+      ],
+      "texts": [
+        "licenses/texts/Dotnet-runtime-MIT.txt"
+      ]
+    },
+    {
+      "id": "Microsoft.ML.Tokenizers",
+      "license": "MIT",
+      "scope": "runtime; token counting for context window compaction",
+      "version": "2.0.0",
+      "source": "https://github.com/dotnet/machinelearning",
+      "texts": [
+        "licenses/texts/Microsoft.ML.Tokenizers-MIT.txt"
+      ]
+    },
+    {
+      "id": "System.ClientModel",
+      "license": "MIT",
+      "scope": "runtime; HTTP client pipeline for OpenAI SDK",
+      "version": "1.17.0",
+      "source": "https://github.com/Azure/azure-sdk-for-net",
+      "texts": [
+        "licenses/texts/Azure-SDK-for-NET-MIT.txt"
+      ]
+    },
+    {
+      "id": "OpenAI",
+      "license": "MIT",
+      "scope": "runtime; OpenAI and OpenAI-compatible provider client",
+      "version": "2.15.0",
+      "source": "https://github.com/openai/openai-dotnet",
+      "texts": [
+        "licenses/texts/OpenAI-DotNet-MIT.txt"
+      ]
+    },
+    {
+      "id": "Anthropic",
+      "license": "MIT AND Apache-2.0",
+      "scope": "runtime; Anthropic Messages API client (NuGet 12.53.0 declares MIT; upstream repository carries Apache-2.0 LICENSE)",
+      "version": "12.53.0",
+      "source": "https://github.com/anthropics/anthropic-sdk-csharp",
+      "texts": [
+        "licenses/texts/Anthropic-DotNet-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "ModelContextProtocol",
+      "license": "Apache-2.0",
+      "scope": "runtime; Model Context Protocol C# SDK",
+      "version": "2.4.1",
+      "source": "https://github.com/modelcontextprotocol/csharp-sdk",
+      "runtimeNames": [
+        "ModelContextProtocol",
+        "ModelContextProtocol.Core"
+      ],
+      "texts": [
+        "licenses/texts/ModelContextProtocol-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "Google.Protobuf",
+      "license": "BSD-3-Clause",
+      "scope": "runtime; transitive serialization dependency",
+      "version": "3.30.2",
+      "source": "https://github.com/protocolbuffers/protobuf",
+      "texts": [
+        "licenses/texts/Google-Protobuf-BSD-3-Clause.txt"
+      ]
+    },
+    {
+      "id": "Lobe Icons",
+      "license": "MIT",
+      "scope": "official AI provider SVG vector paths embedded in modern/Main/Glass/GlassAgentBrandIcons.cs (DeepSeek, OpenAI, Claude, Gemini, Qwen, Zhipu/GLM, Kimi, MiniMax, Doubao, Grok, SiliconCloud, OpenRouter, Ollama)",
+      "source": "https://github.com/lobehub/lobe-icons",
+      "texts": [
+        "licenses/texts/lobe-icons-MIT.txt"
+      ]
+    }
+  ],
+  "designReferences": [
+    {
+      "id": "Symbio Skin Library",
+      "author": "过氧化氢（@Hydrogen-Peroxide）",
+      "scope": "WPF 皮肤库的文件格式和功能设计",
+      "source": "https://github.com/Hydrogen-Peroxide/Sybmio-Skin-Library",
+      "license": "MPL-2.0",
+      "licenseUrl": "https://github.com/Hydrogen-Peroxide/Sybmio-Skin-Library/blob/main/LICENSE"
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "Forge installer bootstrapper",
+      "files": [
+        "Plain Craft Launcher 2/Resources/forge-installer.jar"
+      ],
+      "source": "https://github.com/bangbang93/forge-install-bootstrapper",
+      "reason": "The upstream root and inherited JAR do not contain an explicit license. Preserve credit and obtain the applicable grant/version evidence; do not label it MPL."
+    },
+    {
+      "id": "PCL English font",
+      "files": [
+        "modern/Main/Resources/Font.ttf"
+      ],
+      "source": "https://github.com/Meloong-Git/PCL",
+      "reason": "Inherited bytes match the original resource; the name table has no copyright/license fields. Keep as inherited PCL asset pending font-specific provenance."
+    },
+    {
+      "id": "DragHelper article",
+      "files": [
+        "modern/Main/Modules/ThirdParty/DragHelper.cs",
+        "PCLCS/Startup/LegacyWindowDragNative.cs"
+      ],
+      "source": "https://blog.csdn.net/simpleman2000/article/details/140952294",
+      "reason": "Attribution is retained; the article could not be retrieved to verify its applicable code terms. No new license is inferred."
+    },
+    {
+      "id": "Iconfont assets",
+      "source": "https://www.iconfont.cn/",
+      "reason": "A platform homepage is not a per-icon license. Existing attribution remains; creator/project-level grants need identification."
+    },
+    {
+      "id": "iconmonstr assets",
+      "source": "https://iconmonstr.com/license/",
+      "reason": "Custom asset terms, not an OSI open-source license; retain the agreement link and exclude from MPL. Exact acquisition/version evidence remains external."
+    },
+    {
+      "id": "Inherited/new artwork and help assets",
+      "files": [
+        "modern/Main/Images",
+        "Plain Craft Launcher 2/Resources/Help.zip"
+      ],
+      "source": "NOTICE.md",
+      "reason": "Do not treat all images, avatars, Minecraft assets or help content as MPL code. Preserve original PCL/Mojang/creator attributions and record individual grants for new art."
+    }
+  ]
+}

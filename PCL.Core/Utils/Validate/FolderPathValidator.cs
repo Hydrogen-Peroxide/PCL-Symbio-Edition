@@ -1,21 +1,22 @@
 using System;
 using System.IO;
+using System.Linq;
 using FluentValidation;
-using FluentValidation.Results;
 using PCL.Core.Utils.Exts;
 
 namespace PCL.Core.Utils.Validate;
 
-public class FolderPathValidator(bool useMinecraftCharCheck) : FileSystemValidator
+public class FolderPathValidator : FileSystemValidator
 {
-    public bool UseMinecraftCharCheck { get; set; } = useMinecraftCharCheck;
+    public bool UseMinecraftCharCheck { get; set; }
 
     public FolderPathValidator() : this(true)
     {
     }
 
-    private void _BuildRules()
+    public FolderPathValidator(bool useMinecraftCharCheck)
     {
+        UseMinecraftCharCheck = useMinecraftCharCheck;
         RuleFor(x => x)
             .NotEmpty().WithMessage("输入内容不能为空！")
             .Must(x => !x.EndsWith(' ')).WithMessage("文件夹名不能以空格结尾！")
@@ -36,7 +37,9 @@ public class FolderPathValidator(bool useMinecraftCharCheck) : FileSystemValidat
             })
             .Custom((fileName, context) => 
             {
-                var reservedWord = CheckReservedWord(fileName, []);
+                var dot = fileName.IndexOf('.');
+                var stem = dot < 0 ? fileName : fileName[..dot];
+                var reservedWord = CheckReservedWord(stem.TrimEnd(' ').ToUpperInvariant(), []);
                 if (reservedWord is not null)
                 {
                     context.AddFailure($"文件夹名不可为 {reservedWord}！");
@@ -46,12 +49,6 @@ public class FolderPathValidator(bool useMinecraftCharCheck) : FileSystemValidat
             .OverridePropertyName("PathSegments");
     }
     
-    protected override bool PreValidate(ValidationContext<string> context, ValidationResult result)
-    {
-        _BuildRules();
-        return base.PreValidate(context, result);
-    }
-    
     private static string[] _GetSubPaths(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -59,9 +56,11 @@ public class FolderPathValidator(bool useMinecraftCharCheck) : FileSystemValidat
             return [];
         }
         
-        var fullPath = new DirectoryInfo(path).FullName;
-        return fullPath[Path.GetPathRoot(fullPath)!.Length..]
-            .TrimEnd(Path.DirectorySeparatorChar)
-            .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        // Windows 会把以 AUX 等设备名结尾的路径规范化成设备根路径，必须先检查原始分段。
+        var rootLength = Path.GetPathRoot(path)!.Length;
+        return path[rootLength..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
+            .Where(segment => segment is not ("." or ".."))
+            .ToArray();
     }
 }

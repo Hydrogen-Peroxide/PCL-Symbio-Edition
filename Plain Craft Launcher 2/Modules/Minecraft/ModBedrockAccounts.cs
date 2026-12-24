@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Windows.Media.Imaging;
 using PCL.Core.Utils.Secret;
 
 namespace PCL;
@@ -14,8 +17,14 @@ namespace PCL;
 internal static class ModBedrockAccounts
 {
     private static readonly object Sync = new();
+    private static readonly HttpClient AvatarHttp = new()
+    {
+        Timeout = TimeSpan.FromSeconds(10),
+        MaxResponseContentBufferSize = 2 * 1024 * 1024
+    };
     private static List<Entry>? accounts;
     private static string? activeXuid;
+    internal static event Action<Entry>? AvatarChanged;
 
     /// <summary>单个基岩版账号。令牌一律加密后落盘。</summary>
     internal sealed class Entry
@@ -25,6 +34,11 @@ internal static class ModBedrockAccounts
         [JsonPropertyName("gamertag")] public string Gamertag { get; set; } = "";
 
         [JsonPropertyName("avatar_url")] public string AvatarUrl { get; set; } = "";
+
+        internal volatile BitmapSource? Avatar;
+        internal bool AvatarLoading;
+        internal DateTimeOffset RetryAvatarAfter;
+        internal BLoaderXUserBridge.Session? PendingAvatarRefresh;
 
         /// <summary>EncryptHelper 加密后的 refresh_token；为空表示只能使用缓存会话。</summary>
         [JsonPropertyName("refresh_token")]
@@ -66,7 +80,7 @@ internal static class ModBedrockAccounts
         get
         {
             EnsureLoaded();
-            return accounts!;
+            lock (Sync) return accounts!.ToArray();
         }
     }
 
@@ -75,7 +89,7 @@ internal static class ModBedrockAccounts
         get
         {
             EnsureLoaded();
-            return activeXuid;
+            lock (Sync) return activeXuid;
         }
     }
 
@@ -84,7 +98,7 @@ internal static class ModBedrockAccounts
         get
         {
             EnsureLoaded();
-            return accounts!.FirstOrDefault(x => x.Xuid == activeXuid) ?? accounts!.FirstOrDefault();
+            lock (Sync) return accounts!.FirstOrDefault(x => x.Xuid == activeXuid) ?? accounts!.FirstOrDefault();
         }
     }
 
@@ -92,7 +106,6 @@ internal static class ModBedrockAccounts
 
     private static void EnsureLoaded()
     {
-        if (accounts is not null) return;
         lock (Sync)
         {
             if (accounts is not null) return;
@@ -162,27 +175,128 @@ internal static class ModBedrockAccounts
         return entry;
     }
 
-    /// <summary>头像缺失时用当前有效会话向 Xbox 查询并保存游戏头像地址。</summary>
-    internal static async Task EnsureAvatarAsync(Entry entry, BLoaderXUserBridge.Session session,
-        CancellationToken cancellationToken = default)
+    internal static void QueueAvatar(Entry entry, BLoaderXUserBridge.Session? session = null, bool refresh = false)
     {
-        if (!string.IsNullOrWhiteSpace(entry.AvatarUrl)) return;
+        var path = AvatarPath(entry);
+        if (path is null) return;
+        lock (Sync)
+        {
+            if (accounts?.Contains(entry) != true) return;
+            if (entry.AvatarLoading)
+            {
+                if (refresh) entry.PendingAvatarRefresh = session;
+                return;
+            }
+            if (!refresh && (entry.Avatar is not null || DateTimeOffset.UtcNow < entry.RetryAvatarAfter)) return;
+            entry.AvatarLoading = true;
+        }
+        _ = Task.Run(() => LoadAvatarAsync(entry, path, session, refresh));
+    }
+
+    private static string? AvatarPath(Entry entry) =>
+        entry.Xuid.Length <= 20 && ulong.TryParse(entry.Xuid, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+            ? Path.Combine(ModBase.pathAppdataConfig, "XboxAvatars", entry.Xuid + ".img") : null;
+
+    private static async Task LoadAvatarAsync(Entry entry, string path, BLoaderXUserBridge.Session? session, bool refresh)
+    {
         try
         {
-            var avatarUrl = await BLoaderXUserLogin.GetGameDisplayPicAsync(session, cancellationToken)
-                .ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(avatarUrl)) return;
+            if (entry.Avatar is null && File.Exists(path))
+            {
+                try
+                {
+                    using var cached = File.OpenRead(path);
+                    if (PublishAvatar(entry, DecodeAvatar(cached)) && !refresh) return;
+                }
+                catch (Exception ex) when (ex is IOException or FormatException or NotSupportedException)
+                {
+                    ModBase.Log(ex, "[Bedrock] 读取 Xbox 头像缓存失败", ModBase.LogLevel.Debug);
+                }
+            }
 
+            var url = entry.AvatarUrl;
+            session ??= BLoaderXUserBridge.CurrentSession is { } current && current.XblXuid == entry.Xuid
+                ? current : ReadCachedSession(entry);
+            if (session is { } profileSession && profileSession.XblXuid == entry.Xuid &&
+                long.TryParse(profileSession.XblTokenExpiryEpoch, out var expires) &&
+                expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    url = await BLoaderXUserLogin.GetGameDisplayPicAsync(profileSession, timeout.Token)
+                        .ConfigureAwait(false) ?? url;
+                }
+                catch (Exception ex)
+                {
+                    ModBase.Log(ex, "[Bedrock] 查询 Xbox 头像地址失败", ModBase.LogLevel.Debug);
+                }
+            }
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
+
+            var bytes = await AvatarHttp.GetByteArrayAsync(uri).ConfigureAwait(false);
+            using var stream = new MemoryStream(bytes);
+            var image = DecodeAvatar(stream);
             lock (Sync)
             {
-                entry.AvatarUrl = avatarUrl;
-                Save();
+                if (accounts?.Contains(entry) != true) return;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllBytes(path + ".tmp", bytes);
+                    File.Move(path + ".tmp", path, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    ModBase.Log(ex, "[Bedrock] 缓存 Xbox 头像失败", ModBase.LogLevel.Debug);
+                }
+                if (entry.AvatarUrl != url)
+                {
+                    entry.AvatarUrl = url;
+                    Save();
+                }
             }
+            PublishAvatar(entry, image);
         }
         catch (Exception ex)
         {
-            ModBase.Log(ex, $"[Bedrock] 获取账号 {entry.Gamertag} 的 Xbox 头像失败", ModBase.LogLevel.Debug);
+            ModBase.Log(ex, "[Bedrock] 下载 Xbox 头像失败", ModBase.LogLevel.Debug);
         }
+        finally
+        {
+            BLoaderXUserBridge.Session? pending;
+            lock (Sync)
+            {
+                entry.RetryAvatarAfter = DateTimeOffset.UtcNow.AddMinutes(1);
+                entry.AvatarLoading = false;
+                pending = entry.PendingAvatarRefresh;
+                entry.PendingAvatarRefresh = null;
+            }
+            if (pending is not null) QueueAvatar(entry, pending, refresh: true);
+        }
+    }
+
+    private static BitmapSource DecodeAvatar(Stream stream)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 128;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    private static bool PublishAvatar(Entry entry, BitmapSource image)
+    {
+        lock (Sync)
+        {
+            if (accounts?.Contains(entry) != true) return false;
+            entry.Avatar = image;
+        }
+        AvatarChanged?.Invoke(entry);
+        return true;
     }
 
     /// <summary>切换当前使用的账号；返回该账号可用的会话（必要时自动续期）。</summary>
@@ -206,7 +320,20 @@ internal static class ModBedrockAccounts
         EnsureLoaded();
         lock (Sync)
         {
+            var entry = accounts!.FirstOrDefault(x => x.Xuid == xuid);
             accounts!.RemoveAll(x => x.Xuid == xuid);
+            if (entry is not null && AvatarPath(entry) is { } path)
+            {
+                try
+                {
+                    File.Delete(path);
+                    File.Delete(path + ".tmp");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    ModBase.Log(ex, "[Bedrock] 清理 Xbox 头像缓存失败", ModBase.LogLevel.Debug);
+                }
+            }
             if (activeXuid == xuid)
                 activeXuid = accounts.FirstOrDefault()?.Xuid;
             Save();
@@ -243,7 +370,7 @@ internal static class ModBedrockAccounts
         if (BLoaderXUserBridge.CurrentSession is { } live &&
             live.XblXuid == entry.Xuid && IsUsable(live))
         {
-            await EnsureAvatarAsync(entry, live, cancellationToken);
+            QueueAvatar(entry, live);
             return live;
         }
 
@@ -251,7 +378,7 @@ internal static class ModBedrockAccounts
         if (cached is not null && IsUsable(cached))
         {
             BLoaderXUserBridge.SetSession(cached);
-            await EnsureAvatarAsync(entry, cached, cancellationToken);
+            QueueAvatar(entry, cached);
             return cached;
         }
 
@@ -261,8 +388,7 @@ internal static class ModBedrockAccounts
         if (!string.IsNullOrWhiteSpace(refreshToken))
         {
             var refreshed = await BLoaderXUserLogin.RefreshAsync(refreshToken, cancellationToken);
-            SaveLogin(refreshed);
-            await EnsureAvatarAsync(entry, refreshed.Session, cancellationToken);
+            QueueAvatar(SaveLogin(refreshed), refreshed.Session);
             return refreshed.Session;
         }
 
@@ -271,8 +397,7 @@ internal static class ModBedrockAccounts
         if (credential is not null)
         {
             var renewed = await BLoaderXUserLogin.RenewXstsAsync(credential, cancellationToken);
-            SaveLogin(renewed);
-            await EnsureAvatarAsync(entry, renewed.Session, cancellationToken);
+            QueueAvatar(SaveLogin(renewed), renewed.Session);
             return renewed.Session;
         }
 

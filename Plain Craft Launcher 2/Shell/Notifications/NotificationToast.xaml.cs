@@ -21,6 +21,8 @@ public partial class NotificationToast
     private readonly DispatcherTimer countdown = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(32) };
     private readonly Stopwatch elapsed = new();
     private readonly TranslateTransform _offset = new();
+    private readonly ScaleTransform _stretch = new();
+    private readonly RectangleGeometry _frameClip = new() { RadiusX = 8, RadiusY = 8 };
     private double durationMs;
     private double remainingMs;
     private double targetHeight;
@@ -36,6 +38,9 @@ public partial class NotificationToast
     {
         InitializeComponent();
         RenderTransform = _offset;
+        ToastBody.RenderTransformOrigin = new Point(0, .5);
+        ToastBody.RenderTransform = _stretch;
+        Frame.Clip = _frameClip;
         countdown.Tick += UpdateCountdown;
         DismissAction.Click += (_, _) => Dismiss();
         PreviewMouseLeftButtonDown += DragPressed;
@@ -99,6 +104,7 @@ public partial class NotificationToast
             _offset.Y = -16 * (1 - value);
             Height = targetHeight * Math.Clamp(value, 0, 1);
         }, SymbioMotion.Pop);
+        SwingIcon();
         RestartCountdown();
     }
 
@@ -110,8 +116,17 @@ public partial class NotificationToast
         SymbioMotion.Fade(this, Opacity, immediate: true);
         FinishEntrance();
         if (MotionPreferences.AllowsAnimation) MoveX(-6, immediate: true);
+        RelaxStretch();
         MoveX(0);
+        SwingIcon();
         RestartCountdown();
+    }
+
+    private void SwingIcon()
+    {
+        if (!MotionPreferences.AllowsAnimation || ModAnimation.AniExitsAnyControl()) return;
+        SymbioMotion.SpringRotate(SeverityIcon, -20, immediate: true);
+        SymbioMotion.SpringRotate(SeverityIcon, 0, new SpringParameters(.33, .42));
     }
 
     private void FinishEntrance() => SymbioMotion.Reveal(this, true, _ =>
@@ -135,6 +150,7 @@ public partial class NotificationToast
         if (IsMouseCaptured) ReleaseMouseCapture();
         PauseCountdown();
         SymbioMotion.Fade(this, Opacity, immediate: true);
+        RelaxStretch();
         if (slideRight) MoveX(_offset.X + 60);
         var startOpacity = Math.Max(.001, Opacity);
         var startHeight = double.IsFinite(Height) ? Height : ActualHeight;
@@ -181,7 +197,7 @@ public partial class NotificationToast
         CountdownScale.ScaleX = durationMs == 0 ? 0 : Math.Clamp(timeLeft / durationMs, 0, 1);
 
     private void ClipToSurface(object sender, SizeChangedEventArgs e) =>
-        Frame.Clip = new RectangleGeometry(new Rect(Frame.RenderSize), 8, 8);
+        _frameClip.Rect = new Rect(e.NewSize);
 
     private void OnThemeChanged(bool dark, ColorTheme theme) => RefreshPalette();
     private void OnColorThemeChanged(ColorTheme theme) => RefreshPalette();
@@ -306,6 +322,7 @@ public partial class NotificationToast
         var x = _offset.X;
         FinishEntrance();
         MoveX(x, immediate: true);
+        SymbioMotion.Stop(ToastBody, "toastStretch");
         SymbioMotion.Fade(this, GetDragOpacity(x), immediate: true);
         _dragStartTranslateX = x;
 
@@ -319,7 +336,20 @@ public partial class NotificationToast
         var newX = _dragStartTranslateX + ApplyDragResistance(delta);
         _offset.X = newX;
         Opacity = GetDragOpacity(newX);
+        var stretch = MotionPreferences.AllowsAnimation
+            ? Math.Clamp(newX / Math.Max(ActualWidth, 1), 0, 1) * .14
+            : 0;
+        ApplyStretch(1 + stretch);
     }
+
+    private void ApplyStretch(double value)
+    {
+        _stretch.ScaleX = value;
+        _stretch.ScaleY = 1 - (value - 1) * .65;
+    }
+
+    private void RelaxStretch() => SymbioMotion.Spring(ToastBody, "toastStretch", () => _stretch.ScaleX, ApplyStretch,
+        1, SymbioMotion.Pop);
 
     private void ReturnFromDrag()
     {
@@ -333,6 +363,7 @@ public partial class NotificationToast
         }
 
         MoveX(0);
+        RelaxStretch();
         SymbioMotion.Fade(this, 1);
         ResumeCountdown();
     }

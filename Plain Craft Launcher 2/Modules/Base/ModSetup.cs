@@ -16,6 +16,12 @@ namespace PCL;
 
 public class ModSetup
 {
+    private static void ApplyMotionPreferences(bool lowUsage, bool disableMotion)
+    {
+        MotionPreferences.SetDisableAllMotion(lowUsage || disableMotion);
+        if (lowUsage || disableMotion) ButtonRipple.StopActiveRipples();
+    }
+
     internal static event Action? AppearanceOptionsChanged;
     internal static event Action? LaunchLogVisibilityChanged;
     internal static event Action<int>? LaunchMemoryChanged;
@@ -49,6 +55,13 @@ public class ModSetup
             e => UiLauncherTransparent((int)e.Value!)));
         Config.Preference.Theme.ThemeSelectedConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => UiLauncherTheme((int)e.Value!)));
+        var shellColorObserver = new ConfigObserver(ConfigEvent.Changed, _ =>
+        {
+            ModMain.frmMain?.RefreshShell();
+            NotifyAppearanceOptions();
+        });
+        Config.Preference.Theme.ShellColorSchemeConfig.Observe(shellColorObserver);
+        Config.Preference.Theme.ShellCustomColorConfig.Observe(shellColorObserver);
         Config.Preference.Background.BackgroundColorfulConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => UiBackgroundColorful((bool)e.Value!)));
         Config.Preference.LockWindowSizeConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
@@ -71,7 +84,13 @@ public class ModSetup
             e => UiFont((string)(e.Value ?? ""))));
 
         // UI - Homepage
-        Config.Preference.Homepage.TypeConfig.Observe(new ConfigObserver(ConfigEvent.Changed, _ => NotifyAppearanceOptions()));
+        Config.Preference.Homepage.TypeConfig.Observe(new ConfigObserver(ConfigEvent.Changed, _ =>
+        {
+            NotifyAppearanceOptions();
+            HomepageContent.NotifySettingsChanged();
+        }));
+        Config.Preference.Homepage.SelectedPresetConfig.Observe(new ConfigObserver(ConfigEvent.Changed, _ => HomepageContent.NotifySettingsChanged()));
+        Config.Preference.Homepage.CustomUrlConfig.Observe(new ConfigObserver(ConfigEvent.Changed, _ => HomepageContent.NotifySettingsChanged()));
         States.Hint.UntrustedHomepageConfig.Observe(new ConfigObserver(ConfigEvent.Changed, _ => NotifyAppearanceOptions()));
 
         // UI - Blur
@@ -99,6 +118,21 @@ public class ModSetup
             e => SystemDebugAnim((int)e.Value!)));
         Config.System.AnimationFpsLimitConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => MotionPreferences.FrameRateLimit = Math.Clamp((int)e.Value!, 0, 239) + 1));
+        Config.Preference.DisableAllMotionConfig.Observe(new ConfigObserver(ConfigEvent.Changed, e =>
+            ApplyMotionPreferences(Config.Preference.LowUsageMode, e.Value is true)));
+        Config.Preference.LowUsageModeConfig.Observe(new ConfigObserver(ConfigEvent.Changed, e =>
+        {
+            ModBase.RunInUi(() =>
+            {
+                bool lowUsage = e.Value is true;
+                ApplyMotionPreferences(lowUsage, Config.Preference.DisableAllMotion);
+                if (ModMain.frmMain is null) return;
+                ModMain.frmMain.RefreshShell();
+                ModMain.frmMain.LowUsage?.SetEnabled(lowUsage);
+                if (lowUsage) ModVideoBack.VideoPause();
+                else ModVideoBack.VideoPlay();
+            });
+        }));
         Config.Network.HttpProxy.CustomAddressConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => SystemHttpProxy((string)(e.Value ?? ""))));
         Config.Network.HttpProxy.TypeConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
@@ -169,11 +203,20 @@ public class ModSetup
         // System
         SystemDebugMode(Config.Debug.Enabled);
         SystemDebugAnim(Config.Debug.AnimationSpeed);
-        MotionPreferences.FrameRateLimit = Math.Clamp(Config.System.AnimationFpsLimit, 0, 239) + 1;
+        ApplyMotionPreferences(Config.Preference.LowUsageMode, Config.Preference.DisableAllMotion);
+        MotionPreferences.FrameRateLimit = ReadAnimationFrameRate();
         SystemHttpProxy(Config.Network.HttpProxy.CustomAddress);
         SystemHttpProxyType(Config.Network.HttpProxy.Type);
         SystemHttpProxyCustomUsername(Config.Network.HttpProxy.CustomUsername);
         SystemHttpProxyCustomPassword(Config.Network.HttpProxy.CustomPassword);
+    }
+
+    internal static int ReadAnimationFrameRate()
+    {
+        if (Config.System.AnimationFpsLimitConfig.IsDefault() && !Config.System.DisableHardwareAcceleration &&
+            RenderCapability.Tier > 0)
+            return Math.Min(240, PCL.Core.Utils.OS.WindowInterop.GetPrimaryRefreshRate());
+        return Math.Clamp(Config.System.AnimationFpsLimit, 0, 239) + 1;
     }
 
     #region Launch

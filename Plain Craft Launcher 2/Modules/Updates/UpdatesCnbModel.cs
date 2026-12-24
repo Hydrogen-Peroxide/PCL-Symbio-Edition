@@ -210,7 +210,7 @@ public class UpdatesCnbModel : IUpdateSource
     private CnbManifestVersion? TryFetchManifest(UpdateChannel channel, string fileName)
     {
         // 清单由 CI 同步脚本挂在固定 tag 的 Release 上，地址固定且无需令牌
-        var url = $"https://cnb.cool/{_repo}/-/releases/download/{ManifestTag}/{fileName}";
+        var url = ManifestUrl(_repo, fileName);
         try
         {
             return ParseManifest(_fetch(url));
@@ -222,6 +222,12 @@ public class UpdatesCnbModel : IUpdateSource
             return null;
         }
     }
+
+    internal static string ManifestUrl(string repository, string fileName = "latest.json") =>
+        $"https://cnb.cool/{repository}/-/releases/download/{ManifestTag}/{fileName}";
+
+    internal static string? ReadSampleUrl(string json) =>
+        ParseManifest(json)?.Urls.GetValueOrDefault(UpdateArch.x64);
 
     /// <summary>
     ///     容错解析更新清单。仓库侧可能写入不同字段名，这里兼容常见写法；

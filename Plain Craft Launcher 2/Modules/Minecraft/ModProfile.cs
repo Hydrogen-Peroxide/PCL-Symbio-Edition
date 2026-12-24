@@ -328,6 +328,9 @@ public static class ModProfile
             }
             else
             {
+                // 启动时按列表下标恢复账号，切换或删除档案后原下标可能已经失效。
+                var selectedIndex = profileList.IndexOf(selectedProfile);
+                if (selectedIndex >= 0) lastUsedProfile = selectedIndex;
                 var list = new JsonArray();
                 foreach (var Profile in profileList)
                 {
@@ -644,8 +647,13 @@ public static class ModProfile
     /// <param name="profile">目标档案</param>
     public static void RemoveProfile(McProfile profile)
     {
-        profileList.Remove(profile);
-        lastUsedProfile = default;
+        if (!profileList.Remove(profile)) return;
+        if (ReferenceEquals(selectedProfile, profile))
+        {
+            // 最后一个档案被移除时，启动页用 null 表示未登录。
+            selectedProfile = profileList.FirstOrDefault()!;
+        }
+        if (selectedProfile is null) lastUsedProfile = default;
         SaveProfile();
         HintService.Hint(Lang.Text("Launch.Account.Profile.Deleted"), HintType.Success);
     }

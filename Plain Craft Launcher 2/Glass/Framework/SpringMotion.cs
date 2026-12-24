@@ -14,6 +14,10 @@ namespace PCLLF.Wpf.Motion;
 public static class MotionPreferences {
     private static int frameRateLimit = 60;
     private static double playbackRate = 1;
+    private static int disableAllMotion = -1;
+
+    internal static void SetDisableAllMotion(bool disabled) =>
+        Volatile.Write(ref disableAllMotion, disabled ? 1 : 0);
 
     public static int FrameRateLimit {
         get => Volatile.Read(ref frameRateLimit);
@@ -27,7 +31,13 @@ public static class MotionPreferences {
 
     internal static double FrameInterval => 1d / FrameRateLimit;
 
-    public static bool AllowsAnimation => !PCL.Core.App.Config.Preference.DisableAllMotion &&
+    private static bool IsMotionDisabled => Volatile.Read(ref disableAllMotion) switch {
+        -1 => PCL.Core.App.Config.Preference.LowUsageMode || PCL.Core.App.Config.Preference.DisableAllMotion,
+        0 => false,
+        _ => true
+    };
+
+    public static bool AllowsAnimation => !IsMotionDisabled &&
         PlaybackRate is > 0 and < 200 &&
         SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
 }
@@ -43,8 +53,9 @@ internal struct MotionFrameLimit {
             nextFrame = timestamp;
         }
 
-        if (timestamp + .0005 < nextFrame) return false;
         double interval = 1d / limit;
+        // 渲染回调会略早于理论帧点。容纳少量抖动，并始终沿原时间轴限帧，避免累计偏差。
+        if (timestamp + Math.Min(interval * .2, .003) < nextFrame) return false;
         nextFrame += interval * Math.Max(1d, Math.Floor((timestamp - nextFrame) / interval) + 1d);
         return true;
     }

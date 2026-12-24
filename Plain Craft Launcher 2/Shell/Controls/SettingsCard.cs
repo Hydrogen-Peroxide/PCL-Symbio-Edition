@@ -27,14 +27,13 @@ public class SettingsCard : GlassSurface
     public static readonly DependencyProperty ActionProperty = DependencyProperty.Register(nameof(Action), typeof(object),
         typeof(SettingsCard), new PropertyMetadata(null, (d, e) => ((SettingsCard)d).action.Content = e.NewValue));
     public static readonly DependencyProperty ActionWidthProperty = DependencyProperty.Register(nameof(ActionWidth), typeof(double),
-        typeof(SettingsCard), new PropertyMetadata(double.NaN, (d, e) => ((SettingsCard)d).action.Width = (double)e.NewValue));
+        typeof(SettingsCard), new FrameworkPropertyMetadata(double.NaN, FrameworkPropertyMetadataOptions.AffectsMeasure));
     public static readonly DependencyProperty StackedProperty = DependencyProperty.Register(nameof(Stacked), typeof(bool),
-        typeof(SettingsCard), new PropertyMetadata(false, (d, e) => ((SettingsCard)d).ApplyLayout()));
+        typeof(SettingsCard), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private readonly Grid grid = new();
     private readonly SvgIconControl icon = new() { Width = 20, Height = 20, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly TextBlock header = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    // Fluent descriptions stay short: at most two lines, the full text is in the tooltip.
     private readonly TextBlock description = new()
     {
         FontSize = 12, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 34,
@@ -42,6 +41,7 @@ public class SettingsCard : GlassSurface
     };
     private readonly StackPanel texts = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentPresenter action = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+    private bool? stackedLayout;
 
     public string Header { get => (string)GetValue(HeaderProperty); set => SetValue(HeaderProperty, value); }
     public string Description { get => (string)GetValue(DescriptionProperty); set => SetValue(DescriptionProperty, value); }
@@ -81,7 +81,15 @@ public class SettingsCard : GlassSurface
         grid.Children.Add(texts);
         grid.Children.Add(action);
         Child = grid;
-        ApplyLayout();
+    }
+
+    protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters)
+    {
+        // 玻璃背景层不参与命中测试，子控件未命中时由卡片接收留白和内边距上的点击。
+        var point = hitTestParameters.HitPoint;
+        return Background is not null && new Rect(RenderSize).Contains(point)
+            ? new PointHitTestResult(this, point)
+            : base.HitTestCore(hitTestParameters);
     }
 
     private void ApplyIcon()
@@ -93,30 +101,44 @@ public class SettingsCard : GlassSurface
     private void ApplyDescription()
     {
         description.Text = Description;
-        description.ToolTip = string.IsNullOrWhiteSpace(Description) ? null : Description;
+        // 长说明和多行参数留在提示里，避免一项设置撑满整个页面。
+        description.ToolTip = string.IsNullOrWhiteSpace(Description) ? null : new TextBlock
+        {
+            Text = Description, TextWrapping = TextWrapping.Wrap, MaxWidth = 400
+        };
+        ToolTipService.SetShowDuration(description, 20000);
         description.Visibility = string.IsNullOrWhiteSpace(Description) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ApplyLayout()
+    protected override Size MeasureOverride(Size constraint)
     {
-        // Single-line cards centre their content inside the 68 px minimum height, like WinUI SettingsCard.
-        grid.VerticalAlignment = Stacked ? VerticalAlignment.Top : VerticalAlignment.Center;
-        if (Stacked)
+        var iconWidth = icon.Visibility == Visibility.Collapsed ? 0 : icon.Width + icon.Margin.Left + icon.Margin.Right;
+        var available = Math.Max(0, constraint.Width - Padding.Left - Padding.Right -
+            BorderThickness.Left - BorderThickness.Right - iconWidth);
+        var actionWidth = Math.Min(ActionWidth, available);
+        if (!action.Width.Equals(actionWidth)) action.Width = actionWidth;
+        var trailingWidth = ActionWidth;
+        if (Action is not null && double.IsNaN(trailingWidth) && available < 550 && !Stacked)
         {
-            Grid.SetRow(action, 1);
-            Grid.SetColumn(action, 1);
-            Grid.SetColumnSpan(action, 2);
-            action.Margin = new Thickness(0, 12, 0, 0);
-            action.HorizontalAlignment = HorizontalAlignment.Stretch;
+            action.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            trailingWidth = action.DesiredSize.Width - action.Margin.Left;
         }
-        else
+
+        // 给标题和说明留出可读宽度，并让值较长的输入框在窄页另起一行。
+        var stack = Stacked || (Action is not null && available - trailingWidth - 16 < 132);
+        var alignment = !stack ? HorizontalAlignment.Right
+            : double.IsNaN(ActionWidth) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        if (action.HorizontalAlignment != alignment) action.HorizontalAlignment = alignment;
+        if (stackedLayout != stack)
         {
-            Grid.SetRow(action, 0);
-            Grid.SetColumn(action, 2);
-            Grid.SetColumnSpan(action, 1);
-            action.Margin = new Thickness(16, 0, 0, 0);
-            action.HorizontalAlignment = HorizontalAlignment.Right;
+            stackedLayout = stack;
+            grid.VerticalAlignment = stack ? VerticalAlignment.Top : VerticalAlignment.Center;
+            Grid.SetRow(action, stack ? 1 : 0);
+            Grid.SetColumn(action, stack ? 1 : 2);
+            Grid.SetColumnSpan(action, stack ? 2 : 1);
+            action.Margin = stack ? new Thickness(0, 10, 0, 0) : new Thickness(16, 0, 0, 0);
         }
+        return base.MeasureOverride(constraint);
     }
 }
 
@@ -146,7 +168,7 @@ public class SettingsExpander : StackPanel
     public static readonly DependencyProperty IsExpandedProperty = DependencyProperty.Register(nameof(IsExpanded), typeof(bool),
         typeof(SettingsExpander), new PropertyMetadata(false, (d, e) => ((SettingsExpander)d).ApplyExpanded(true)));
 
-    private readonly SettingsCard card = new() { Margin = new Thickness(0), Cursor = Cursors.Hand };
+    private readonly SettingsCard card = new() { Margin = new Thickness(0), Cursor = Cursors.Hand, Focusable = true };
     private readonly GlassSurface body = new()
     {
         BorderThickness = new Thickness(1, 0, 1, 1), CornerRadius = new CornerRadius(0, 0, 4, 4), Visibility = Visibility.Collapsed,
@@ -164,7 +186,12 @@ public class SettingsExpander : StackPanel
     private readonly SpringMotion chevronMotion;
 
     public static readonly DependencyProperty HeaderProperty = DependencyProperty.Register(nameof(Header), typeof(string),
-        typeof(SettingsExpander), new PropertyMetadata("", (d, e) => ((SettingsExpander)d).card.Header = (string)e.NewValue));
+        typeof(SettingsExpander), new PropertyMetadata("", (d, e) =>
+        {
+            var card = ((SettingsExpander)d).card;
+            card.Header = (string)e.NewValue;
+            System.Windows.Automation.AutomationProperties.SetName(card, card.Header);
+        }));
     public static readonly DependencyProperty DescriptionProperty = DependencyProperty.Register(nameof(Description), typeof(string),
         typeof(SettingsExpander), new PropertyMetadata("", (d, e) => ((SettingsExpander)d).card.Description = (string)e.NewValue));
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(string),
@@ -189,6 +216,13 @@ public class SettingsExpander : StackPanel
         trailing.Children.Add(headerAction);
         trailing.Children.Add(chevron);
         card.Action = trailing;
+        card.SetResourceReference(FocusVisualStyleProperty, "SyFocusVisual");
+        card.KeyDown += (_, e) =>
+        {
+            if (!card.IsKeyboardFocused || e.IsRepeat || e.Key is not (Key.Space or Key.Enter)) return;
+            IsExpanded = !IsExpanded;
+            e.Handled = true;
+        };
         card.MouseLeftButtonUp += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject source && IsInside(source, headerAction)) return;
