@@ -2,7 +2,8 @@
     <PropertyGroup>
         <Nullable>enable</Nullable>
         <TargetFramework>net10.0-windows</TargetFramework>
-        <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+        <TargetLatestRuntimePatch>false</TargetLatestRuntimePatch>
+        <RollForward>LatestPatch</RollForward>
         <OutputType>Library</OutputType>
         <RootNamespace>PCL</RootNamespace>
         <MyType>Custom</MyType>

@@ -115,7 +115,7 @@ PCL SE 与 PCL 官方版没有隶属关系，请不要向官方仓库反馈 PCL 
 
 ## 下载与使用
 
-1. 在 Windows x64 上安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。2.18.1 需要 10.0.16 或更高的 10.0 补丁版本。
+1. 在 Windows x64 上安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。2.18.1 需要 10.0.0 或更新的 10.0 版本。
 2. 下载正式版 EXE 后放入有写入权限的文件夹。如果下载了 ZIP，请先解压。
 3. 双击 `PCL-Symbio-Edition-<版本>-x64.exe`，选择 Java 版或基岩版。
 

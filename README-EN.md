@@ -102,7 +102,7 @@ PCL SE has no affiliation with the official PCL, so please do not report PCL SE 
 
 ## Download and usage
 
-1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64. 2.18.1 requires 10.0.16 or a later 10.0 patch.
+1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64. 2.18.1 requires 10.0.0 or a later 10.0 version.
 2. Save the Stable EXE in a writable folder. If you downloaded the ZIP, extract it first.
 3. Run `PCL-Symbio-Edition-<version>-x64.exe` and choose Java or Bedrock.
 
