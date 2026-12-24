@@ -16,7 +16,7 @@
 <rect x="2" y="2" width="916" height="552" fill="url(#panFormGrad)"/>
 <rect x="18.0" y="16.0" width="286.0" height="216.0" rx="5" fill="#252932" stroke="#303846" stroke-width="1" filter="url(#myCardShadow)"/>
 <text x="33.0" y="39.0" class="sans" font-size="13" font-weight="700" fill="#dce2eb" text-anchor="start">近 5 周提交日历</text>
-<text x="289.0" y="39.0" class="mono" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">11/23 - 12/24</text>
+<text x="289.0" y="39.0" class="mono" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">11/23 - 12/25</text>
 <text x="49.0" y="56.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="middle">一</text>
 <text x="86.0" y="56.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="middle">二</text>
 <text x="123.0" y="56.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="middle">三</text>
@@ -152,14 +152,14 @@
 <rect x="107.0" y="168.0" width="32" height="22" rx="3.5" fill="#2b3851" stroke="#343d4c" stroke-width="0.8"/>
 <text x="123.0" y="183.0" class="mono" font-size="11.5" font-weight="700" fill="#dce2eb" text-anchor="middle">23</text>
 </g>
-<g opacity="1"><title>2026-12-24 · 5 次提交</title>
-<rect x="144.0" y="168.0" width="32" height="22" rx="3.5" fill="#394a69" stroke="#91aaff" stroke-width="1.6"/>
+<g opacity="1"><title>2026-12-24 · 7 次提交</title>
+<rect x="144.0" y="168.0" width="32" height="22" rx="3.5" fill="#394a69" stroke="#6583b7" stroke-width="0.8"/>
 <text x="160.0" y="183.0" class="mono" font-size="11.5" font-weight="700" fill="#dce2eb" text-anchor="middle">24</text>
 <circle cx="171.5" cy="172.5" r="2.6" fill="#3e9b67" stroke="#252932" stroke-width="0.9"/>
 </g>
-<g opacity="0.38"><title>2026-12-25 · 0 次提交</title>
-<rect x="181.0" y="168.0" width="32" height="22" rx="3.5" fill="#2b313d" stroke="#343d4c" stroke-width="0.8"/>
-<text x="197.0" y="183.0" class="mono" font-size="11.5" font-weight="400" fill="#a1acbd" text-anchor="middle">25</text>
+<g opacity="1"><title>2026-12-25 · 0 次提交</title>
+<rect x="181.0" y="168.0" width="32" height="22" rx="3.5" fill="#2b313d" stroke="#91aaff" stroke-width="1.6"/>
+<text x="197.0" y="183.0" class="mono" font-size="11.5" font-weight="700" fill="#dce2eb" text-anchor="middle">25</text>
 </g>
 <g opacity="0.38"><title>2026-12-26 · 0 次提交</title>
 <rect x="218.0" y="168.0" width="32" height="22" rx="3.5" fill="#2b313d" stroke="#343d4c" stroke-width="0.8"/>
@@ -183,133 +183,133 @@
 <text x="268.0" y="219.0" class="sans" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="start">多</text>
 <rect x="316.0" y="16.0" width="586.0" height="216.0" rx="5" fill="#252932" stroke="#303846" stroke-width="1" filter="url(#myCardShadow)"/>
 <text x="331.0" y="39.0" class="sans" font-size="13" font-weight="700" fill="#dce2eb" text-anchor="start">每日提交脉冲与版本节点</text>
-<text x="887.0" y="39.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">近 30 日 125 次提交 · 累计 5106 次 · 峰值 25/日</text>
+<text x="887.0" y="39.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">近 30 日 118 次提交 · 累计 5108 次 · 峰值 25/日</text>
 <line x1="358.0" y1="138.5" x2="882.0" y2="138.5" stroke="#3c4656" stroke-width="1" stroke-dasharray="3 3"/>
 <text x="350.0" y="142.0" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">10</text>
 <line x1="358.0" y1="198.0" x2="882.0" y2="198.0" stroke="#586275" stroke-width="1"/>
-<path d="M 365.5,198.0 L 365.5,179.2 L 380.5,179.2 L 395.4,179.2 L 410.4,179.2 L 425.4,171.4 L 440.3,141.6 L 455.3,104.0 L 470.3,132.9 L 485.3,127.7 L 500.2,116.1 L 515.2,179.2 L 530.2,179.2 L 545.1,179.2 L 560.1,198.0 L 575.1,179.2 L 590.1,179.2 L 605.0,156.0 L 620.0,179.2 L 635.0,179.2 L 649.9,179.2 L 664.9,179.2 L 679.9,179.2 L 694.9,165.4 L 709.8,171.4 L 724.8,156.0 L 739.8,179.2 L 754.7,179.2 L 769.7,179.2 L 784.7,179.2 L 799.7,151.9 L 814.6,171.4 L 829.6,179.2 L 844.6,179.2 L 859.5,171.4 L 874.5,156.0 L 874.5,198.0 Z" fill="url(#pulseAreaGrad)"/>
-<path d="M 365.5,179.2 L 380.5,179.2 L 395.4,179.2 L 410.4,179.2 L 425.4,171.4 L 440.3,141.6 L 455.3,104.0 L 470.3,132.9 L 485.3,127.7 L 500.2,116.1 L 515.2,179.2 L 530.2,179.2 L 545.1,179.2 L 560.1,198.0 L 575.1,179.2 L 590.1,179.2 L 605.0,156.0 L 620.0,179.2 L 635.0,179.2 L 649.9,179.2 L 664.9,179.2 L 679.9,179.2 L 694.9,165.4 L 709.8,171.4 L 724.8,156.0 L 739.8,179.2 L 754.7,179.2 L 769.7,179.2 L 784.7,179.2 L 799.7,151.9 L 814.6,171.4 L 829.6,179.2 L 844.6,179.2 L 859.5,171.4 L 874.5,156.0" fill="none" stroke="#adc2ff" stroke-width="1.3" stroke-opacity="0.65"/>
-<line x1="500.2" y1="66.0" x2="500.2" y2="113.1" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
-<line x1="605.0" y1="66.0" x2="605.0" y2="153.0" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
-<line x1="874.5" y1="66.0" x2="874.5" y2="153.0" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
-<g><title>2026-11-20 · 1 次提交</title>
+<path d="M 365.5,198.0 L 365.5,179.2 L 380.5,179.2 L 395.4,179.2 L 410.4,171.4 L 425.4,141.6 L 440.3,104.0 L 455.3,132.9 L 470.3,127.7 L 485.3,116.1 L 500.2,179.2 L 515.2,179.2 L 530.2,179.2 L 545.1,198.0 L 560.1,179.2 L 575.1,179.2 L 590.1,156.0 L 605.0,179.2 L 620.0,179.2 L 635.0,179.2 L 649.9,179.2 L 664.9,179.2 L 679.9,165.4 L 694.9,171.4 L 709.8,156.0 L 724.8,179.2 L 739.8,179.2 L 754.7,179.2 L 769.7,179.2 L 784.7,151.9 L 799.7,171.4 L 814.6,179.2 L 829.6,179.2 L 844.6,171.4 L 859.5,148.3 L 874.5,198.0 L 874.5,198.0 Z" fill="url(#pulseAreaGrad)"/>
+<path d="M 365.5,179.2 L 380.5,179.2 L 395.4,179.2 L 410.4,171.4 L 425.4,141.6 L 440.3,104.0 L 455.3,132.9 L 470.3,127.7 L 485.3,116.1 L 500.2,179.2 L 515.2,179.2 L 530.2,179.2 L 545.1,198.0 L 560.1,179.2 L 575.1,179.2 L 590.1,156.0 L 605.0,179.2 L 620.0,179.2 L 635.0,179.2 L 649.9,179.2 L 664.9,179.2 L 679.9,165.4 L 694.9,171.4 L 709.8,156.0 L 724.8,179.2 L 739.8,179.2 L 754.7,179.2 L 769.7,179.2 L 784.7,151.9 L 799.7,171.4 L 814.6,179.2 L 829.6,179.2 L 844.6,171.4 L 859.5,148.3 L 874.5,198.0" fill="none" stroke="#adc2ff" stroke-width="1.3" stroke-opacity="0.65"/>
+<line x1="485.3" y1="66.0" x2="485.3" y2="113.1" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
+<line x1="590.1" y1="66.0" x2="590.1" y2="153.0" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
+<line x1="859.5" y1="66.0" x2="859.5" y2="145.3" stroke="#91aaff" stroke-width="1" stroke-dasharray="2 2" opacity="0.75"/>
+<g><title>2026-11-21 · 1 次提交</title>
 <rect x="362.4" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
-<g><title>2026-11-21 · 1 次提交</title>
+<g><title>2026-11-22 · 1 次提交</title>
 <rect x="377.4" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
-<g><title>2026-11-22 · 1 次提交</title>
+<g><title>2026-11-23 · 1 次提交</title>
 <rect x="392.3" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
-<g><title>2026-11-23 · 1 次提交</title>
-<rect x="407.3" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
-</g>
 <g><title>2026-11-24 · 2 次提交</title>
-<rect x="422.3" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
+<rect x="407.3" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
 </g>
 <g><title>2026-11-25 · 9 次提交</title>
-<rect x="437.2" y="141.6" width="6.2" height="56.4" rx="2.2" fill="#9cb4ff"/>
+<rect x="422.3" y="141.6" width="6.2" height="56.4" rx="2.2" fill="#9cb4ff"/>
 </g>
 <g><title>2026-11-26 · 25 次提交</title>
-<rect x="452.2" y="104.0" width="6.2" height="94.0" rx="2.2" fill="#91aaff"/>
+<rect x="437.2" y="104.0" width="6.2" height="94.0" rx="2.2" fill="#91aaff"/>
 </g>
 <g><title>2026-11-27 · 12 次提交</title>
-<rect x="467.2" y="132.9" width="6.2" height="65.1" rx="2.2" fill="#9ab1ff"/>
+<rect x="452.2" y="132.9" width="6.2" height="65.1" rx="2.2" fill="#9ab1ff"/>
 </g>
 <g><title>2026-11-28 · 14 次提交</title>
-<rect x="482.2" y="127.7" width="6.2" height="70.3" rx="2.2" fill="#98b0ff"/>
+<rect x="467.2" y="127.7" width="6.2" height="70.3" rx="2.2" fill="#98b0ff"/>
 </g>
 <g><title>2026-11-29 · 19 次提交</title>
-<rect x="497.1" y="116.1" width="6.2" height="81.9" rx="2.2" fill="#95adff"/>
+<rect x="482.2" y="116.1" width="6.2" height="81.9" rx="2.2" fill="#95adff"/>
 </g>
 <g><title>2026-11-30 · 1 次提交</title>
-<rect x="512.1" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="497.1" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-01 · 1 次提交</title>
-<rect x="527.1" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="512.1" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-02 · 1 次提交</title>
-<rect x="542.0" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="527.1" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-03 · 0 次提交</title>
-<rect x="557.0" y="195.8" width="6.2" height="2.2" rx="1.1" fill="#3c4656"/>
+<rect x="542.0" y="195.8" width="6.2" height="2.2" rx="1.1" fill="#3c4656"/>
 </g>
 <g><title>2026-12-04 · 1 次提交</title>
-<rect x="572.0" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="557.0" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-05 · 1 次提交</title>
-<rect x="587.0" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="572.0" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-06 · 5 次提交</title>
-<rect x="601.9" y="156.0" width="6.2" height="42.0" rx="2.2" fill="#a0b7ff"/>
+<rect x="587.0" y="156.0" width="6.2" height="42.0" rx="2.2" fill="#a0b7ff"/>
 </g>
 <g><title>2026-12-07 · 1 次提交</title>
-<rect x="616.9" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="601.9" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-08 · 1 次提交</title>
-<rect x="631.9" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="616.9" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-09 · 1 次提交</title>
-<rect x="646.8" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="631.9" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-10 · 1 次提交</title>
-<rect x="661.8" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="646.8" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-11 · 1 次提交</title>
-<rect x="676.8" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="661.8" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-12 · 3 次提交</title>
-<rect x="691.8" y="165.4" width="6.2" height="32.6" rx="2.2" fill="#a3baff"/>
+<rect x="676.8" y="165.4" width="6.2" height="32.6" rx="2.2" fill="#a3baff"/>
 </g>
 <g><title>2026-12-13 · 2 次提交</title>
-<rect x="706.7" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
+<rect x="691.8" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
 </g>
 <g><title>2026-12-14 · 5 次提交</title>
-<rect x="721.7" y="156.0" width="6.2" height="42.0" rx="2.2" fill="#a0b7ff"/>
+<rect x="706.7" y="156.0" width="6.2" height="42.0" rx="2.2" fill="#a0b7ff"/>
 </g>
 <g><title>2026-12-15 · 1 次提交</title>
-<rect x="736.7" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="721.7" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-16 · 1 次提交</title>
-<rect x="751.6" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="736.7" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-17 · 1 次提交</title>
-<rect x="766.6" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="751.6" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-18 · 1 次提交</title>
-<rect x="781.6" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="766.6" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-19 · 6 次提交</title>
-<rect x="796.6" y="151.9" width="6.2" height="46.1" rx="2.2" fill="#9fb6ff"/>
+<rect x="781.6" y="151.9" width="6.2" height="46.1" rx="2.2" fill="#9fb6ff"/>
 </g>
 <g><title>2026-12-20 · 2 次提交</title>
-<rect x="811.5" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
+<rect x="796.6" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
 </g>
 <g><title>2026-12-21 · 1 次提交</title>
-<rect x="826.5" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="811.5" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-22 · 1 次提交</title>
-<rect x="841.5" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
+<rect x="826.5" y="179.2" width="6.2" height="18.8" rx="2.2" fill="#a7bdff"/>
 </g>
 <g><title>2026-12-23 · 2 次提交</title>
-<rect x="856.4" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
+<rect x="841.5" y="171.4" width="6.2" height="26.6" rx="2.2" fill="#a5bbff"/>
 </g>
-<g><title>2026-12-24 · 5 次提交</title>
-<rect x="871.4" y="156.0" width="6.2" height="42.0" rx="2.2" fill="#a0b7ff"/>
+<g><title>2026-12-24 · 7 次提交</title>
+<rect x="856.4" y="148.3" width="6.2" height="49.7" rx="2.2" fill="#9eb5ff"/>
 </g>
-<circle cx="724.8" cy="150.5" r="3" fill="#413421" stroke="#daae58" stroke-width="1.5"/>
-<circle cx="799.7" cy="146.4" r="3" fill="#413421" stroke="#daae58" stroke-width="1.5"/>
-<rect x="471.0" y="50.0" width="58.4" height="16" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
-<text x="500.2" y="61.5" class="mono" font-size="10" font-weight="700" fill="#91aaff" text-anchor="middle">v2.17.16</text>
-<rect x="578.7" y="50.0" width="52.6" height="16" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
-<text x="605.0" y="61.5" class="mono" font-size="10" font-weight="700" fill="#91aaff" text-anchor="middle">v2.18.0</text>
+<g><title>2026-12-25 · 0 次提交</title>
+<rect x="871.4" y="195.8" width="6.2" height="2.2" rx="1.1" fill="#3c4656"/>
+</g>
+<circle cx="709.8" cy="150.5" r="3" fill="#413421" stroke="#daae58" stroke-width="1.5"/>
+<circle cx="784.7" cy="146.4" r="3" fill="#413421" stroke="#daae58" stroke-width="1.5"/>
+<rect x="456.1" y="50.0" width="58.4" height="16" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
+<text x="485.3" y="61.5" class="mono" font-size="10" font-weight="700" fill="#91aaff" text-anchor="middle">v2.17.16</text>
+<rect x="563.8" y="50.0" width="52.6" height="16" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
+<text x="590.1" y="61.5" class="mono" font-size="10" font-weight="700" fill="#91aaff" text-anchor="middle">v2.18.0</text>
 <rect x="829.4" y="50.0" width="52.6" height="16" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
 <text x="855.7" y="61.5" class="mono" font-size="10" font-weight="700" fill="#91aaff" text-anchor="middle">v2.18.1</text>
-<text x="410.4" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/23</text>
-<text x="515.2" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/30</text>
-<text x="620.0" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/07</text>
-<text x="724.8" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/14</text>
-<text x="829.6" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/21</text>
+<text x="395.4" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/23</text>
+<text x="500.2" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/30</text>
+<text x="605.0" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/07</text>
+<text x="709.8" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/14</text>
+<text x="814.6" y="215.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/21</text>
 <text x="874.5" y="215.0" class="sans" font-size="10.5" font-weight="700" fill="#91aaff" text-anchor="middle">今天</text>
 <rect x="18.0" y="244.0" width="884.0" height="144.0" rx="5" fill="#252932" stroke="#303846" stroke-width="1" filter="url(#myCardShadow)"/>
 <text x="33.0" y="267.0" class="sans" font-size="13" font-weight="700" fill="#dce2eb" text-anchor="start">最近发布动态</text>
@@ -344,53 +344,49 @@
 <rect x="18.0" y="400.0" width="884.0" height="140.0" rx="5" fill="#252932" stroke="#303846" stroke-width="1" filter="url(#myCardShadow)"/>
 <text x="33.0" y="423.0" class="sans" font-size="13" font-weight="700" fill="#dce2eb" text-anchor="start">Star 增长趋势</text>
 <rect x="126.0" y="410.0" width="41.4" height="17" rx="3" fill="#252f44" stroke="#6583b7" stroke-width="1"/>
-<text x="146.7" y="422.0" class="mono" font-size="10.5" font-weight="700" fill="#91aaff" text-anchor="middle">★ 60</text>
-<text x="887.0" y="423.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">近 30 日 +9 ★ · 随 GitHub Actions 自动同步</text>
+<text x="146.7" y="422.0" class="mono" font-size="10.5" font-weight="700" fill="#91aaff" text-anchor="middle">★ 62</text>
+<text x="887.0" y="423.0" class="sans" font-size="11" font-weight="400" fill="#a1acbd" text-anchor="end">近 30 日 +10 ★ · 随 GitHub Actions 自动同步</text>
 <text x="50.0" y="517.5" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">0</text>
 <line x1="60.0" y1="483.0" x2="868.0" y2="483.0" stroke="#3c4656" stroke-width="1" stroke-dasharray="3 3"/>
-<text x="50.0" y="486.5" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">30</text>
+<text x="50.0" y="486.5" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">31</text>
 <line x1="60.0" y1="452.0" x2="868.0" y2="452.0" stroke="#3c4656" stroke-width="1" stroke-dasharray="3 3"/>
-<text x="50.0" y="455.5" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">60</text>
+<text x="50.0" y="455.5" class="mono" font-size="10" font-weight="400" fill="#a1acbd" text-anchor="end">62</text>
 <line x1="60.0" y1="514.0" x2="868.0" y2="514.0" stroke="#586275" stroke-width="1"/>
-<path d="M 60.0,514.0 L 60.0,464.4 L 83.8,464.4 L 107.5,463.4 L 131.3,461.3 L 155.1,461.3 L 178.8,460.3 L 202.6,460.3 L 226.4,458.2 L 250.1,457.2 L 273.9,457.2 L 297.6,457.2 L 321.4,456.1 L 345.2,456.1 L 368.9,456.1 L 392.7,456.1 L 416.5,455.1 L 440.2,455.1 L 464.0,455.1 L 487.8,455.1 L 511.5,455.1 L 535.3,455.1 L 559.1,454.1 L 582.8,453.0 L 606.6,453.0 L 630.4,453.0 L 654.1,453.0 L 677.9,453.0 L 701.6,453.0 L 725.4,453.0 L 749.2,453.0 L 772.9,452.0 L 796.7,452.0 L 820.5,452.0 L 844.2,452.0 L 868.0,452.0 L 868.0,514.0 Z" fill="url(#starAreaGrad)"/>
-<path d="M 60.0,464.4 L 83.8,464.4 L 107.5,463.4 L 131.3,461.3 L 155.1,461.3 L 178.8,460.3 L 202.6,460.3 L 226.4,458.2 L 250.1,457.2 L 273.9,457.2 L 297.6,457.2 L 321.4,456.1 L 345.2,456.1 L 368.9,456.1 L 392.7,456.1 L 416.5,455.1 L 440.2,455.1 L 464.0,455.1 L 487.8,455.1 L 511.5,455.1 L 535.3,455.1 L 559.1,454.1 L 582.8,453.0 L 606.6,453.0 L 630.4,453.0 L 654.1,453.0 L 677.9,453.0 L 701.6,453.0 L 725.4,453.0 L 749.2,453.0 L 772.9,452.0 L 796.7,452.0 L 820.5,452.0 L 844.2,452.0 L 868.0,452.0" fill="none" stroke="#91aaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<g><title>2026-11-20 · 累计 48 ★（当日 +1）</title>
-<circle cx="60.0" cy="464.4" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="60.0" y="456.9" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">48</text>
-</g>
+<path d="M 60.0,514.0 L 60.0,466.0 L 83.8,465.0 L 107.5,463.0 L 131.3,463.0 L 155.1,462.0 L 178.8,462.0 L 202.6,460.0 L 226.4,459.0 L 250.1,459.0 L 273.9,459.0 L 297.6,458.0 L 321.4,458.0 L 345.2,458.0 L 368.9,458.0 L 392.7,457.0 L 416.5,457.0 L 440.2,457.0 L 464.0,457.0 L 487.8,457.0 L 511.5,457.0 L 535.3,456.0 L 559.1,455.0 L 582.8,455.0 L 606.6,455.0 L 630.4,455.0 L 654.1,455.0 L 677.9,455.0 L 701.6,455.0 L 725.4,455.0 L 749.2,454.0 L 772.9,454.0 L 796.7,454.0 L 820.5,454.0 L 844.2,453.0 L 868.0,452.0 L 868.0,514.0 Z" fill="url(#starAreaGrad)"/>
+<path d="M 60.0,466.0 L 83.8,465.0 L 107.5,463.0 L 131.3,463.0 L 155.1,462.0 L 178.8,462.0 L 202.6,460.0 L 226.4,459.0 L 250.1,459.0 L 273.9,459.0 L 297.6,458.0 L 321.4,458.0 L 345.2,458.0 L 368.9,458.0 L 392.7,457.0 L 416.5,457.0 L 440.2,457.0 L 464.0,457.0 L 487.8,457.0 L 511.5,457.0 L 535.3,456.0 L 559.1,455.0 L 582.8,455.0 L 606.6,455.0 L 630.4,455.0 L 654.1,455.0 L 677.9,455.0 L 701.6,455.0 L 725.4,455.0 L 749.2,454.0 L 772.9,454.0 L 796.7,454.0 L 820.5,454.0 L 844.2,453.0 L 868.0,452.0" fill="none" stroke="#91aaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <g><title>2026-11-21 · 累计 48 ★（当日 +0）</title>
 </g>
 <g><title>2026-11-22 · 累计 49 ★（当日 +1）</title>
-<circle cx="107.5" cy="463.4" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="107.5" y="455.9" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">49</text>
+<circle cx="83.8" cy="465.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="83.8" y="457.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">49</text>
 </g>
 <g><title>2026-11-23 · 累计 51 ★（当日 +2）</title>
-<circle cx="131.3" cy="461.3" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="131.3" y="453.8" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">51</text>
+<circle cx="107.5" cy="463.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="107.5" y="455.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">51</text>
 </g>
 <g><title>2026-11-24 · 累计 51 ★（当日 +0）</title>
 </g>
 <g><title>2026-11-25 · 累计 52 ★（当日 +1）</title>
-<circle cx="178.8" cy="460.3" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="178.8" y="452.8" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">52</text>
+<circle cx="155.1" cy="462.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="155.1" y="454.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">52</text>
 </g>
 <g><title>2026-11-26 · 累计 52 ★（当日 +0）</title>
 </g>
 <g><title>2026-11-27 · 累计 54 ★（当日 +2）</title>
-<circle cx="226.4" cy="458.2" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="226.4" y="450.7" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">54</text>
+<circle cx="202.6" cy="460.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="202.6" y="452.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">54</text>
 </g>
 <g><title>2026-11-28 · 累计 55 ★（当日 +1）</title>
-<circle cx="250.1" cy="457.2" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="250.1" y="449.7" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">55</text>
+<circle cx="226.4" cy="459.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="226.4" y="451.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">55</text>
 </g>
 <g><title>2026-11-29 · 累计 55 ★（当日 +0）</title>
 </g>
 <g><title>2026-11-30 · 累计 55 ★（当日 +0）</title>
 </g>
 <g><title>2026-12-01 · 累计 56 ★（当日 +1）</title>
-<circle cx="321.4" cy="456.1" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="321.4" y="448.6" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">56</text>
+<circle cx="297.6" cy="458.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="297.6" y="450.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">56</text>
 </g>
 <g><title>2026-12-02 · 累计 56 ★（当日 +0）</title>
 </g>
@@ -399,8 +395,8 @@
 <g><title>2026-12-04 · 累计 56 ★（当日 +0）</title>
 </g>
 <g><title>2026-12-05 · 累计 57 ★（当日 +1）</title>
-<circle cx="416.5" cy="455.1" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="416.5" y="447.6" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">57</text>
+<circle cx="392.7" cy="457.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="392.7" y="449.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">57</text>
 </g>
 <g><title>2026-12-06 · 累计 57 ★（当日 +0）</title>
 </g>
@@ -413,12 +409,12 @@
 <g><title>2026-12-10 · 累计 57 ★（当日 +0）</title>
 </g>
 <g><title>2026-12-11 · 累计 58 ★（当日 +1）</title>
-<circle cx="559.1" cy="454.1" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="559.1" y="446.6" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">58</text>
+<circle cx="535.3" cy="456.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="535.3" y="448.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">58</text>
 </g>
 <g><title>2026-12-12 · 累计 59 ★（当日 +1）</title>
-<circle cx="582.8" cy="453.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="582.8" y="445.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">59</text>
+<circle cx="559.1" cy="455.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="559.1" y="447.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">59</text>
 </g>
 <g><title>2026-12-13 · 累计 59 ★（当日 +0）</title>
 </g>
@@ -435,8 +431,8 @@
 <g><title>2026-12-19 · 累计 59 ★（当日 +0）</title>
 </g>
 <g><title>2026-12-20 · 累计 60 ★（当日 +1）</title>
-<circle cx="772.9" cy="452.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
-<text x="772.9" y="444.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">60</text>
+<circle cx="749.2" cy="454.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="749.2" y="446.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">60</text>
 </g>
 <g><title>2026-12-21 · 累计 60 ★（当日 +0）</title>
 </g>
@@ -444,16 +440,20 @@
 </g>
 <g><title>2026-12-23 · 累计 60 ★（当日 +0）</title>
 </g>
-<g><title>2026-12-24 · 累计 60 ★（当日 +0）</title>
+<g><title>2026-12-24 · 累计 61 ★（当日 +1）</title>
+<circle cx="844.2" cy="453.0" r="3.2" fill="#252932" stroke="#91aaff" stroke-width="1.8"/>
+<text x="844.2" y="445.5" class="mono" font-size="9.5" font-weight="600" fill="#a1acbd" text-anchor="middle">61</text>
+</g>
+<g><title>2026-12-25 · 累计 62 ★（当日 +1）</title>
 <circle cx="868.0" cy="452.0" r="6.2" fill="#91aaff" fill-opacity="0.20"/>
 <circle cx="868.0" cy="452.0" r="3.4" fill="#91aaff" stroke="#252932" stroke-width="1.5"/>
-<text x="868.0" y="443.5" class="mono" font-size="9.5" font-weight="700" fill="#aabfff" text-anchor="middle">60</text>
+<text x="868.0" y="443.5" class="mono" font-size="9.5" font-weight="700" fill="#aabfff" text-anchor="middle">62</text>
 </g>
-<text x="131.3" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/23</text>
-<text x="297.6" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/30</text>
-<text x="464.0" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/07</text>
-<text x="630.4" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/14</text>
-<text x="796.7" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/21</text>
+<text x="107.5" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/23</text>
+<text x="273.9" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">11/30</text>
+<text x="440.2" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/07</text>
+<text x="606.6" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/14</text>
+<text x="772.9" y="530.0" class="mono" font-size="10.5" font-weight="400" fill="#a1acbd" text-anchor="middle">12/21</text>
 <text x="868.0" y="530.0" class="sans" font-size="10.5" font-weight="700" fill="#91aaff" text-anchor="middle">今天</text>
 </g>
 <rect x="2" y="2" width="916" height="552" rx="6" fill="none" stroke="#303846" stroke-width="1"/>
