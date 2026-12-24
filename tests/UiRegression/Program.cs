@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Xml.Linq;
+using PCL.Core.App;
 using PCL.Core.Minecraft;
 using Path = System.Windows.Shapes.Path;
 
@@ -25,6 +26,46 @@ internal static class Program
         TestTasks();
         TestLabyMod();
         TestDependencyScan();
+        TestLegacyPalette();
+    }
+
+    private static void TestLegacyPalette()
+    {
+        var resources = Application.Current.Resources;
+        resources["ColorBrush2"] = Brushes.RoyalBlue;
+        SymbioPalette.Apply(false, SymbioColorScheme.Forest, null);
+        var lobby = new Grid();
+        var window = new Window { Content = lobby };
+        window.Resources.MergedDictionaries.Add(SymbioPalette.LegacyResources);
+        var button = new Button();
+        button.SetResourceReference(Control.BackgroundProperty, "SyPrimaryButtonFill");
+        lobby.Children.Add(button);
+        var keys = new[] { "SyAccentFill", "SyAccentText", "SyFrostFill", "SyFrostHover",
+            "SyButtonFill", "SyPrimaryButtonFill", "SyPrimaryButtonText", "GlassAccentBrush" };
+        foreach (var dark in new[] { false, true })
+        {
+            SymbioPalette.Apply(dark, SymbioColorScheme.Forest, null);
+            var before = keys.Select(key => lobby.FindResource(key)).ToArray();
+            var title = resources["SyTitleBarFill"];
+            foreach (var scheme in Enum.GetValues<SymbioColorScheme>())
+            {
+                SymbioPalette.Apply(dark, scheme, scheme == SymbioColorScheme.Custom ? Colors.Red : null);
+                Require(keys.Select(key => lobby.FindResource(key)).SequenceEqual(before),
+                    $"classic lobby stays independent of {scheme} (dark={dark})");
+            }
+            SymbioPalette.Apply(dark, SymbioColorScheme.Custom, Colors.LimeGreen);
+            if (SystemParameters.HighContrast) continue;
+            Require(((SolidColorBrush)button.Background).Color == Colors.RoyalBlue &&
+                    ((SolidColorBrush)resources["SyPrimaryButtonFill"]).Color != Colors.RoyalBlue &&
+                    !ReferenceEquals(title, resources["SyTitleBarFill"]),
+                $"only modern controls follow custom colors (dark={dark})");
+        }
+        resources["ColorBrush2"] = Brushes.SteelBlue;
+        SymbioPalette.Apply(true, SymbioColorScheme.Custom, Colors.LimeGreen);
+        if (!SystemParameters.HighContrast)
+            Require(((SolidColorBrush)button.Background).Color == Colors.SteelBlue,
+                "classic lobby still follows its own theme");
+        window.Close();
     }
 
     private static void TestMenu()

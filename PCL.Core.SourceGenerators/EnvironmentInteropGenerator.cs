@@ -22,7 +22,7 @@ public class EnvironmentInteropGenerator : IIncrementalGenerator
             var envs = Environment.GetEnvironmentVariables();
 #pragma warning restore RS1035
             string[] keys = ["MS_CLIENT_ID", "CURSEFORGE_API_KEY", "BEDROCK_RELEASE_CIK", "BEDROCK_PREVIEW_CIK",
-                "GITHUB_SHA", "SENTRY_DSN", "TELEMETRY_KEY", "CNB_TOKEN"];
+                "GITHUB_SHA", "CNB_TOKEN"];
             var secretPairs = envs["PCL_WRITE_SECRET"] is "1" ? (
                 from key in keys
                 let value = envs["PCL_" + key]?.ToString()

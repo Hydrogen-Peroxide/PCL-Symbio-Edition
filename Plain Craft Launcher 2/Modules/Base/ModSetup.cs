@@ -16,6 +16,12 @@ namespace PCL;
 
 public class ModSetup
 {
+    private static void ApplyMotionPreferences(bool lowUsage, bool disableMotion)
+    {
+        MotionPreferences.SetDisableAllMotion(lowUsage || disableMotion);
+        if (lowUsage || disableMotion) ButtonRipple.StopActiveRipples();
+    }
+
     internal static event Action? AppearanceOptionsChanged;
     internal static event Action? LaunchLogVisibilityChanged;
     internal static event Action<int>? LaunchMemoryChanged;
@@ -113,9 +119,19 @@ public class ModSetup
         Config.System.AnimationFpsLimitConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => MotionPreferences.FrameRateLimit = Math.Clamp((int)e.Value!, 0, 239) + 1));
         Config.Preference.DisableAllMotionConfig.Observe(new ConfigObserver(ConfigEvent.Changed, e =>
+            ApplyMotionPreferences(Config.Preference.LowUsageMode, e.Value is true)));
+        Config.Preference.LowUsageModeConfig.Observe(new ConfigObserver(ConfigEvent.Changed, e =>
         {
-            MotionPreferences.SetDisableAllMotion(e.Value is true);
-            if (e.Value is true) ButtonRipple.StopActiveRipples();
+            ModBase.RunInUi(() =>
+            {
+                bool lowUsage = e.Value is true;
+                ApplyMotionPreferences(lowUsage, Config.Preference.DisableAllMotion);
+                if (ModMain.frmMain is null) return;
+                ModMain.frmMain.RefreshShell();
+                ModMain.frmMain.LowUsage?.SetEnabled(lowUsage);
+                if (lowUsage) ModVideoBack.VideoPause();
+                else ModVideoBack.VideoPlay();
+            });
         }));
         Config.Network.HttpProxy.CustomAddressConfig.Observe(new ConfigObserver(ConfigEvent.Changed,
             e => SystemHttpProxy((string)(e.Value ?? ""))));
@@ -187,7 +203,7 @@ public class ModSetup
         // System
         SystemDebugMode(Config.Debug.Enabled);
         SystemDebugAnim(Config.Debug.AnimationSpeed);
-        MotionPreferences.SetDisableAllMotion(Config.Preference.DisableAllMotion);
+        ApplyMotionPreferences(Config.Preference.LowUsageMode, Config.Preference.DisableAllMotion);
         MotionPreferences.FrameRateLimit = ReadAnimationFrameRate();
         SystemHttpProxy(Config.Network.HttpProxy.CustomAddress);
         SystemHttpProxyType(Config.Network.HttpProxy.Type);

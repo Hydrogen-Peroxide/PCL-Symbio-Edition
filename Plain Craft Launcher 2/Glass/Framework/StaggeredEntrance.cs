@@ -13,22 +13,14 @@ using System.Windows.Media;
 namespace PCLLF.Wpf.Motion;
 
 /// <summary>
-/// Staggered list entrance: each item fades in while rising a few pixels and growing from 96 %, one after another.
-/// Timing follows the list entrance of BlockHelm Launcher (330 ms cubic ease-out, 30 ms steps, at most 12 steps);
-/// independent implementation.
-/// <para>
-/// The start state is applied synchronously, so items never flash at rest before the cascade. The cascade is
-/// frame-driven: time starts at the first rendered frame and each frame advances at most <see cref="MaxFrame"/>, so a
-/// stalled UI thread pauses the entrance instead of skipping it. Original opacity and transforms are restored when an
-/// item finishes or when it is replayed; reduced motion leaves items untouched.
-/// </para>
+/// 页面和列表会同时进场，缩短逐项延迟，避免前一帧耗时过长时整页一直等待。
 /// </summary>
 public static class StaggeredEntrance {
-    public static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(330);
-    public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(30);
-    public const int MaxSteps = 12;
-    public const double StartScale = .96, Rise = 14;
-    private const double MaxFrame = 1 / 40d;
+    public static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(160);
+    public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(12);
+    public const int MaxSteps = 5;
+    public const double StartScale = .99, Rise = 6;
+    private const double MaxFrame = 1 / 12d;
 
     private static readonly List<Entry> Active = new();
     private static readonly Dictionary<UIElement, Entry> ByElement = new(ReferenceEqualityComparer.Instance);

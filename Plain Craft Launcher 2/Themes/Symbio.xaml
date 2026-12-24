@@ -58,13 +58,14 @@
     <SolidColorBrush x:Key="SyAcrylicTint" Color="#D9F9F9F9" />
     <SolidColorBrush x:Key="SyFrostFill" Color="#C7F7F8FA" />
     <SolidColorBrush x:Key="SyFrostHover" Color="#C7FDFDFD" />
-    <SolidColorBrush x:Key="SyTitleBarFill" Color="#B8F3F3F3" />
+    <SolidColorBrush x:Key="SyTitleBarFill" Color="#FFF3F3F3" />
     <SolidColorBrush x:Key="SyTextControlElevation" Color="#72000000" />
     <SolidColorBrush x:Key="SyControlStrongStroke" Color="#72000000" />
     <SolidColorBrush x:Key="SyFlyoutFill" Color="#FFF9F9F9" />
     <SolidColorBrush x:Key="SyControlInputActive" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="SyControlAlt" Color="#06000000" />
     <SolidColorBrush x:Key="SyCritical" Color="#FFC42B1C" />
+    <SolidColorBrush x:Key="SyLogWarning" Color="#FF995100" />
     <SolidColorBrush x:Key="SyFrostEdge" Color="#2635475B" />
     <SolidColorBrush x:Key="SyVeil" Color="#99F3F3F3" />
     <SolidColorBrush x:Key="SySurfaceStroke" Color="#24000000" />

@@ -12,7 +12,7 @@ namespace PCL;
 ///     Neutral values follow the WinUI 3 theme resources; accent brushes come from the PCL theme ramp.
 ///     The shell, the account panel and the few pages written for the former shell all read these keys.
 /// </summary>
-internal static class SymbioPalette
+internal sealed class SymbioPalette
 {
     private sealed record Preset(string NameKey, Color Light, Color Dark, double Hue, double BackdropChroma = 1);
     internal sealed record Option(SymbioColorScheme Scheme, string Name, Brush Swatch);
@@ -26,14 +26,31 @@ internal static class SymbioPalette
         [SymbioColorScheme.Rose] = new("Setup.Ui.SymbioColor.Rose", FromArgb(0xFF9B375F), FromArgb(0xFFF1A8BD), 356)
     };
 
-    private static ResourceDictionary Resources => System.Windows.Application.Current.Resources;
+    private static readonly SymbioPalette Modern = new();
+    private static SymbioPalette? _legacy;
+    private readonly ResourceDictionary? _resources;
+
+    private SymbioPalette(ResourceDictionary? resources = null) => _resources = resources;
+
+    private ResourceDictionary Resources => _resources ?? System.Windows.Application.Current.Resources;
+
+    // 经典窗口嵌入的联机页也使用 Sy 系列画刷，必须在窗口内优先解析经典主题的颜色。
+    internal static ResourceDictionary LegacyResources
+    {
+        get
+        {
+            _legacy ??= new SymbioPalette(new ResourceDictionary());
+            _legacy.Update(IsDark, SystemParameters.HighContrast, SymbioColorScheme.FollowTheme, null);
+            return _legacy.Resources;
+        }
+    }
 
     public static bool IsDark { get; private set; }
-    public static Color MaterialFallback => ((SolidColorBrush)Resources["SyFlyoutFill"]).Color;
-    public static double BackdropChroma => _activePreset?.BackdropChroma ?? 1;
+    public static Color MaterialFallback => ((SolidColorBrush)Modern.Resources["SyFlyoutFill"]).Color;
+    public static double BackdropChroma => Modern._activePreset?.BackdropChroma ?? 1;
 
-    private static (bool Dark, bool HighContrast, SymbioColorScheme Scheme, Color Accent)? _applied;
-    private static Preset? _activePreset;
+    private (bool Dark, bool HighContrast, SymbioColorScheme Scheme, Color Accent)? _applied;
+    private Preset? _activePreset;
     private static (Color Source, Preset Preset)? _customPreset;
 
     internal static Color CustomColor => TryParseColor(Config.Preference.Theme.ShellCustomColor, out var color)
@@ -113,21 +130,31 @@ internal static class SymbioPalette
 
     public static void Apply(bool isDark)
     {
-        // Writing a resource re-notifies every consumer, so only rewrite when the inputs changed.
+        var scheme = SelectedScheme;
+        Apply(isDark, scheme, scheme == SymbioColorScheme.Custom ? CustomColor : null);
+    }
+
+    internal static void Apply(bool isDark, SymbioColorScheme scheme, Color? custom)
+    {
         var highContrast = SystemParameters.HighContrast;
-        var scheme = highContrast ? SymbioColorScheme.FollowTheme : SelectedScheme;
-        Color? custom = scheme == SymbioColorScheme.Custom ? CustomColor : null;
+        IsDark = isDark;
+        if (highContrast) scheme = SymbioColorScheme.FollowTheme;
+        if (scheme != SymbioColorScheme.Custom) custom = null;
+        Modern.ApplyNeutralText(isDark);
+        Modern.Update(isDark, highContrast, scheme, custom);
+        _legacy?.Update(isDark, highContrast, SymbioColorScheme.FollowTheme, null);
+    }
+
+    private void Update(bool isDark, bool highContrast, SymbioColorScheme scheme, Color? custom)
+    {
         var preset = custom is { } source ? GetCustomPreset(source) : Presets.GetValueOrDefault(scheme);
         var accent = preset is null ? Ramp("ColorBrush2", "ColorBrush3") : isDark ? preset.Dark : preset.Light;
         var key = (isDark, highContrast, scheme, custom ?? accent);
-        _activePreset = preset;
-        // ThemeService rewrites the PCL ramp on every theme refresh, so the neutral text override is re-asserted.
-        ApplyNeutralText(isDark);
         if (_applied == key) return;
         var modeChanged = _applied is not { } previous || previous.Dark != isDark || previous.HighContrast != highContrast;
         _applied = key;
+        _activePreset = preset;
 
-        IsDark = isDark;
         if (highContrast)
         {
             ApplyHighContrast();
@@ -141,25 +168,25 @@ internal static class SymbioPalette
             if (isDark) SetGradient("SyAccentElevation", (0x14000000, 0), (0x14000000, .9), (0x23000000, 1));
             else SetGradient("SyAccentElevation", (0x14FFFFFF, 0), (0x14FFFFFF, .9), (0x66000000, 1));
         }
-        ApplySurfaces(isDark, preset is null ? null : accent);
+        ApplySurfaces(isDark, preset is null ? null : accent, custom ?? accent);
         ApplyAccent(isDark, accent, scheme);
         ApplyPrimaryButtonFills(isDark ? null : custom);
         ApplyLegacyAliases();
     }
 
-    private static void ApplySurfaces(bool isDark, Color? accent)
+    private void ApplySurfaces(bool isDark, Color? accent, Color titleAccent)
     {
+        static Color Tint(Color color, Color tint, double amount)
+        {
+            byte Mix(byte start, byte end) => (byte)Math.Round(start + (end - start) * amount);
+            return Color.FromArgb(color.A, Mix(color.R, tint.R), Mix(color.G, tint.G), Mix(color.B, tint.B));
+        }
+
         // 每个资源只写入最终色，避免整棵控件树先刷新中性色、再刷新着色后的画刷。
         void SetSurface(string key, uint light, uint dark)
         {
             var color = FromArgb(isDark ? dark : light);
-            if (accent is { } tint)
-            {
-                var amount = isDark ? .09 : .06;
-                byte Mix(byte start, byte end) => (byte)Math.Round(start + (end - start) * amount);
-                color = Color.FromArgb(color.A, Mix(color.R, tint.R), Mix(color.G, tint.G), Mix(color.B, tint.B));
-            }
-            SetBrush(key, color);
+            SetBrush(key, accent is { } tint ? Tint(color, tint, isDark ? .09 : .06) : color);
         }
 
         SetSurface("SyWindowFallback", 0xFFF3F3F3, 0xFF202020);
@@ -168,11 +195,12 @@ internal static class SymbioPalette
         SetSurface("SyFrostFill", 0xA6FAFAFB, 0x8C2B2B2B);
         SetSurface("SyFrostHover", 0xC7FDFDFD, 0xA6363636);
         SetSurface("SyLayerFill", 0x80FFFFFF, 0x4C3A3A3A);
-        SetSurface("SyTitleBarFill", 0xB8F3F3F3, 0xA6202020);
+        // 顶栏保留原始色相，用明暗底色保证文字对比度。透明度由玻璃层控制，关闭透明效果时仍使用同一画刷。
+        SetBrush("SyTitleBarFill", Tint(isDark ? FromArgb(0xFF101010) : Colors.White, titleAccent, .28));
         SetSurface("SyVeil", 0x80F3F3F3, 0x731C1C1C);
     }
 
-    private static void ApplyLightNeutrals()
+    private void ApplyLightNeutrals()
     {
         Set("SyText", 0xE4000000);
         Set("SyTextSecondary", 0x9E000000);
@@ -192,6 +220,7 @@ internal static class SymbioPalette
         Set("SyControlAlt", 0x06000000);
         Set("SyControlInputActive", 0xFFFFFFFF);
         Set("SyCritical", 0xFFC42B1C);
+        Set("SyLogWarning", 0xFF995100);
         Set("SyFrostEdge", 0x2635475B);
         Set("SySurfaceStroke", 0x24000000);
         Set("SyDivider", 0x0F000000);
@@ -203,7 +232,7 @@ internal static class SymbioPalette
         Resources["SyShadowColor"] = Color.FromRgb(0, 0, 0);
     }
 
-    private static void ApplyDarkNeutrals()
+    private void ApplyDarkNeutrals()
     {
         Set("SyText", 0xFFFFFFFF);
         Set("SyTextSecondary", 0xC5FFFFFF);
@@ -223,6 +252,7 @@ internal static class SymbioPalette
         Set("SyControlAlt", 0x19000000);
         Set("SyControlInputActive", 0xB31E1E1E);
         Set("SyCritical", 0xFFFF99A4);
+        Set("SyLogWarning", 0xFFFFBC70);
         Set("SyFrostEdge", 0x1FFFFFFF);
         Set("SySurfaceStroke", 0x33000000);
         Set("SyDivider", 0x15FFFFFF);
@@ -234,7 +264,7 @@ internal static class SymbioPalette
         Resources["SyShadowColor"] = Color.FromRgb(0, 0, 0);
     }
 
-    private static void ApplyAccent(bool isDark, Color accent, SymbioColorScheme scheme)
+    private void ApplyAccent(bool isDark, Color accent, SymbioColorScheme scheme)
     {
         SetBrush("SyAccentFill", accent);
         Resources["SyAccentColor"] = accent; // flat accent for former PCL gradient stops
@@ -250,7 +280,7 @@ internal static class SymbioPalette
         ApplyButtonFills(isDark && luminance >= .30 ? accent : null);
     }
 
-    private static void ApplyButtonFills(Color? tint)
+    private void ApplyButtonFills(Color? tint)
     {
         if (tint is not { } accent)
         {
@@ -267,7 +297,7 @@ internal static class SymbioPalette
         SetBrush("SyButtonPressed", WithAlpha(fill, 0x20));
     }
 
-    private static void ApplyPrimaryButtonFills(Color? custom)
+    private void ApplyPrimaryButtonFills(Color? custom)
     {
         // 链接需要在浅色背景上清晰可读，实心按钮则可保留用户选的浅色，改用深色文字。
         var luminance = RelativeLuminance(custom.GetValueOrDefault());
@@ -287,7 +317,7 @@ internal static class SymbioPalette
         Alias("SyPrimaryButtonText", "SyTextOnAccent");
     }
 
-    private static void ApplyHighContrast()
+    private void ApplyHighContrast()
     {
         foreach (var key in new[] { "SyText", "SyTextSecondary", "SyTextTertiary", "SyFocusOuter" })
             SetBrush(key, SystemColors.WindowTextColor);
@@ -298,7 +328,7 @@ internal static class SymbioPalette
             SetBrush(key, SystemColors.WindowColor);
         foreach (var key in new[] { "SySubtleHover", "SySubtlePressed", "SySelected" })
             SetBrush(key, SystemColors.HighlightColor);
-        foreach (var key in new[] { "SyControlStroke", "SyControlElevation", "SyTextControlElevation", "SyCardStroke", "SyFrostEdge", "SyControlStrongStroke", "SyCritical", "SySurfaceStroke", "SyDivider", "SyAccentElevation" })
+        foreach (var key in new[] { "SyControlStroke", "SyControlElevation", "SyTextControlElevation", "SyCardStroke", "SyFrostEdge", "SyControlStrongStroke", "SyCritical", "SyLogWarning", "SySurfaceStroke", "SyDivider", "SyAccentElevation" })
             SetBrush(key, SystemColors.WindowTextColor);
         foreach (var key in new[] { "SyAccentFill", "SyAccentHover", "SyAccentPressed", "SyAccentText" })
             SetBrush(key, SystemColors.HighlightColor);
@@ -314,7 +344,7 @@ internal static class SymbioPalette
     ///     PCL draws most text with ColorBrush1, an accent-tinted dark blue. Fluent text is neutral,
     ///     so step 1 of the ramp is pinned to the Fluent primary text colour.
     /// </summary>
-    private static void ApplyNeutralText(bool isDark)
+    private void ApplyNeutralText(bool isDark)
     {
         if (SystemParameters.HighContrast) return;
         var text = isDark ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x1B, 0x1B, 0x1B);
@@ -324,7 +354,7 @@ internal static class SymbioPalette
     }
 
     /// <summary>Keys that pages written for the previous shell still reference.</summary>
-    private static void ApplyLegacyAliases()
+    private void ApplyLegacyAliases()
     {
         Alias("GlassTextBrush", "SyText");
         Alias("GlassSecondaryTextBrush", "SyTextSecondary");
@@ -346,7 +376,7 @@ internal static class SymbioPalette
     /// <summary>Theme hue used for the generated default backdrop.</summary>
     public static double AccentHue()
     {
-        if (_activePreset is { } preset) return preset.Hue;
+        if (Modern._activePreset is { } preset) return preset.Hue;
         try
         {
             return ThemeService.GetCurrentThemeArgs().Hue;
@@ -358,8 +388,8 @@ internal static class SymbioPalette
     }
 
     private static Color Ramp(string key, string fallbackKey) =>
-        Resources[key] is SolidColorBrush brush ? brush.Color
-        : Resources[fallbackKey] is SolidColorBrush fallback ? fallback.Color
+        Modern.Resources[key] is SolidColorBrush brush ? brush.Color
+        : Modern.Resources[fallbackKey] is SolidColorBrush fallback ? fallback.Color
         : Color.FromRgb(0x00, 0x5F, 0xB8);
 
     private static double RelativeLuminance(Color color)
@@ -378,15 +408,15 @@ internal static class SymbioPalette
     private static Color FromArgb(uint argb) =>
         Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
-    private static void Alias(string legacyKey, string key)
+    private void Alias(string legacyKey, string key)
     {
         var brush = Resources[key];
         if (!ReferenceEquals(Resources[legacyKey], brush)) Resources[legacyKey] = brush;
     }
 
-    private static void Set(string key, uint argb) => SetBrush(key, FromArgb(argb));
+    private void Set(string key, uint argb) => SetBrush(key, FromArgb(argb));
 
-    private static void SetBrush(string key, Color color)
+    private void SetBrush(string key, Color color)
     {
         if (Resources[key] is SolidColorBrush existing && existing.Color == color) return;
         var brush = new SolidColorBrush(color);
@@ -399,7 +429,7 @@ internal static class SymbioPalette
     ///     normal stroke. Absolute mapping flipped about the centre keeps the line 1 px tall at any height and lets it
     ///     follow the rounded bottom corners, unlike a separate underline element.
     /// </summary>
-    private static void SetTextElevation(uint strong, uint normal)
+    private void SetTextElevation(uint strong, uint normal)
     {
         var brush = new LinearGradientBrush
         {
@@ -412,7 +442,7 @@ internal static class SymbioPalette
         Resources["SyTextControlElevation"] = brush;
     }
 
-    private static void SetGradient(string key, params (uint Argb, double Offset)[] stops)
+    private void SetGradient(string key, params (uint Argb, double Offset)[] stops)
     {
         var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         foreach (var (argb, offset) in stops) brush.GradientStops.Add(new GradientStop(FromArgb(argb), offset));

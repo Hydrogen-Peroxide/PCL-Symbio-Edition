@@ -36,7 +36,7 @@ public partial class InstanceNavigation : IRefreshable
     public InstanceNavigation()
     {
         InitializeComponent();
-        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemInstall, ItemExport, ItemWorld, ItemScreenshot, ItemMod, ItemModDisabled, ItemResourcePack, ItemShader, ItemSchematic, ItemServer })
+        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemInstall, ItemExport, ItemLogs, ItemWorld, ItemScreenshot, ItemMod, ItemModDisabled, ItemResourcePack, ItemShader, ItemSchematic, ItemServer })
             entry.Chosen += PageCheck;
         ItemSetup.ActionRequested += Reset;
         foreach (var entry in new[] { ItemInstall, ItemExport, ItemWorld, ItemScreenshot, ItemMod, ItemResourcePack, ItemShader, ItemSchematic, ItemServer })
@@ -131,6 +131,9 @@ public partial class InstanceNavigation : IRefreshable
     {
         switch (subType)
         {
+            case FormMain.PageSubType.VersionLogs:
+                (ModMain.frmMain?.PanMainRight.Child as InstanceLogsView)?.Refresh();
+                break;
             case FormMain.PageSubType.VersionMod:
             {
                 ResourceManagerView.Refresh(ModComp.CompType.Mod);
@@ -240,6 +243,8 @@ public partial class InstanceNavigation : IRefreshable
             id = pageID;
         switch (id)
         {
+            case FormMain.PageSubType.VersionLogs:
+                return new InstanceLogsView();
             case FormMain.PageSubType.VersionOverall:
             {
                 return overview ??= new InstanceOverviewView();

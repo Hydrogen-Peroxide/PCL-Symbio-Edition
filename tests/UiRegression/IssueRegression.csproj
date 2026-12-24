@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../PCL.Core/PCL.Core.csproj" />
+    <Compile Include="../../Plain Craft Launcher 2/Shell/SymbioPalette.cs" Link="SymbioPalette.cs" />
     <EmbeddedResource Include="../../LegacyLauncher/Pages/PageInstance/ServerCard.xaml" LogicalName="ServerCard.xaml" />
     <Compile Include="../../LegacyLauncher/Controls/MyMenuItem.cs" Link="MyMenuItem.cs" />
     <Compile Include="../../LegacyLauncher/Pages/DownloadTaskRows.cs" Link="DownloadTaskRows.cs" />

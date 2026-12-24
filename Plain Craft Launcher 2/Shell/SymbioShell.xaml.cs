@@ -23,7 +23,7 @@ namespace PCL;
 /// </summary>
 public partial class SymbioShell : UserControl
 {
-    private static readonly SpringParameters EntranceSpring = SymbioMotion.Depth;
+    private static readonly SpringParameters EntranceSpring = SymbioMotion.PageEntrance;
     private static readonly SpringParameters PressSpring = MotionTokens.Press;
     private static readonly SpringParameters TooltipSpring = new(.26, .8);
 
@@ -432,8 +432,9 @@ public partial class SymbioShell : UserControl
         WallpaperImage.Opacity = Math.Clamp(opacity, 0, 1);
         WallpaperImage.Visibility = wallpaper is null ? Visibility.Collapsed : Visibility.Visible;
         GlassMaterial.SetIsEnabled(ShellRoot, materialEnabled && wallpaper is not null);
-        GlassMaterial.SetWallpaperSource(ShellRoot, wallpaper);
-        GlassMaterial.SetWallpaperHost(ShellRoot, wallpaper is null ? null : WallpaperImage);
+        GlassMaterial.SetWallpaperSource(ShellRoot, materialEnabled ? wallpaper : null);
+        GlassMaterial.SetWallpaperHost(ShellRoot, !materialEnabled || wallpaper is null ? null : WallpaperImage);
+        if (!materialEnabled) PCLLF.Wpf.Glass.WallpaperBlurCache.Release(WallpaperImage);
     }
 
     /// <summary>Acrylic fallback colour used when transparency is unavailable or turned off.</summary>
@@ -446,7 +447,23 @@ public partial class SymbioShell : UserControl
     public void SetState(SymbioShellState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        // 进度变化不影响账号、导航或侧栏布局，避免每次进度回调都重新布置整个窗口。
+        if (_stateApplied && state.IsLaunching && _state.IsLaunching &&
+            state == (_state with { LaunchStatus = state.LaunchStatus, LaunchProgress = state.LaunchProgress }))
+        {
+            _state = state;
+            UpdateLaunchProgress(state);
+            return;
+        }
         ApplyState(state, false);
+    }
+
+    private void UpdateLaunchProgress(SymbioShellState state)
+    {
+        LaunchStatusText.Text = state.LaunchStatus;
+        LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
+        LaunchProgressBar.Value = Math.Clamp(state.LaunchProgress ?? 0, 0, 1);
+        LaunchPercentText.Text = state.LaunchProgress is { } progress ? $"{Math.Round(progress * 100)}%" : string.Empty;
     }
 
     private void ApplyState(SymbioShellState state, bool initial)
@@ -465,7 +482,6 @@ public partial class SymbioShell : UserControl
             _heroMotion.Snap(state.IsBedrock ? 1 : -1);
             _heroMotion.Retarget(0);
         }
-        HomeDetailsButton.ToolTip = state.IsBedrock ? "基岩版管理" : "主页内容和启动日志";
         SetForeground(JavaButton, state.IsBedrock ? "SyTextSecondary" : "SyText");
         SetForeground(BedrockButton, state.IsBedrock ? "SyText" : "SyTextSecondary");
         JavaText.FontWeight = state.IsBedrock ? FontWeights.Normal : FontWeights.SemiBold;
@@ -506,10 +522,7 @@ public partial class SymbioShell : UserControl
         AutomationProperties.SetName(LaunchButton, LaunchButtonText.Text);
 
         LaunchProgressPanel.Visibility = state.IsLaunching ? Visibility.Visible : Visibility.Collapsed;
-        LaunchStatusText.Text = state.LaunchStatus;
-        LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
-        LaunchProgressBar.Value = Math.Clamp(state.LaunchProgress ?? 0, 0, 1);
-        LaunchPercentText.Text = state.LaunchProgress is { } progress ? $"{Math.Round(progress * 100)}%" : string.Empty;
+        UpdateLaunchProgress(state);
 
         // Page header and sidebar
         BackButton.Visibility = state.CanGoBack ? Visibility.Visible : Visibility.Collapsed;

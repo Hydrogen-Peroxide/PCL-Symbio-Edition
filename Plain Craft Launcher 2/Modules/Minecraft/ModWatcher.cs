@@ -84,31 +84,6 @@ public static class ModWatcher
         }
     }
 
-    private static GameLogLevel GetLevel(string line, GameLogLevel lastLevel)
-    {
-        Func<string, SolidColorBrush> getColorBrush =
-            name => (SolidColorBrush)System.Windows.Application.Current.Resources[name];
-        var starting = line.Split(": ")[0];
-        if (starting.ContainsF("FATAL"))
-            return GameLogLevel.Fatal;
-        if (starting.ContainsF("ERROR"))
-            return GameLogLevel.Error;
-        if (starting.ContainsF("WARN"))
-            return GameLogLevel.Warn;
-        if (starting.ContainsF("INFO"))
-            return GameLogLevel.Info;
-        if (starting.ContainsF("DEBUG"))
-            return GameLogLevel.Debug;
-        if (line.StartsWithF("Exception in thread \""))
-            return GameLogLevel.Error;
-        if ((line.ContainsF("Exception") || line.ContainsF("Realms authentication error with message ")) &&
-            lastLevel >= GameLogLevel.Warn)
-            return lastLevel;
-        if (line.StartsWithF("	at ") && lastLevel >= GameLogLevel.Warn)
-            return lastLevel;
-        return GameLogLevel.Info;
-    }
-
     private static SolidColorBrush GetColor(GameLogLevel level)
     {
         Func<string, SolidColorBrush> getColorBrush =
@@ -152,15 +127,6 @@ public static class ModWatcher
             this.logText = logText;
             this.color = color;
         }
-    }
-
-    private enum GameLogLevel
-    {
-        Debug = 0,
-        Info = 1,
-        Warn = 2,
-        Error = 3,
-        Fatal = 4
     }
 
     // 对单个进程的监视
@@ -350,11 +316,7 @@ public static class ModWatcher
         {
             if (line is null)
                 return; // 杀游戏进程时有概率传 null
-            level = line.StartsWithF("	at ") || line.StartsWithF("Caused by: ") || line.StartsWithF("	... ")
-                ? level
-                : GetLevel(line, level);
-
-            // “	... 4 more”
+            level = GameLogHeader.Parse(line, level);
             var color = GetColor(level);
             switch (level)
             {

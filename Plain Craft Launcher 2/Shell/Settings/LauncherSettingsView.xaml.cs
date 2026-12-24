@@ -59,7 +59,6 @@ public partial class LauncherSettingsView
         CheckSystemDisableHardwareAcceleration.Checked = Config.System.DisableHardwareAcceleration;
         SliderAniFPS.StepValue = MotionPreferences.FrameRateLimit - 1;
         SliderMaxLog.StepValue = Config.System.MaxGameLog;
-        CheckSystemTelemetry.Checked = Config.System.Telemetry;
 
         // 网络
         TextSystemHttpProxy.Text = Config.Network.HttpProxy.CustomAddress;

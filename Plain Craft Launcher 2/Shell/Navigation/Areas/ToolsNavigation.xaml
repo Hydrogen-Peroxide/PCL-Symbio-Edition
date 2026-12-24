@@ -11,6 +11,7 @@
                    x:Name="TextToolsCategory" />
         <local:NavigationEntry x:Name="ItemTest" Label="{DynamicResource Tools.Left.Utilities.Title}" Icon="lucide/tool-case" Tag="3" Height="36" VerticalAlignment="Top" />
         <local:NavigationEntry x:Name="ItemSaves" Label="{DynamicResource Tools.Left.Saves.Title}" Icon="lucide/earth" Tag="4" Height="36" VerticalAlignment="Top" />
+        <local:NavigationEntry x:Name="ItemSeed" Label="{DynamicResource Explorer.Seed}" Icon="lucide/globe" Tag="9" Height="36" VerticalAlignment="Top" />
         <local:NavigationEntry x:Name="ItemSchematic" Label="{DynamicResource Tools.Left.Schematic.Title}" Icon="lucide/box" Tag="7" Height="36" VerticalAlignment="Top" />
 
         <TextBlock Text="{DynamicResource Tools.Left.Other}" Margin="13,12,5,3" Opacity="0.6" FontSize="12" />

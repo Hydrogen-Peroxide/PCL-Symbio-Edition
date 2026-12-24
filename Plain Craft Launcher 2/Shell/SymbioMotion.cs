@@ -15,6 +15,7 @@ internal static class SymbioMotion
 {
     /// <summary>Page and surface entrances: soft, slightly under-damped.</summary>
     public static readonly SpringParameters Depth = new(.46, .78);
+    public static readonly SpringParameters PageEntrance = new(.24, .92);
 
     /// <summary>Dialogs, toasts and popovers: quicker, a little more bounce.</summary>
     public static readonly SpringParameters Pop = new(.34, .72);

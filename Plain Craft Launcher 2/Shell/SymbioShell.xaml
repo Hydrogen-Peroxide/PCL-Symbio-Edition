@@ -53,7 +53,8 @@
             <!-- ============ Title bar ============ -->
             <!-- Frosted band (Mica Alt style) so caption content stays legible over any wallpaper -->
             <glass:GlassSurface x:Name="TitleBarSurface" Grid.Row="0" IsHitTestVisible="False" CornerRadius="0"
-                                BlurRadius="36" TintOpacity="1" HighlightOpacity="0" BorderThickness="0,0,0,1"
+                                BlurRadius="36" TintOpacity="0.98" HighlightOpacity="0" BorderThickness="0,0,0,1"
+                                glass:GlassMaterial.FallbackBrush="{DynamicResource SyTitleBarFill}"
                                 Background="{DynamicResource SyTitleBarFill}" BorderBrush="{DynamicResource SyDivider}" />
             <Grid x:Name="TitleBar" Grid.Row="0" Background="Transparent">
                 <Grid.ColumnDefinitions>
@@ -125,7 +126,7 @@
                                    MaxWidth="160" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="AccountDetailText" Margin="8,0,0,0" VerticalAlignment="Center"
                                    FontSize="{StaticResource SyFontCaption}"
-                                   Foreground="{DynamicResource SyTextTertiary}" />
+                                   Foreground="{DynamicResource SyTextSecondary}" />
                     </StackPanel>
                 </Button>
 
@@ -225,8 +226,9 @@
                                     </Button>
                                     <Button x:Name="HomeDetailsButton" Grid.Column="3" Style="{StaticResource SyButton}"
                                             Width="40" Height="40" Padding="0" Margin="8,0,0,0"
-                                            ToolTip="主页内容和启动日志" Click="HomeDetailsButton_Click">
-                                        <svgIcon:SvgIcon Icon="lucide/layout-list" Style="{StaticResource SyIcon}" />
+                                            ToolTip="{DynamicResource Launch.Right.Log.Title}" AutomationProperties.Name="{DynamicResource Launch.Right.Log.Title}"
+                                            Click="HomeDetailsButton_Click">
+                                        <svgIcon:SvgIcon Icon="lucide/scroll-text" Style="{StaticResource SyIcon}" />
                                     </Button>
                                 </Grid>
 

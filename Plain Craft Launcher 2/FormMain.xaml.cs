@@ -79,6 +79,8 @@ public partial class FormMain
         Close();
     }
 
+    internal LowUsageMemory LowUsage { get; }
+
     public FormMain()
     {
         ModBase.applicationStartTick = TimeUtils.GetTimeTick();
@@ -93,15 +95,6 @@ public partial class FormMain
         var lastVersion = States.System.LastVersion;
         if (lastVersion < ModBase.versionCode)
         {
-            // 重新询问是否启用遥测数据收集
-            if (lastVersion <= 511)
-            {
-                if (!Config.System.TelemetryConfig.IsDefault() && Config.System.Telemetry)
-                {
-                    Config.System.TelemetryConfig.Reset();
-                    ModBase.Log("[Start] 遥测策略变更：由旧版本升级到含新版遥测的版本，已重置遥测设置");
-                }
-            }
             // 触发升级
             UpgradeSub(lastVersion);
         }
@@ -129,6 +122,8 @@ public partial class FormMain
         };
         // 加载 UI
         InitializeComponent();
+        LowUsage = new LowUsageMemory(this);
+        ContentRendered += (_, _) => LowUsage.SetEnabled(Config.Preference.LowUsageMode);
         InitializeWindowMotion();
         try
         {
@@ -276,14 +271,6 @@ public partial class FormMain
                             }
                     }
 
-                // 遥测提示
-                if (Config.System.TelemetryConfig.IsDefault())
-                {
-                    var selection = ModMain.MyMsgBox(
-                                Lang.Text("Main.Telemetry.Message"),
-                                Lang.Text("Main.Telemetry.Title"), Lang.Text("Common.Action.Agree"), Lang.Text("Common.Action.Decline"));
-                    Config.System.TelemetryConfig.SetValue(selection == 1, forceNewValue: true);
-                }
                 // SE 版本说明（每个版本首次启动时显示，可选择不再提示）
                 if (!States.System.SeVersionNoticeDisabled && !States.System.SeVersionNoticeShown)
                 {
@@ -1171,7 +1158,7 @@ public partial class FormMain
     private void VideoEnded(object sender, RoutedEventArgs e)
     {
         VideoBack.Position = TimeSpan.Zero;
-        VideoBack.Play();
+        ModVideoBack.VideoPlay();
     }
 
     // 最小化时暂停背景视频
@@ -1282,6 +1269,7 @@ public partial class FormMain
         Lan = 17,
         HomeContent = 18,
         BedrockLibrary = 19,
+        LaunchLogs = 20,
     }
 
     /// <summary>
@@ -1333,6 +1321,7 @@ public partial class FormMain
         ToolsDeviceInfo = 6,
         ToolsSchematic = 7,
         ToolsNetwork = 8,
+        ToolsSeed = 9,
         ToolsTest = 3,
 
         VersionOverall = 0,
@@ -1349,6 +1338,7 @@ public partial class FormMain
         VersionServer = 11,
         VersionSaves = 12,
         VersionModJarInJar = 13,
+        VersionLogs = 14,
         BedrockActions = 30,
         BedrockLoader = 31,
         BedrockMods = 32,
@@ -1367,6 +1357,7 @@ public partial class FormMain
     {
         switch (stack.page)
         {
+            case PageType.LaunchLogs: return Lang.Text("Launch.Right.Log.Title");
             case PageType.HomeContent: return "主页内容与启动日志";
             case PageType.BedrockLibrary: return "基岩版管理";
             case PageType.InstanceSelect:
@@ -1705,6 +1696,9 @@ public partial class FormMain
                     ReturnToShellHome();
                     break;
                 }
+                case PageType.LaunchLogs:
+                    PageChangeAnim(null, new InstanceLogsView(IsBedrockShell, true));
+                    break;
                 case PageType.HomeContent:
                 {
                     PageChangeAnim(null, homeContent ??= new HomeContentView());
@@ -2037,7 +2031,7 @@ public partial class FormMain
 
     public bool BtnExtraShutdown_ShowCheck()
     {
-        return ModWatcher.hasRunningMinecraft;
+        return IsShellHome && ModWatcher.hasRunningMinecraft;
     }
 
     // 游戏日志

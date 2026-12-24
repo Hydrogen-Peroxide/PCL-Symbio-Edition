@@ -125,7 +125,8 @@ public static class ModMain
                 while (true)
                 {
                     ModBase.RunInUiWait(TimerMain);
-                    Thread.Sleep((int)Math.Round(50d * 0.98d));
+                    // 隐藏后只降低界面轮询频率，下载线程独立运行。
+                    Thread.Sleep(frmMain?.LowUsage?.Background == true ? 400 : 49);
                 }
             }
             catch (Exception ex)

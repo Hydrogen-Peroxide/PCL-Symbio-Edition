@@ -10,6 +10,7 @@
             <local:NavigationEntry x:Name="ItemSetup" Label="{DynamicResource Instance.Left.Settings}" Icon="lucide/settings" Tag="1" Height="36" VerticalAlignment="Top" ActionIcon="lucide/rotate-ccw" ActionHint="{DynamicResource Common.Action.Initialize}" ActionTag="1" />
             <local:NavigationEntry x:Name="ItemInstall" Label="{DynamicResource Instance.Left.Install}" Icon="lucide/wrench" Tag="10" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="10" />
             <local:NavigationEntry x:Name="ItemExport" Label="{DynamicResource Instance.Left.Export}" Icon="lucide/package" Tag="2" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="2" />
+            <local:NavigationEntry x:Name="ItemLogs" Label="{DynamicResource Instance.Logs.Title}" Icon="lucide/scroll-text" Tag="14" Height="36" VerticalAlignment="Top" />
             <TextBlock x:Name="TextResource" Text="{DynamicResource Instance.Left.Resources}" Margin="13,6,5,4"
                        Opacity="0.6" FontSize="12" />
             <local:NavigationEntry x:Name="ItemWorld" Label="{DynamicResource Instance.Left.Saves}" Icon="lucide/globe" Tag="3" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="3" />

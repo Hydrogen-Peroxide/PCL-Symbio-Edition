@@ -32,7 +32,7 @@ public static class MotionPreferences {
     internal static double FrameInterval => 1d / FrameRateLimit;
 
     private static bool IsMotionDisabled => Volatile.Read(ref disableAllMotion) switch {
-        -1 => PCL.Core.App.Config.Preference.DisableAllMotion,
+        -1 => PCL.Core.App.Config.Preference.LowUsageMode || PCL.Core.App.Config.Preference.DisableAllMotion,
         0 => false,
         _ => true
     };

@@ -15,7 +15,7 @@ $settings = @{
 }
 if ($LocalPackage) {
     # 本地分发包不继承当前终端中未审核的可选服务令牌。
-    foreach ($name in 'PCL_CNB_TOKEN', 'PCL_SENTRY_DSN', 'PCL_TELEMETRY_KEY') { $settings[$name] = $null }
+    $settings['PCL_CNB_TOKEN'] = $null
 }
 
 $previous = @{}
@@ -29,7 +29,7 @@ try {
 
     $expected = [ordered]@{}
     foreach ($key in 'MS_CLIENT_ID', 'CURSEFORGE_API_KEY', 'BEDROCK_RELEASE_CIK', 'BEDROCK_PREVIEW_CIK',
-                      'GITHUB_SHA', 'SENTRY_DSN', 'TELEMETRY_KEY', 'CNB_TOKEN') {
+                      'GITHUB_SHA', 'CNB_TOKEN') {
         $value = [Environment]::GetEnvironmentVariable("PCL_$key")
         if ([string]::IsNullOrWhiteSpace($value)) { continue }
         # 与 EnvironmentInteropGenerator 一致，CIK 按二进制处理，其他配置按 UTF-8 处理。

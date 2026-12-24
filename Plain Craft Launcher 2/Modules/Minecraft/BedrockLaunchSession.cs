@@ -184,7 +184,12 @@ internal sealed class BedrockLaunchSession
         });
     }
 
-    private void WriteLog(string text) => LogLine?.Invoke(text);
+    private void WriteLog(string text, bool failed = false)
+    {
+        LaunchLogBuffer.Bedrock.Append(McLogFilter.FilterUserName(text, '*'),
+            failed ? GameLogLevel.Error : GameLogLevel.Info);
+        LogLine?.Invoke(text);
+    }
     private void NotifyStateChanged() => StateChanged?.Invoke();
     internal void NotifyLibraryChanged()
     {
@@ -306,6 +311,7 @@ internal sealed class BedrockLaunchSession
             return;
         }
 
+        LaunchLogBuffer.Bedrock.Begin("");
         LaunchBedrock();
     }
 
@@ -346,7 +352,7 @@ internal sealed class BedrockLaunchSession
         {
             Status = status;
             Detail = detail;
-            WriteLog(string.IsNullOrWhiteSpace(detail) ? status : status + "：" + detail);
+            WriteLog(string.IsNullOrWhiteSpace(detail) ? status : status + "：" + detail, !success);
             LaunchFinished?.Invoke(success, detail);
             var generation = ++_launchGeneration;
             if (!success) { Finish(); return; }
@@ -957,6 +963,7 @@ internal sealed class BedrockLaunchSession
             return;
         }
 
+        LaunchLogBuffer.Bedrock.Begin(Path.Combine(BedrockVersionsDir, versionId));
         // 切版本 / 重新注册可能要十几秒，先立刻把启动浮层顶上来，别让按钮看着没反应
         // 注意：本方法在后台线程执行，操作控件必须切回 UI 线程，否则会抛跨线程异常
         ModBase.Log($"[Bedrock] 准备切换版本 {versionId}（当前线程 {Environment.CurrentManagedThreadId}）",
@@ -995,6 +1002,7 @@ internal sealed class BedrockLaunchSession
         if (string.Equals(_registeredVersionId, versionId, StringComparison.OrdinalIgnoreCase))
         {
             SelectVersion(versionId);
+            ReleaseLaunchGate();
             LaunchBedrock();
             return;
         }

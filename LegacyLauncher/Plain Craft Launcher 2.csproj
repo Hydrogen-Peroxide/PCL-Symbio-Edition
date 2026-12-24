@@ -114,6 +114,8 @@
         <Page Include="**\*.xaml" Exclude="bin\**;obj\**" />
         <Resource Include="Images\**" />
         <Resource Include="Resources\**" />
+        <Resource Remove="Resources\legacyfix.jar;Resources\authlib-injector.jar;Resources\mcmod.buf;Resources\BLoader\BLoader.dll"
+                  Condition="'$(ShareLauncherResources)' == 'true'" />
         <EmbeddedResource Include="metadata.json" />
     </ItemGroup>
     <ItemGroup>
@@ -121,4 +123,7 @@
         <Content Include="LICENSE-APACHE-2.0" />
         <Content Include="THIRD-PARTY\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+    <PropertyGroup Condition="'$(ShareLauncherResources)' == 'true'">
+        <DefineConstants>$(DefineConstants);SHARE_LAUNCHER_RESOURCES</DefineConstants>
+    </PropertyGroup>
 </Project>

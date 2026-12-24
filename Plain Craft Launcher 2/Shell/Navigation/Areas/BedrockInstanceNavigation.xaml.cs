@@ -18,7 +18,7 @@ public partial class BedrockInstanceNavigation : IRefreshable
     public BedrockInstanceNavigation()
     {
         InitializeComponent();
-        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemLoader, ItemMod, ItemWorld, ItemScreenshot, ItemServer, ItemActions, ItemStats })
+        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemLoader, ItemLogs, ItemMod, ItemWorld, ItemScreenshot, ItemServer, ItemActions, ItemStats })
             entry.Chosen += PageCheck;
         foreach (var entry in new[] { ItemOverall, ItemMod, ItemWorld, ItemScreenshot, ItemServer, ItemStats })
             entry.ActionRequested += RefreshButton_Click;
@@ -90,6 +90,8 @@ public partial class BedrockInstanceNavigation : IRefreshable
             id = pageID;
         switch (id)
         {
+            case FormMain.PageSubType.VersionLogs:
+                return new InstanceLogsView(true, false);
             case FormMain.PageSubType.VersionOverall:
             {
                 _pageOverall ??= new BedrockOverviewView();

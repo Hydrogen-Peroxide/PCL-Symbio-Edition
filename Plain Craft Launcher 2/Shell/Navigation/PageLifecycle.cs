@@ -16,7 +16,7 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
         {
             cancel();
             State = WorkspacePhase.LoaderWait;
-            delay(400, () =>
+            delay(180, () =>
             {
                 if (State == WorkspacePhase.LoaderWait)
                     Present(WorkspacePhase.LoaderEnter, PageSection.Loader, !commonShown);
@@ -39,7 +39,6 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
                 break;
             case WorkspacePhase.LoaderEnter:
             case WorkspacePhase.LoaderStay:
-            case WorkspacePhase.LoaderStayForce:
             case WorkspacePhase.LoaderExit:
                 Exit(WorkspacePhase.PageExit, PageSection.Common, PageSection.Loader);
                 break;
@@ -97,14 +96,11 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
         if (State == WorkspacePhase.ContentEnter) State = WorkspacePhase.ContentStay;
         else if (State == WorkspacePhase.LoaderEnter)
         {
-            State = WorkspacePhase.LoaderStayForce;
-            delay(400, () =>
-            {
-                if (State != WorkspacePhase.LoaderStayForce) return;
-                if (load() is ModBase.LoadState.Finished or ModBase.LoadState.Aborted or ModBase.LoadState.Waiting)
-                    Exit(WorkspacePhase.LoaderExit, PageSection.Loader);
-                else State = WorkspacePhase.LoaderStay;
-            });
+            // 数据可能在加载提示进场期间就已就绪，直接切到内容，避免强制等待。
+            if (load() is ModBase.LoadState.Finished or ModBase.LoadState.Aborted or ModBase.LoadState.Waiting)
+                Exit(WorkspacePhase.LoaderExit, PageSection.Loader);
+            else
+                State = WorkspacePhase.LoaderStay;
         }
     }
 

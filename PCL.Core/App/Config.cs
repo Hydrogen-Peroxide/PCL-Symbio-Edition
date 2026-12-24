@@ -25,11 +25,6 @@ public static partial class Config
         [ConfigItem<bool>("SystemDisableHardwareAcceleration", false)] public partial bool DisableHardwareAcceleration { get; set; }
 
         /// <summary>
-        /// 遥测。
-        /// </summary>
-        [ConfigItem<bool>("SystemTelemetry", false)] public partial bool Telemetry { get; set; }
-
-        /// <summary>
         /// 实时日志最大行数。
         /// </summary>
         [ConfigItem<int>("SystemMaxLog", 13)] public partial int MaxGameLog { get; set; }
@@ -199,6 +194,9 @@ public static partial class Config
         /// 强制关闭全部过渡动画（低端机 / 远程桌面 / 高对比度场景）。
         /// 开启后 MotionPreferences.AllowsAnimation 恒为 false，所有 spring/淡入淡出直接跳到终值。
         /// </summary>
+        [ConfigItem<bool>("UiLowUsageMode", false, ConfigSource.Local)]
+        public partial bool LowUsageMode { get; set; }
+
         [ConfigItem<bool>("UiDisableAllMotion", false, ConfigSource.Local)]
         public partial bool DisableAllMotion { get; set; }
 

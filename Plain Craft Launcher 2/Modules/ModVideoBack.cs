@@ -1,3 +1,5 @@
+using PCL.Core.App;
+
 namespace PCL;
 
 public static class ModVideoBack
@@ -40,7 +42,7 @@ public static class ModVideoBack
     {
         ModBase.RunInUi(() =>
         {
-            if (ModMain.frmMain.VideoBack.Source is not null && !isMinimized)
+            if (ModMain.frmMain.VideoBack.Source is not null && !isMinimized && !Config.Preference.LowUsageMode)
                 if (!IsGaming || ForcePlay)
                     try
                     {
@@ -84,7 +86,7 @@ public static class ModVideoBack
         // 游戏启动后暂停
         ModBase.RunInUi(() =>
         {
-            if (isMinimized)
+            if (isMinimized || Config.Preference.LowUsageMode)
             {
                 if (ModMain.frmMain.VideoBack.Source is not null)
                     try

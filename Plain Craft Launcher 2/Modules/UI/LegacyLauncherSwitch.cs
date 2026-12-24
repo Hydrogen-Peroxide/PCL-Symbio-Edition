@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
+using System.IO.Compression;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -16,7 +16,7 @@ namespace PCL;
 internal static partial class LegacyLauncherSwitch
 {
     private const string LegacyAssemblyName = "PCL-Symbio-Legacy.dll";
-    private const string EmbeddedMarker = "PCLSE_LEGACY_DLL_V1";
+    private static ReadOnlySpan<byte> EmbeddedMarker => "PCLSE_LEGACY_DLL_V2"u8;
     private const int DwmwaTransitionsForcedDisabled = 3;
     private const int DwmwaCloak = 13;
 
@@ -126,6 +126,8 @@ internal static partial class LegacyLauncherSwitch
 
             void ShowWindow(Window target)
             {
+                if (toLegacy && legacyWindow is null)
+                    target.Resources.MergedDictionaries.Add(SymbioPalette.LegacyResources);
                 replacement = target;
                 ApplyBounds(target, bounds);
                 // 复用的 HWND 在第一次重绘前可能仍保留上次隐藏时的内容。
@@ -223,7 +225,7 @@ internal static partial class LegacyLauncherSwitch
 
         try
         {
-            var marker = Encoding.ASCII.GetBytes(EmbeddedMarker);
+            var marker = EmbeddedMarker;
             using var stream = File.OpenRead(processPath);
             if (stream.Length < marker.Length + sizeof(long)) return null;
 
@@ -233,28 +235,32 @@ internal static partial class LegacyLauncherSwitch
             var payloadLength = BitConverter.ToInt64(lengthBuffer);
             var markerOffset = stream.Length - sizeof(long) - marker.Length;
             var payloadOffset = markerOffset - payloadLength;
-            if (payloadLength <= 0 || payloadOffset < 0) return null;
+            if (payloadLength <= 0 || payloadLength > markerOffset) return null;
 
             stream.Seek(markerOffset, SeekOrigin.Begin);
             Span<byte> markerBuffer = stackalloc byte[EmbeddedMarker.Length];
             stream.ReadExactly(markerBuffer);
-            if (!marker.AsSpan().SequenceEqual(markerBuffer)) return null;
+            if (!marker.SequenceEqual(markerBuffer)) return null;
 
             var directory = Path.Combine(Path.GetTempPath(), "PCL-Symbio-Legacy", Environment.ProcessId.ToString());
             Directory.CreateDirectory(directory);
             var output = Path.Combine(directory, LegacyAssemblyName);
             stream.Seek(payloadOffset, SeekOrigin.Begin);
+            // 只在切换到旧版时解压，避免新版启动时加载第二套界面。
+            stream.ReadExactly(lengthBuffer);
+            var expectedLength = BitConverter.ToInt64(lengthBuffer);
+            if (expectedLength is <= 0 or > 64 * 1024 * 1024) return null;
+            using var gzip = new GZipStream(stream, CompressionMode.Decompress);
             using var outputStream = File.Create(output);
-            var buffer = new byte[1024 * 1024];
-            var remaining = payloadLength;
-            while (remaining > 0)
+            var buffer = new byte[81920];
+            while (expectedLength > 0)
             {
-                var read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-                if (read <= 0) throw new EndOfStreamException();
+                int read = gzip.Read(buffer, 0, (int)Math.Min(expectedLength, buffer.Length));
+                if (read == 0) throw new EndOfStreamException();
                 outputStream.Write(buffer, 0, read);
-                remaining -= read;
+                expectedLength -= read;
             }
-
+            if (gzip.ReadByte() != -1) throw new InvalidDataException();
             return output;
         }
         catch (Exception ex)

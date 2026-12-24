@@ -1,0 +1,251 @@
+<local:WorkspacePage x:Class="PCL.WorldExplorer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL">
+    <local:WorkspacePage.Resources>
+        <Style TargetType="TextBox" BasedOn="{StaticResource SyTextBox}">
+            <Setter Property="Margin" Value="3"/>
+        </Style>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="CornerRadius" Value="13"/>
+            <Setter Property="Background" Value="{DynamicResource SyFrostFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SyFrostEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="4"/>
+        </Style>
+        <Style x:Key="MapMode" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource SyText}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Face" Background="Transparent" CornerRadius="8" Padding="9,6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource SyButtonHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource SyButtonPressed}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MapTool" TargetType="Button">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource SyText}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonFace" Background="Transparent" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource SyButtonHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonFace" Property="Background" Value="{DynamicResource SyButtonPressed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MapIcon" TargetType="Path">
+            <Setter Property="Stroke" Value="{DynamicResource SyText}"/>
+            <Setter Property="StrokeThickness" Value="1.65"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+        </Style>
+    </local:WorkspacePage.Resources>
+    <Grid Margin="16,12,18,16" TextElement.Foreground="{DynamicResource SyText}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource Panel}" Padding="10,7" Margin="0,0,0,10">
+            <WrapPanel>
+                <Button x:Name="Back" Style="{StaticResource MapTool}" Click="Back_Click" Visibility="Collapsed"
+                        ToolTip="{DynamicResource Instance.Saves.MapEditor.Back}">
+                    <Path Style="{StaticResource MapIcon}" Data="M19,11 H3 M10,4 L3,11 10,18"/>
+                </Button>
+                <TextBlock x:Name="Heading" Text="{DynamicResource Explorer.Seed}" FontSize="17" FontWeight="SemiBold"
+                           Margin="4,0,10,0" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBox x:Name="SeedInput" Text="0" Width="160" MaxLength="128" KeyDown="Seed_KeyDown"
+                         ToolTip="{DynamicResource Explorer.SeedValue}"/>
+                <local:SymbioSelect x:Name="Versions" Width="105" Margin="3"/>
+                <Button x:Name="Generate" Content="{DynamicResource Explorer.GenerateShort}" Style="{StaticResource SyAccentButton}"
+                        Click="Generate_Click" Margin="3" Padding="12,0"/>
+                <local:SymbioSelect x:Name="Dimension" Width="120" Margin="3"/>
+                <Button Style="{StaticResource MapTool}" Click="Home_Click" ToolTip="{DynamicResource Explorer.Home}" Margin="3">
+                    <Path Style="{StaticResource MapIcon}" Data="M2,10 L11,2 20,10 M5,8 V19 H9 V13 H13 V19 H17 V8"/>
+                </Button>
+                <CheckBox x:Name="Overlay" Content="{DynamicResource Explorer.Overlay}" Visibility="Collapsed"
+                          Foreground="{DynamicResource SyText}" VerticalAlignment="Center" Margin="6"/>
+            </WrapPanel>
+        </Border>
+        <Grid Grid.Row="1" x:Name="MapArea" SizeChanged="MapArea_SizeChanged">
+            <Grid x:Name="Stage" Background="{DynamicResource SyControlAlt}" ClipToBounds="True"/>
+            <Grid Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Border Style="{StaticResource Panel}" DockPanel.Dock="Right">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource MapMode}" Tag="0" x:Name="AutoMode" Content="{DynamicResource Explorer.Auto}" Checked="Mode_Checked" IsChecked="True"/>
+                            <RadioButton Style="{StaticResource MapMode}" Tag="1" x:Name="PlanMode" Content="{DynamicResource Explorer.Plan}" Checked="Mode_Checked"/>
+                            <RadioButton Style="{StaticResource MapMode}" Tag="2" Content="{DynamicResource Explorer.ThreeD}" Checked="Mode_Checked"/>
+                            <RadioButton Style="{StaticResource MapMode}" Tag="3" Content="{DynamicResource Explorer.Flight}" Checked="Mode_Checked"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}" HorizontalAlignment="Left" Padding="11,7" Margin="0,0,6,0">
+                        <TextBlock x:Name="Message" FontSize="12" Text="{DynamicResource Explorer.Loading}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </Border>
+                </DockPanel>
+                <Border Grid.Row="1" Style="{StaticResource Panel}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,6">
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <StackPanel x:Name="Forecast">
+                                <Button Style="{StaticResource MapTool}" Click="Drawer_Click" Tag="BiomePane" ToolTip="{DynamicResource Explorer.Biome}">
+                                    <Path Style="{StaticResource MapIcon}" Data="M5,16 C-1,4 12,6 19,2 C20,15 15,21 5,16 M3,19 L14,9"/>
+                                </Button>
+                                <Button Style="{StaticResource MapTool}" Click="Drawer_Click" Tag="StructurePane" ToolTip="{DynamicResource Explorer.Structure}">
+                                    <Path Style="{StaticResource MapIcon}" Data="M2,9 L11,3 20,9 Z M5,10 V17 M11,10 V17 M17,10 V17 M2,19 H20"/>
+                                </Button>
+                            </StackPanel>
+                            <Button Style="{StaticResource MapTool}" Click="Drawer_Click" Tag="GoPane" ToolTip="{DynamicResource Explorer.Location}">
+                                <Path Style="{StaticResource MapIcon}" Data="M16,10 A6.5,6.5 0 1 1 3,10 A6.5,6.5 0 1 1 16,10 M14,15 L20,21"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Drawer_Click" Tag="PinPane" ToolTip="{DynamicResource Explorer.Bookmarks}">
+                                <Path Style="{StaticResource MapIcon}" Data="M11,20 Q4,13 4,9 A7,7 0 1 1 18,9 Q18,13 11,20 M13,9 A2,2 0 1 1 9,9 A2,2 0 1 1 13,9"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Drawer_Click" Tag="SettingsPane" ToolTip="{DynamicResource Explorer.Settings}">
+                                <Path Style="{StaticResource MapIcon}" Data="M2,6 H10 M14,6 H20 M2,15 H6 M10,15 H20 M10,6 A2,2 0 1 0 14,6 A2,2 0 1 0 10,6 M6,15 A2,2 0 1 0 10,15 A2,2 0 1 0 6,15"/>
+                            </Button>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+                <Border Grid.Row="1" Style="{StaticResource Panel}" HorizontalAlignment="Right" Margin="0,10" MaxHeight="300" Padding="6,8">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Text="{Binding Value, ElementName=Layer, StringFormat='Y {0:F0}'}"/>
+                        <Button DockPanel.Dock="Bottom" Style="{StaticResource SyButton}" Padding="5,0" Click="Surface_Click" Content="{DynamicResource Explorer.Surface}"/>
+                        <Slider x:Name="Layer" Orientation="Vertical" Margin="0,8" HorizontalAlignment="Center"
+                                Width="24" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True">
+                            <Slider.Template>
+                                <ControlTemplate TargetType="Slider">
+                                    <Grid Background="Transparent">
+                                        <Border Width="3" CornerRadius="1.5" Margin="0,8" Background="{DynamicResource SyTextSecondary}"/>
+                                        <Track x:Name="PART_Track" Orientation="Vertical">
+                                            <Track.DecreaseRepeatButton>
+                                                <RepeatButton Opacity="0" Command="Slider.DecreaseLarge"/>
+                                            </Track.DecreaseRepeatButton>
+                                            <Track.Thumb>
+                                                <Thumb Width="22" Height="22">
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border CornerRadius="11" Background="{DynamicResource SyFlyoutFill}"
+                                                                    BorderThickness="1" BorderBrush="{DynamicResource SyFrostEdge}">
+                                                                <Ellipse Margin="4" Fill="{DynamicResource SyAccentFill}"/>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                            <Track.IncreaseRepeatButton>
+                                                <RepeatButton Opacity="0" Command="Slider.IncreaseLarge"/>
+                                            </Track.IncreaseRepeatButton>
+                                        </Track>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Slider.Template>
+                        </Slider>
+                    </DockPanel>
+                </Border>
+                <DockPanel Grid.Row="2">
+                    <Border Style="{StaticResource Panel}" DockPanel.Dock="Right">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource MapTool}" Click="North_Click" ToolTip="{DynamicResource Explorer.North}">
+                                <Path Style="{StaticResource MapIcon}" Data="M11,2 L19,19 11,14 3,19 Z"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Camera_Click" ToolTip="{DynamicResource Explorer.Camera}">
+                                <Path Style="{StaticResource MapIcon}" Data="M2,7 H7 L9,4 H13 L15,7 H20 V18 H2 Z M14,12 A3,3 0 1 1 8,12 A3,3 0 1 1 14,12"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Zoom_Click" Tag="1" ToolTip="{DynamicResource Instance.Saves.MapEditor.ZoomIn}">
+                                <Path Style="{StaticResource MapIcon}" Data="M3,11 H19 M11,3 V19"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Zoom_Click" Tag="-1" ToolTip="{DynamicResource Instance.Saves.MapEditor.ZoomOut}">
+                                <Path Style="{StaticResource MapIcon}" Data="M3,11 H19"/>
+                            </Button>
+                            <Button Style="{StaticResource MapTool}" Click="Refresh_Click" ToolTip="{DynamicResource Explorer.Refresh}">
+                                <Path Style="{StaticResource MapIcon}" Data="M19,10 A8,8 0 1 0 18,15 M19,4 V10 H13"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}" HorizontalAlignment="Left" Padding="10,5" Margin="0,0,6,0" ToolTip="{DynamicResource Explorer.Help}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="ScaleLabel" DockPanel.Dock="Right" FontSize="11" Margin="6,0,0,0"/>
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource SyText}" Height="1" Width="40" Margin="8,0,0,0"/>
+                                <TextBlock x:Name="SourceLabel" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock x:Name="Position" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                </DockPanel>
+                <Border x:Name="Drawer" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Center" Width="235"
+                        Margin="49,5,0,5" Style="{StaticResource Panel}" Background="{DynamicResource SyFlyoutFill}" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="6">
+                            <StackPanel x:Name="BiomePane" Visibility="Collapsed">
+                                <local:SymbioSelect x:Name="Biomes" HintText="{DynamicResource Explorer.Biome}" Margin="3"/>
+                                <Button x:Name="FindBiome" Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.Biome}" Click="Find_Click" Margin="3"/>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.ResetFilters}" Click="Reset_Click" Margin="3"/>
+                            </StackPanel>
+                            <StackPanel x:Name="StructurePane" Visibility="Collapsed">
+                                <local:SymbioSelect x:Name="Structures" HintText="{DynamicResource Explorer.Structure}" Margin="3"/>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.Structure}" Click="Find_Click" Margin="3"/>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.ResetFilters}" Click="Reset_Click" Margin="3"/>
+                            </StackPanel>
+                            <StackPanel x:Name="GoPane" Visibility="Collapsed">
+                                <UniformGrid Columns="2">
+                                    <TextBlock Text="X" Margin="4"/>
+                                    <TextBlock Text="Z" Margin="4"/>
+                                    <TextBox x:Name="BlockX" Text="0"/>
+                                    <TextBox x:Name="BlockZ" Text="0"/>
+                                </UniformGrid>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.Go}" Click="Go_Click" Margin="3"/>
+                            </StackPanel>
+                            <StackPanel x:Name="PinPane" Visibility="Collapsed">
+                                <local:SymbioSelect x:Name="Bookmarks" HintText="{DynamicResource Explorer.Bookmarks}" Margin="3"/>
+                                <TextBox x:Name="Note" MaxLength="128" ToolTip="{DynamicResource Explorer.Pin}"/>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.Pin}" Click="Pin_Click" Margin="3"/>
+                                <Button Style="{StaticResource SyButton}" Content="{DynamicResource Explorer.Remove}" Click="Remove_Click" Margin="3"/>
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsPane" Visibility="Collapsed">
+                                <CheckBox x:Name="GridLines" Content="{DynamicResource Explorer.Grid}" Foreground="{DynamicResource SyText}" Margin="5"/>
+                                <CheckBox x:Name="Lighting" IsChecked="True" Content="{DynamicResource Explorer.Light}" Foreground="{DynamicResource SyText}" Margin="5"/>
+                                <CheckBox x:Name="Slime" Content="{DynamicResource Explorer.Slime}" Foreground="{DynamicResource SyText}" Margin="5"/>
+                                <CheckBox x:Name="Exact" Content="{DynamicResource Explorer.Exact}" Foreground="{DynamicResource SyText}" Margin="5" Click="Generate_Click"/>
+                                <TextBlock Text="{DynamicResource Explorer.Help}" TextWrapping="Wrap" FontSize="12" Margin="5"/>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</local:WorkspacePage>

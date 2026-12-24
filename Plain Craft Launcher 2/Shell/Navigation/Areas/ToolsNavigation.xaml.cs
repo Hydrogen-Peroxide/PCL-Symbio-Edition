@@ -14,6 +14,7 @@ public partial class ToolsNavigation
     private OnlineServicesView? network;
     private LauncherToolsView? launcherTools;
     private SchematicLibraryView? frmSchematic;
+    private WorldExplorer? seedExplorer;
 
     public ToolsNavigation()
     {
@@ -57,6 +58,12 @@ public partial class ToolsNavigation
         if (pageID == FormMain.PageSubType.ToolsNetwork)
         {
             ItemNetwork.Select(true);
+            return;
+        }
+
+        if (pageID == FormMain.PageSubType.ToolsSeed)
+        {
+            ItemSeed.Select(true);
             return;
         }
 
@@ -175,6 +182,8 @@ public partial class ToolsNavigation
             {
                 return network ??= new OnlineServicesView();
             }
+            case FormMain.PageSubType.ToolsSeed:
+                return seedExplorer ??= new WorldExplorer();
             case FormMain.PageSubType.ToolsSchematic:
             {
                 frmSchematic ??= new SchematicLibraryView();

@@ -65,15 +65,13 @@
         <PackageReference Include="LiteDB" Version="5.0.21" />
         <!-- 网络 -->
         <PackageReference Include="Ae.Dns.Client" Version="3.1.0" />
-        <PackageReference Include="Stun.Net" Version="10.0.6" />
         <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />
         <PackageReference Include="Polly" Version="8.7.0" />
         <!-- 本地化 -->
         <PackageReference Include="Humanizer.Core.zh-CN" Version="3.0.10" />
-        <!-- 日志与遥测 -->
+        <!-- 日志 -->
         <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.9" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
-        <PackageReference Include="Sentry" Version="6.6.0" />
         <!-- 身份认证 -->
         <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.1" />
         <!-- JWT 的间接依赖仍指向受 CVE-2026-128145 影响的版本。 -->

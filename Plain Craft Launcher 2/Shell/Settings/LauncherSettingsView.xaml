@@ -31,10 +31,6 @@
                 <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckSystemDisableHardwareAcceleration"
                                    Tag="SystemDisableHardwareAcceleration" Change="CheckSystemDisableHardwareAcceleration_OnChange" />
             </local:SettingsCard>
-            <local:SettingsCard Icon="lucide/share-2" Header="{DynamicResource Setup.Misc.System.Telemetry}"
-                                Description="{DynamicResource Setup.Misc.System.Telemetry.ToolTip}">
-                <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckSystemTelemetry" Tag="SystemTelemetry" Change="CheckBoxChange" />
-            </local:SettingsCard>
             <local:SettingsCard Icon="lucide/scroll" Header="{DynamicResource Setup.Misc.System.LaunchLog}"
                                 Description="{DynamicResource Setup.Misc.System.LaunchLog.ToolTip}">
                 <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckShowLaunchLog" Change="CheckShowLaunchLog_Change" />

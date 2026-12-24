@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PCLLF.WorldPreview.Tests" />
+    <InternalsVisibleTo Include="PCLLF.WorldPreview.Wpf" />
+    <EmbeddedResource Include="../native/cubiomes_bridge/cubiomes_pcl.dll.bin" LogicalName="cubiomes_pcl.dll" />
+    <EmbeddedResource Include="../modern/Java/WorldGenWorker/WorldGenWorker.jar" LogicalName="WorldGenWorker.jar" />
+    <EmbeddedResource Include="../modern/Java/WorldGenWorker/ClientHashes.json" LogicalName="WorldGenClients.json" />
+  </ItemGroup>
+</Project>

@@ -80,6 +80,7 @@
         <PackageReference Include="System.Text.RegularExpressions" Version="4.3.1" />
     </ItemGroup>
     <ItemGroup>
+        <ProjectReference Include="../ThirdParty/PCLLF/PCLLF.WorldPreview.Wpf/PCLLF.WorldPreview.Wpf.csproj" />
         <ProjectReference Include="..\PCL.Core\PCL.Core.csproj" />
     <ProjectReference Include="..\Multiplayer.Protocol\Multiplayer.Protocol.csproj" />
     </ItemGroup>
@@ -115,7 +116,8 @@
         <ApplicationDefinition Include="Application.xaml" Condition="Exists('Application.xaml')" />
         <ApplicationDefinition Include="App.xaml" Condition="Exists('App.xaml')" />
         <Page Include="**\*.xaml" Exclude="bin\**;obj\**;@(ApplicationDefinition)" />
-        <Resource Include="Images\**" />
+        <!-- 崩溃提示按图层播放，不再嵌入未使用的合成底图。 -->
+        <Resource Include="Images\**" Exclude="Images\Crash\Banner-zh.png;Images\Crash\Banner-en.png" />
         <Resource Include="Resources\**" />
         <EmbeddedResource Include="metadata.json" />
     </ItemGroup>
@@ -141,7 +143,7 @@
         <PropertyGroup>
             <LegacyLauncherPublishDir>$(IntermediateOutputPath)LegacyLauncherPublish</LegacyLauncherPublishDir>
         </PropertyGroup>
-        <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../LegacyLauncher/Plain Craft Launcher 2.csproj&quot; -c $(Configuration) -p:Platform=$(Platform) --self-contained false -p:PublishSingleFile=false -o &quot;$(LegacyLauncherPublishDir)&quot; --nologo" />
+        <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../LegacyLauncher/Plain Craft Launcher 2.csproj&quot; -c $(Configuration) -p:Platform=$(Platform) --self-contained false -p:PublishSingleFile=false -p:ShareLauncherResources=true -o &quot;$(LegacyLauncherPublishDir)&quot; --nologo" />
         <Copy SourceFiles="$(LegacyLauncherPublishDir)\PCL-Symbio-Legacy.dll" DestinationFiles="$(PublishDir)PCL-Symbio-Legacy.dll" SkipUnchangedFiles="true" Condition="Exists('$(LegacyLauncherPublishDir)\PCL-Symbio-Legacy.dll') And '$(PublishDir)' != ''" />
     </Target>
 </Project>

@@ -2711,18 +2711,11 @@ public partial class ResourceManagerView : IRefreshable
 
         // 记录错误日志但不显示错误提示，因为通用的文件状态检查已经处理了
         var instance = InstanceWorkspace.Current;
-        var jarPath = instance is null ? null : Path.Combine(instance.PathInstance, instance.Name + ".jar");
         ModBase.RunInNewThread(() =>
         {
             try
             {
                 modEntry.LoadNbtDataIfNeeded();
-                var previewData = ModSchematicPreview.Read(modEntry.path);
-                var hasPreview = previewData is { IsEmpty: false };
-                // 在后台线程提取客户端贴图，避免打开预览窗口时卡住 UI
-                var textures = hasPreview && SchematicViewer3D.CanRender(previewData)
-                    ? ModSchematicTextures.Build(previewData.Blocks.Select(b => b.Name).Distinct(), jarPath)
-                    : null;
                 ModBase.RunInUi(() =>
                 {
                     try
@@ -2740,7 +2733,7 @@ public partial class ResourceManagerView : IRefreshable
                             ShowSchematicDetails(contentLines, modEntry);
                         else if (modEntry.path.EndsWithF(".nbt", true)) ShowNbtDetails(contentLines, modEntry);
                         ShowDebugInfo(contentLines, modEntry);
-                        ShowSchematicDialog(contentLines, modEntry, hasPreview ? previewData : null, textures);
+                        if (IsLoaded && InstanceWorkspace.Current == instance) OpenSchematicPreview(contentLines, modEntry);
                     }
                     catch (Exception ex)
                     {
@@ -2930,36 +2923,13 @@ public partial class ResourceManagerView : IRefreshable
         }
     }
 
-    private void ShowSchematicDialog(List<string> contentLines, ModLocalComp.LocalCompFile modEntry,
-        ModSchematicPreview.Data? schematic, ModSchematicTextures? textures)
+    private async void OpenSchematicPreview(List<string> contentLines, ModLocalComp.LocalCompFile modEntry)
     {
-        var text = contentLines.Join("\r\n");
-
-        // 有可预览的方块数据时在当前页面内打开预览子界面，不再单独开窗口
-        if (schematic is not null)
-        {
-            OpenSchematicPreview(modEntry.Name, text, schematic, textures, modEntry.Url);
-            return;
-        }
-
-        // 投影原理图文件不显示百科搜索选项
-        if (modEntry.Url is null)
-            ModMain.MyMsgBox(text, modEntry.Name, Lang.Text("Instance.Resource.Item.Info.Return"));
-        else if (ModMain.MyMsgBox(text, modEntry.Name, Lang.Text("Instance.Resource.Item.Info.OpenWebsite"), Lang.Text("Instance.Resource.Item.Info.Return")) == 1)
-            ModBase.OpenWebsite(modEntry.Url);
-    }
-
-    /// <summary>像存档编辑一样，把预览嵌进实例页面。</summary>
-    private void OpenSchematicPreview(string title, string info, ModSchematicPreview.Data schematic,
-        ModSchematicTextures? textures, string? url)
-    {
-        PanSchematicPreview.Children.Clear();
-        var instance = InstanceWorkspace.Current;
-        var jarPath = instance is null ? null : Path.Combine(instance.PathInstance, instance.Name + ".jar");
-        var view = new SchematicPreviewView(title, info, schematic, textures, url, CloseSchematicPreview, jarPath);
-        PanSchematicPreview.Children.Add(view);
+        if (PanSchematicPreview.Visibility == Visibility.Visible) return;
         PanAllBack.Visibility = Visibility.Collapsed;
         PanSchematicPreview.Visibility = Visibility.Visible;
+        await SchematicPreviewView.ShowAsync(PanSchematicPreview, modEntry.path, InstanceWorkspace.Current,
+            CloseSchematicPreview, contentLines.Join("\r\n"), modEntry.Url);
     }
 
     private void CloseSchematicPreview()

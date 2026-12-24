@@ -41,7 +41,6 @@ jobs:
           PCL_BEDROCK_PREVIEW_CIK: ${{ secrets.BEDROCK_PREVIEW_CIK }}
           PCL_MS_CLIENT_ID: ${{ secrets.CLIENT_ID }}
           PCL_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-          PCL_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           PCL_CNB_TOKEN: ${{ secrets.CNB_READ_TOKEN }}
         run: |
           if [ -z "$PCL_BEDROCK_RELEASE_CIK" ]; then
@@ -56,9 +55,6 @@ jobs:
           if [ -z "$PCL_CURSEFORGE_API_KEY" ]; then
             echo "::warning::未配置 CURSEFORGE_API_KEY，CurseForge 资源搜索与下载将返回错误。"
           fi
-          if [ -z "$PCL_SENTRY_DSN" ]; then
-            echo "::notice::未配置 SENTRY_DSN，遥测与崩溃上报功能将保持关闭。"
-          fi
           if [ -z "$PCL_CNB_TOKEN" ]; then
             echo "::warning::未配置只读 CNB_READ_TOKEN，CNB 更新源的列举接口会返回 401，更新将回退到 GitHub。"
           fi
@@ -68,7 +64,6 @@ jobs:
           PCL_WRITE_SECRET: '1'
           PCL_MS_CLIENT_ID: ${{ secrets.CLIENT_ID }}
           PCL_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-          PCL_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           PCL_BEDROCK_RELEASE_CIK: ${{ secrets.BEDROCK_RELEASE_CIK }}
           PCL_BEDROCK_PREVIEW_CIK: ${{ secrets.BEDROCK_PREVIEW_CIK }}
           PCL_GITHUB_SHA: ${{ github.sha }}

@@ -27,6 +27,11 @@ internal static class WallpaperBlurCache {
     private static readonly ImageSource EmptySource = EmptyImage();
     private static long _buildCount;
 
+    internal static void Release(FrameworkElement host)
+    {
+        Hosts.Remove(host);
+    }
+
     internal readonly record struct Frame(ImageSource Source, double Padding);
 
     /// <summary>Successful raster builds; cache hits and unblurred fallbacks do not increment it.</summary>

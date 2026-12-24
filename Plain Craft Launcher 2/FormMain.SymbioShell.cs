@@ -20,6 +20,7 @@ public partial class FormMain
     private CustomHomepageView? customHomepage;
     private ContentControl? customHomepageHost;
     private bool shellAccountPageOpen;
+    private bool IsShellHome => (pageCurrent.page is PageType.Launch or PageType.Bedrock) && !shellAccountPageOpen;
     private ImageSource? shellWallpaper;
     private SymbioShellState shellState = new();
 
@@ -108,12 +109,7 @@ public partial class FormMain
             RefreshShell();
         };
         view.EditionRequested += SwitchEdition;
-        // 基岩版的“管理”入口保持为启动日志页；实例选择和实例设置由下方两个独立按钮负责。
-        view.HomeDetailsRequested += (_, _) =>
-        {
-            homeContent?.RequestWidget(null);
-            PageChange(IsBedrockShell ? PageType.Bedrock : PageType.HomeContent);
-        };
+        view.HomeDetailsRequested += (_, _) => PageChange(PageType.LaunchLogs);
         view.CustomHomepageRequested += widget =>
         {
             homeContent ??= new HomeContentView();
@@ -284,7 +280,7 @@ public partial class FormMain
         };
 
         var direction = Order(pageCurrent.page) >= Order(pageLast.page) ? 1 : -1;
-        SymbioMotion.EnterDepth(PanMainRight, 22 * direction, .97);
+        SymbioMotion.EnterDepth(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
     }
 
     private void LeaveAccountPage()
@@ -326,6 +322,7 @@ public partial class FormMain
         var hide = Config.Preference.Hide;
         static Visibility Destination(bool hidden) => hidden && !ShellNavigation.RevealHidden ? Visibility.Collapsed : Visibility.Visible;
         view.SetDestinationVisibility(Destination(hide.PageDownload), Destination(hide.PageSetup), Destination(hide.PageTools));
+        BtnExtraShutdown.ShowRefresh();
         RefreshShellBackdrop(view);
 
         var isBedrock = BedrockMode;
@@ -340,12 +337,15 @@ public partial class FormMain
         view.SetHostedPageHeader(isSkinLibrary && !shellAccountPageOpen ? skinLibraryHeader : null);
 
         var (accountName, accountDetail, accountAvatar, accountIdentity) = ResolveShellAccount(isBedrock);
-        var instance = ResolveShellInstance(isBedrock);
+        // 子页面不显示启动卡片，返回主页时再解析实例元数据和图标。
+        var instance = IsShellHome ? ResolveShellInstance(isBedrock) :
+            (HasInstance: shellState.HasInstance, Name: shellState.InstanceName,
+                Description: shellState.InstanceDescription, Icon: shellState.InstanceIcon);
         var launch = ResolveShellLaunch(isBedrock);
 
         var next = new SymbioShellState
         {
-            IsHome = pageCurrent.page is PageType.Launch or PageType.Bedrock && !shellAccountPageOpen,
+            IsHome = IsShellHome,
             Destination = pageCurrent.page switch
             {
                 PageType.Download => SymbioDestination.Download,
@@ -450,11 +450,16 @@ public partial class FormMain
         var shape = shell?.BuildWindowShape(PanBack, size);
         PanBack.Clip = shape ?? (Geometry)RectForm;
 
+        // 遮罩仍覆盖外置导航栏，弹窗只在主面板内测量，避免底部按钮被窗口轮廓裁掉。
+        var dockBand = shell?.DetachedDockBand ?? 0;
+        if (PanMsg is not null)
+            PanMsg.Margin = new Thickness(0, 0, 0, dockBand);
+
         // 外置 Dock 时窗口被裁成「主面板 + Dock 岛」，主面板底部上方留出一条透明带；
         // 右下角的悬浮按钮（启动器扩展按钮）必须整体上移到主面板以内，Dock 本身仍保持外置。
         if (PanExtraButtons is not null)
             PanExtraButtons.Margin = new Thickness(0, 0, ExtraButtonMargin,
-                ExtraButtonMargin + (shell?.DetachedDockBand ?? 0) + ExtraButtonInsideGap);
+                ExtraButtonMargin + dockBand + ExtraButtonInsideGap);
     }
 
     private void RefreshShellBackdrop(SymbioShell view)
@@ -474,7 +479,7 @@ public partial class FormMain
         // Frosted glass is the shell's base material (LF-style), not tied to PCL's old "advanced material" switch.
         // Windows "transparency effects off" and high contrast still fall back to solid surfaces inside GlassMaterial.
         shellWallpaper = backdrop;
-        view.SetBackdrop(backdrop, opacity, true);
+        view.SetBackdrop(backdrop, opacity, !Config.Preference.LowUsageMode);
     }
 
     private void RefreshBedrockAvatar(ModBedrockAccounts.Entry entry)
