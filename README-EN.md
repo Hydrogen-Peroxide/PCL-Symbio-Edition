@@ -17,6 +17,9 @@
 [Submit issues](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/issues) |
 [Contribution guidelines](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/blob/dev/CONTRIBUTING.md)
 
+[Discord](https://discord.gg/Vz5XYZ2B8H) | [QQ user group](https://qun.qq.com/universal-share/share?ac=1&authKey=PXWQWIS8Cgs0iCTXOPnsPH9okq7CNIsGT0RsS8%2FOYRWaQW34eSVgJTZ%2F%2BYvhpb1h&busi_data=eyJncm91cENvZGUiOiI1NTQ1NzA3NTkiLCJ0b2tlbiI6IlZOSWJLYjRuMlpuMVRPK0FyVFV2SG5rVTN6MTNVV3NDak1qV1UwWnFrWWNQZDlxNm94VTREVXI2Z2hDTTJyRnMiLCJ1aW4iOiIxODcyMzQ3NDA0In0%3D&data=c6m3d1V5jAexz2woInMi7vS66VWdkshFWBI-HTVxD9NO2hEqnxQKsayo261Kgy8TLDEEW-bJOtziOkuWq8W1BA&svctype=4&tempid=h5_group_info [https://space.bilibili.com/3690990009322015) |
+[Bilibili](https://space.bilibili.com/3690990009322015)
+
 </div>
 
 PCL SE (Plain Craft Launcher Symbio Edition) is a third-party Minecraft launcher maintained by Hydrogen-Peroxide. Built on PCL's open-source code, it keeps the familiar interaction while adding Bedrock edition support, instance management and resource downloads.

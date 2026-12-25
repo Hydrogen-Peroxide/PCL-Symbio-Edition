@@ -17,6 +17,9 @@
 [提交問題](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/issues) |
 [貢獻指南](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/blob/dev/CONTRIBUTING.md)
 
+[Discord](https://discord.gg/Vz5XYZ2B8H) | [QQ 使用者群](https://qun.qq.com/universal-share/share?ac=1&authKey=PXWQWIS8Cgs0iCTXOPnsPH9okq7CNIsGT0RsS8%2FOYRWaQW34eSVgJTZ%2F%2BYvhpb1h&busi_data=eyJncm91cENvZGUiOiI1NTQ1NzA3NTkiLCJ0b2tlbiI6IlZOSWJLYjRuMlpuMVRPK0FyVFV2SG5rVTN6MTNVV3NDak1qV1UwWnFrWWNQZDlxNm94VTREVXI2Z2hDTTJyRnMiLCJ1aW4iOiIxODcyMzQ3NDA0In0%3D&data=c6m3d1V5jAexz2woInMi7vS66VWdkshFWBI-HTVxD9NO2hEqnxQKsayo261Kgy8TLDEEW-bJOtziOkuWq8W1BA&svctype=4&tempid=h5_group_info [https://space.bilibili.com/3690990009322015) |
+[Bilibili](https://space.bilibili.com/3690990009322015)
+
 </div>
 
 PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 維護的第三方 Minecraft 啟動器，基於 PCL 開源程式碼開發，在保留原有互動習慣的基礎上補齊了基岩版支援、實例管理與資源下載等能力。
