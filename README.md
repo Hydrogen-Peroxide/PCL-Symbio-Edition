@@ -11,6 +11,9 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20.NET%2010-6b7d99?style=flat-square&labelColor=555555)
 [![Downloads](https://img.shields.io/github/downloads/Hydrogen-Peroxide/PCL-Symbio-Edition/total?style=flat-square&label=Downloads&labelColor=555555&color=3478f6)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases)
 [![QQ](https://img.shields.io/badge/QQ%20%E4%BA%A4%E6%B5%81%E7%BE%A4-%E7%82%B9%E5%87%BB%E5%8A%A0%E5%85%A5-22c7f4?style=flat-square&labelColor=555555)](https://qun.qq.com/universal-share/share?ac=1&authKey=PXWQWIS8Cgs0iCTXOPnsPH9okq7CNIsGT0RsS8%2FOYRWaQW34eSVgJTZ%2F%2BYvhpb1h&busi_data=eyJncm91cENvZGUiOiI1NTQ1NzA3NTkiLCJ0b2tlbiI6IlZOSWJLYjRuMlpuMVRPK0FyVFV2SG5rVTN6MTNVV3NDak1qV1UwWnFrWWNQZDlxNm94VTREVXI2Z2hDTTJyRnMiLCJ1aW4iOiIxODcyMzQ3NDA0In0%3D&data=c6m3d1V5jAexz2woInMi7vS66VWdkshFWBI-HTVxD9NO2hEqnxQKsayo261Kgy8TLDEEW-bJOtziOkuWq8W1BA&svctype=4&tempid=h5_group_info [https://space.bilibili.com/3690990009322015)
+[![Stars](https://img.shields.io/github/stars/Hydrogen-Peroxide/PCL-Symbio-Edition?style=flat-square&label=Stars&labelColor=555555&color=eac54f)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/stargazers)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white&labelColor=555555)](https://discord.gg/Vz5XYZ2B8H)
+[![Bilibili](https://img.shields.io/badge/Bilibili-Follow-00A1D6?style=flat-square&logo=bilibili&logoColor=white&labelColor=555555)](https://space.bilibili.com/3690990009322015)
 
 [官网](https://hydrogen-peroxide.github.io/PCL-Symbio-Site/) | [下载 PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
 [上游存储库](https://github.com/Meloong-Git/PCL)
