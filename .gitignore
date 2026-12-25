@@ -364,3 +364,7 @@ _patch-backup-*/
 /*.rar
 /_pcl_backup_*/
 /package/
+/*.local.zip
+/*.sha256
+/dist-local/
+/promo/
