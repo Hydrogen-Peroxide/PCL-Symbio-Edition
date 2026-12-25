@@ -6,10 +6,11 @@
 
 # PCL Symbio Edition
 
-[![Stars](https://img.shields.io/github/stars/Hydrogen-Peroxide/PCL-Symbio-Edition?style=for-the-badge&logo=github&label=stars&labelColor=444444&color=eac54f)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/stargazers)
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/Hydrogen-Peroxide/PCL-Symbio-Edition/build-test.yml?style=for-the-badge)
-
-[![Pull requests](https://img.shields.io/github/issues-pr/Hydrogen-Peroxide/PCL-Symbio-Edition?style=for-the-badge&label=pull%20requests&labelColor=444444&color=1F883D&logo=github)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/pulls)
+[![Release](https://img.shields.io/github/v/release/Hydrogen-Peroxide/PCL-Symbio-Edition?style=flat-square&label=Release&labelColor=555555&color=3478f6)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Hydrogen-Peroxide/PCL-Symbio-Edition/build-test.yml?branch=dev&style=flat-square&label=Build&labelColor=555555)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/actions/workflows/build-test.yml)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20.NET%2010-6b7d99?style=flat-square&labelColor=555555)
+[![Downloads](https://img.shields.io/github/downloads/Hydrogen-Peroxide/PCL-Symbio-Edition/total?style=flat-square&label=Downloads&labelColor=555555&color=3478f6)](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases)
+[![QQ](https://img.shields.io/badge/QQ%20%E4%BD%BF%E7%94%A8%E8%80%85%E7%BE%A4-%E9%BB%9E%E6%93%8A%E5%8A%A0%E5%85%A5-22c7f4?style=flat-square&labelColor=555555)](https://qun.qq.com/universal-share/share?ac=1&authKey=PXWQWIS8Cgs0iCTXOPnsPH9okq7CNIsGT0RsS8%2FOYRWaQW34eSVgJTZ%2F%2BYvhpb1h&busi_data=eyJncm91cENvZGUiOiI1NTQ1NzA3NTkiLCJ0b2tlbiI6IlZOSWJLYjRuMlpuMVRPK0FyVFV2SG5rVTN6MTNVV3NDak1qV1UwWnFrWWNQZDlxNm94VTREVXI2Z2hDTTJyRnMiLCJ1aW4iOiIxODcyMzQ3NDA0In0%3D&data=c6m3d1V5jAexz2woInMi7vS66VWdkshFWBI-HTVxD9NO2hEqnxQKsayo261Kgy8TLDEEW-bJOtziOkuWq8W1BA&svctype=4&tempid=h5_group_info [https://space.bilibili.com/3690990009322015)
 
 [官網](https://hydrogen-peroxide.github.io/PCL-Symbio-Site/) | [下載 PCL SE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases) |
 [上游儲存庫](https://github.com/Meloong-Git/PCL)
