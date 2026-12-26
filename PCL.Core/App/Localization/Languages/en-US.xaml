@@ -145,6 +145,7 @@
     <sys:String x:Key="Bedrock.Install.Success">Bedrock installed successfully!</sys:String>
     <sys:String x:Key="Bedrock.Install.SuccessSummary">Bedrock {0} installed successfully!</sys:String>
     <sys:String x:Key="Bedrock.Isolation.Failed">Failed to enable version isolation: {0}</sys:String>
+    <sys:String x:Key="Bedrock.Isolation.RestoreDeferred">The isolated Bedrock folder could not be restored safely. Close Bedrock and restart the launcher to try again.</sys:String>
     <sys:String x:Key="Bedrock.Isolation.GdkOnly">Version isolation is only available for GDK portable builds; the UWP version cannot be isolated due to system limits</sys:String>
     <sys:String x:Key="Bedrock.Isolation.Hint">Give each GDK portable build its own saves and resources. When enabled, the data folder is switched to this version's own folder; existing data is kept in "Minecraft Bedrock.pcl-shared" and restored when isolation is disabled. Not supported for UWP.</sys:String>
     <sys:String x:Key="Bedrock.Isolation.RunningHint">Close the running Minecraft Bedrock before switching version isolation</sys:String>
@@ -173,6 +174,11 @@
     <sys:String x:Key="Bedrock.Launch.Stage.Register">Registering game package</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.Starting">Starting game</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingWindow">Waiting for game window</sys:String>
+    <sys:String x:Key="Bedrock.Launch.Stage.WaitingElapsed">Waiting for game window ({0}s)</sys:String>
+    <sys:String x:Key="Bedrock.Launch.WindowUnconfirmed">Game window not confirmed</sys:String>
+    <sys:String x:Key="Bedrock.Launch.StillRunning">The previous game process ({0}) is still running. Switch to the game or close that process before trying again.</sys:String>
+    <sys:String x:Key="Bedrock.Launch.AlreadyStarting">This instance is already starting. Wait for the current launch to finish.</sys:String>
+    <sys:String x:Key="Bedrock.Launch.WindowTimeout">No game window was detected after 60 seconds. Process {0} may still be starting. Check Task Manager before launching again.</sys:String>
     <sys:String x:Key="Bedrock.List.BuildFailed">Failed to build the Bedrock version list</sys:String>
     <sys:String x:Key="Bedrock.List.CacheUsed">Failed to fetch the version list online. Showing the last fetched data.</sys:String>
     <sys:String x:Key="Bedrock.List.Empty">No versions available</sys:String>
@@ -232,7 +238,15 @@
     <sys:String x:Key="Bedrock.Local.Selected">Switched to instance {0}</sys:String>
     <sys:String x:Key="Bedrock.Local.Title">Version instances</sys:String>
     <sys:String x:Key="Bedrock.Register.Failed">Failed to register the game package; fell back to direct launch (may ask to unlock the full game)</sys:String>
-    <sys:String x:Key="Bedrock.Register.NoDeveloperMode">Developer mode is off; fell back to direct launch (may ask to unlock the full game)</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Title">Windows Developer Mode is required to register this version</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.SideloadOnly">App sideloading is enabled, but registering the unpacked game directory requires Developer Mode. Turn on Developer Mode in Windows Settings, then try again.</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Disabled">Open Windows Settings, turn on Developer Mode and confirm the prompt. Then return to the launcher and start the game again.</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Unknown">Could not verify Developer Mode. Check Developer Mode in Windows Settings, then return and start the game again.</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Managed">Developer Mode is disabled by system policy. Contact your device administrator to register this version.</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Fallback">You can launch directly this time, but the game may ask you to unlock the full version.</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Open">Open Windows Settings</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Direct">Launch directly</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.OpenFailed">Could not open Windows Settings. Press Win + I and search for Developer Mode.</sys:String>
     <sys:String x:Key="Bedrock.Search.Hint">Search Bedrock versions...</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.OpenPackages">Open packages folder</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.OpenSaves">Open saves folder</sys:String>
@@ -305,6 +319,7 @@
     <sys:String x:Key="Common.Option.No">No</sys:String>
     <sys:String x:Key="Common.Option.Yes">Yes</sys:String>
     <sys:String x:Key="Common.State.Loading">Loading...</sys:String>
+    <sys:String x:Key="Common.State.Placeholder">—</sys:String>
     <sys:String x:Key="Common.State.Unknown">Unknown</sys:String>
     <sys:String x:Key="Common.Status.Cancelled">Canceled!</sys:String>
     <sys:String x:Key="Common.Status.Failure">Failure:</sys:String>

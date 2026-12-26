@@ -18,6 +18,12 @@ public static class BedrockLaunchDiagnostics
         }
     }
 
+    // 诊断只考虑当前启动结果，超时和取消不能污染下一次启动。
+    internal static bool ShouldSuggest(bool launchFailed)
+    {
+        lock (Gate) return launchFailed || failures.Count > 0;
+    }
+
     public static void RecordFailure(string modPath, string reason)
     {
         lock (Gate)

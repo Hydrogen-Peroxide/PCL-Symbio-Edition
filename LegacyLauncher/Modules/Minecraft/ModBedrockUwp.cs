@@ -661,15 +661,19 @@ public static class ModBedrockUwp
     ///     通过 shell:AppsFolder 启动已安装的 UWP 应用（等价于 BedrockBoot 的 AppDiagnosticInfo.LaunchAsync）。
     ///     Manifest 被设为 AppListEntry=none 后无法从开始菜单启动，但 AppsFolder 仍可用。
     /// </summary>
-    public static bool LaunchPackage(string? targetPackageName = null)
+    public static bool LaunchPackage(string? targetPackageName = null) => LaunchPackage(targetPackageName, out _, out _);
+
+    internal static bool LaunchPackage(string? targetPackageName, out string? activatedAppId, out string? installLocation)
     {
+        activatedAppId = null;
+        installLocation = null;
         // 未指定包名时，先尝试旧版 UWP 包（Microsoft.MinecraftUWP），再尝试新版 GDK 包（Microsoft.Minecraft）
         var packageNames = string.IsNullOrEmpty(targetPackageName)
             ? new[] { ReleasePackageName, "Microsoft.Minecraft" }
             : new[] { targetPackageName };
         foreach (var packageName in packageNames)
         {
-            var info = GetInstalledPackage(packageName);
+            var info = GetInstalledPackageDetail(packageName);
             if (info is null) continue;
 
             // Application Id 由 Manifest 决定（UWP 版为 Game，而非 App），拼错会让 explorer 打开文档文件夹
@@ -683,6 +687,8 @@ public static class ModBedrockUwp
                     Arguments = $"shell:AppsFolder\\{aumid}",
                     UseShellExecute = true
                 });
+                activatedAppId = aumid;
+                installLocation = info.Value.InstallLocation;
                 return true;
             }
             catch (Exception ex)

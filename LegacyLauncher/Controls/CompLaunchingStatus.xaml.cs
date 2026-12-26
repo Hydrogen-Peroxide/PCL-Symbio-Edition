@@ -36,8 +36,8 @@ public partial class CompLaunchingStatus
         StopHideTimer();
         LabLaunchingTitle.Text = string.IsNullOrEmpty(title) ? Lang.Text("Bedrock.Launching.Title") : title;
         LabLaunchingName.Text = name ?? "";
-        LabLaunchingMethod.Text = string.IsNullOrWhiteSpace(method) ? "—" : method;
-        LabLaunchingStage.Text = "—";
+        LabLaunchingMethod.Text = string.IsNullOrWhiteSpace(method) ? Lang.Text("Common.State.Placeholder") : method;
+        LabLaunchingStage.Text = Lang.Text("Common.State.Placeholder");
         SetProgress(0.02d);
 
         // 你知道吗：与 Java 版共用同一套随机文案
@@ -67,12 +67,13 @@ public partial class CompLaunchingStatus
     }
 
     /// <summary>推进进度条与「当前步骤」。</summary>
-    public void SetProgress(double progress, string? stage = null)
+    public void SetProgress(double? progress, string? stage = null)
     {
-        var value = Math.Clamp(progress, 0d, 1d);
+        StageBar.Visibility = progress is null ? Visibility.Hidden : Visibility.Visible;
+        var value = Math.Clamp(progress ?? 0d, 0d, 1d);
         ProgressLaunchingFinished.Width = new GridLength(value, GridUnitType.Star);
         ProgressLaunchingUnfinished.Width = new GridLength(Math.Max(0.0001d, 1d - value), GridUnitType.Star);
-        LabLaunchingProgress.Text = (value * 100d).ToString("0") + " %";
+        LabLaunchingProgress.Text = progress is null ? Lang.Text("Common.State.Placeholder") : (value * 100d).ToString("0") + " %";
         if (!string.IsNullOrWhiteSpace(stage)) LabLaunchingStage.Text = stage;
     }
 

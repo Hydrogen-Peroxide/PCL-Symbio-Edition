@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace PCL;
 
@@ -105,6 +106,13 @@ internal sealed class BedrockIsolationManager
         }
     }
 
+    internal async Task<bool> TryRestoreAfterActivationAsync(BedrockIsolationSession session, Func<int, Task> delay)
+    {
+        // 包激活有可能晚于窗口监视超时。保留预留直到宽限期结束，再在互斥锁内复核进程和会话 ID。
+        if (!_isGameRunning()) await delay(1000).ConfigureAwait(false);
+        return Restore(session);
+    }
+
     internal bool Restore(BedrockIsolationSession? session = null)
     {
         using var mutation = EnterMutation();
@@ -170,7 +178,7 @@ internal sealed class BedrockIsolationManager
         var backup = shared + BackupSuffix;
         if (BedrockFileSystem.IsReparsePoint(shared))
         {
-            if (!OwnsLink(shared, marker)) return false;
+            if (!OwnsLink(shared, marker) || _isGameRunning()) return false;
             Directory.Delete(shared); // Delete only the verified link, never its target.
         }
         if (BedrockFileSystem.Exists(backup))

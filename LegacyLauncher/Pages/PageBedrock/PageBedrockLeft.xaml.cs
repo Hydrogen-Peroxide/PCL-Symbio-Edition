@@ -543,7 +543,7 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
         });
     }
 
-    public void SetLaunchOverlayProgress(double progress, string? stage = null)
+    public void SetLaunchOverlayProgress(double? progress, string? stage = null)
     {
         RunOnUi(() => PanLaunching.SetProgress(progress, stage));
     }

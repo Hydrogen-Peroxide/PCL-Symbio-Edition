@@ -566,7 +566,7 @@ public partial class FormMain
         {
             var session = BedrockLaunchSession.Current;
             return (session.CanExecute, "启动基岩版", session.IsLaunching, false, session.Detail,
-                session.IsLaunching ? session.Progress : null);
+                session.IsLaunching && !session.IsWaitingForWindow ? session.Progress : null);
         }
 
         if (ModLaunch.mcLaunchLoader.State == ModBase.LoadState.Loading)

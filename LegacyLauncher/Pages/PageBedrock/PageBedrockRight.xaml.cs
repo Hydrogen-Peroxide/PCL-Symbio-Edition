@@ -5,8 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -690,6 +688,7 @@ public partial class PageBedrockRight
         _launching = true;
         _launchGeneration++;
         _launchActualProgress = 0.02d;
+        BedrockStageBar.Visibility = Visibility.Visible;
         _launchShownProgress = 0d;
         ProgressBedrockFinished.Width = new GridLength(0d, GridUnitType.Star);
         ProgressBedrockUnfinished.Width = new GridLength(1d, GridUnitType.Star);
@@ -706,17 +705,21 @@ public partial class PageBedrockRight
     }
 
     /// <summary>推进到实际阶段进度（只会前进），可在后台线程调用。</summary>
-    private void SetLaunchStage(double progress, string? detail = null)
+    private void SetLaunchStage(double progress, string? detail = null, bool waitingForWindow = false)
     {
         void Apply()
         {
             if (!_launching) return;
             if (progress > _launchActualProgress) _launchActualProgress = progress;
+            // 系统未提供出窗进度，保留加载动画与计时，避免定时器反复刷新相同的百分比。
+            BedrockStageBar.Visibility = waitingForWindow ? Visibility.Hidden : Visibility.Visible;
+            if (waitingForWindow) _launchProgressTimer.Stop();
+            else _launchProgressTimer.Start();
             if (detail is not null)
             {
                 LabDetail.Text = detail;
                 AppendLaunchLog(detail);
-                ModMain.frmBedrockLeft?.SetLaunchOverlayProgress(progress, detail);
+                ModMain.frmBedrockLeft?.SetLaunchOverlayProgress(waitingForWindow ? null : progress, detail);
             }
         }
 
@@ -830,160 +833,17 @@ public partial class PageBedrockRight
         }, "Bedrock Launch Progress");
     }
 
-    /// <summary>
-    ///     等待游戏窗口出现；拿不到进程句柄时（注册式启动）按进程名查找。
-    ///     注册式启动由 explorer 拉起进程，拿不到句柄，所以还要看窗口标题——
-    ///     UWP 版的窗口属于 ApplicationFrameHost，它的 MainWindowHandle 一直是 0。
-    /// </summary>
-    /// <param name="process">直接启动拿到的游戏进程；注册式启动为 null。</param>
-    /// <param name="timeout">最长等待时间。</param>
-    /// <param name="failure">明确的失败原因（进程启动后立即退出 / 始终没有出现进程）；仅超时但有进程时为 null。</param>
-    private static bool WaitForGameWindow(Process? process, TimeSpan timeout, out string? failure)
+    private void ReportWindowWait(int seconds) => ModBase.RunInUi(() =>
     {
-        failure = null;
-        var startedAt = DateTime.UtcNow;
-        var deadline = startedAt + timeout;
-        var observed = process;
-        var ownsObserved = false;
-
-        try
-        {
-            while (DateTime.UtcNow < deadline)
-            {
-                try
-                {
-                    if (observed is null)
-                    {
-                        observed = FindGameProcess();
-                        ownsObserved = observed is not null;
-                    }
-
-                    if (observed is not null)
-                    {
-                        if (observed.HasExited)
-                        {
-                            failure = Lang.Text("Bedrock.Launch.Exited", observed.ExitCode);
-                            return false;
-                        }
-
-                        observed.Refresh();
-                        if (observed.MainWindowHandle != IntPtr.Zero) return true;
-                    }
-
-                    if (HasMinecraftWindow()) return true;
-
-                    // 20 秒还没有游戏进程，说明激活被系统拦住了（包不完整、依赖缺失等），不必干等满 60 秒
-                    if (observed is null && DateTime.UtcNow - startedAt > TimeSpan.FromSeconds(20))
-                    {
-                        failure = Lang.Text("Bedrock.Launch.NotStarted");
-                        return false;
-                    }
-                }
-                catch
-                {
-                    // 进程可能在枚举后立刻退出，忽略并继续轮询
-                }
-
-                Thread.Sleep(200);
-            }
-        }
-        finally
-        {
-            if (ownsObserved) observed?.Dispose();
-        }
-
-        return false;
-    }
-
-    /// <summary>按进程名查找已激活的游戏进程。</summary>
-    private static Process? FindGameProcess()
-    {
-        foreach (var name in new[] { "Minecraft.Windows", "Minecraft.Win10.DX11" })
-        {
-            try
-            {
-                var processes = Process.GetProcessesByName(name);
-                if (processes.Length == 0) continue;
-
-                var first = processes[0];
-                for (var i = 1; i < processes.Length; i++) processes[i].Dispose();
-                return first;
-            }
-            catch
-            {
-                // 忽略单个进程的访问错误
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>是否已经出现 Minecraft 的游戏窗口（兼容 UWP 的 ApplicationFrameHost 宿主）。</summary>
-    private static bool HasMinecraftWindow()
-    {
-        var found = false;
-        try
-        {
-            EnumWindows((hwnd, _) =>
-            {
-                if (!IsWindowVisible(hwnd)) return true;
-                var length = GetWindowTextLength(hwnd);
-                if (length <= 0) return true;
-
-                var title = new StringBuilder(length + 1);
-                GetWindowText(hwnd, title, title.Capacity);
-                if (!title.ToString().Contains("Minecraft", StringComparison.OrdinalIgnoreCase)) return true;
-                if (!IsGameWindowProcess(hwnd)) return true;
-
-                found = true;
-                return false;
-            }, IntPtr.Zero);
-        }
-        catch
-        {
-            // 枚举窗口失败不影响主流程，交给进程句柄判断
-        }
-
-        return found;
-    }
-
-    /// <summary>窗口是否属于游戏本体或它的 UWP 宿主，避免把商店/Xbox 窗口当成游戏窗口。</summary>
-    private static bool IsGameWindowProcess(IntPtr hwnd)
-    {
-        try
-        {
-            GetWindowThreadProcessId(hwnd, out var processId);
-            if (processId == 0) return false;
-
-            using var process = Process.GetProcessById((int)processId);
-            return process.ProcessName is "Minecraft.Windows" or "Minecraft.Win10.DX11" or "ApplicationFrameHost";
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsWindowVisible(IntPtr hWnd);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-    [DllImport("user32.dll")]
-    private static extern int GetWindowTextLength(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        if (!_launching || BedrockStageBar.Visibility != Visibility.Hidden) return;
+        var detail = Lang.Text("Bedrock.Launch.Stage.WaitingElapsed", seconds);
+        LabDetail.Text = detail;
+        ModMain.frmBedrockLeft?.SetLaunchOverlayProgress(null, detail);
+    });
 
     #endregion
 
-    public void LaunchBedrock()
+    public async void LaunchBedrock()
     {
         if (_launching) return;
         if (string.IsNullOrEmpty(BedrockInstallPath))
@@ -992,24 +852,30 @@ public partial class PageBedrockRight
             return;
         }
 
+        var instancePath = BedrockInstallPath;
+        using var reservation = BedrockWindowMonitor.TryReserve(instancePath);
+        if (reservation is null) return;
+        var version = BedrockVersion;
+
         // 启动方式由实际目录决定：GDK 目录直接跑主程序，UWP 目录必须走包注册。
         // 只用缓存标记的话，切换版本后可能沿用上一个版本的启动方式（例如把 UWP 版当便携版裸跑）
-        _isGdkPortable = IsPortableGdkPath(BedrockInstallPath);
+        var portable = _isGdkPortable = IsPortableGdkPath(instancePath);
 
         BeginLaunchProgress(Lang.Text("Bedrock.Status.CallingSystem"));
 
         // 启动同样需要调用 PowerShell 与注册包，放到后台线程执行
-        _ = Task.Run(() =>
+        await Task.Run(async () =>
         {
             Process? process = null;
             BedrockIsolationSession? isolationSession = null;
+            var waitingForActivation = false;
             var watchingExit = false;
             try
             {
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
-                if (_isGdkPortable)
+                if (portable)
                 {
-                    var installPath = BedrockInstallPath!;
+                    var installPath = instancePath;
 
                     // 版本隔离：启动前把共享数据目录指向该版本自己的目录，游戏退出后还原
                     if (Config.Launch.BedrockVersionIsolation)
@@ -1019,12 +885,16 @@ public partial class PageBedrockRight
                         {
                             // 使用带启动租约的会话：游戏尚未出现时不会被其他还原逻辑误删隔离目录
                             isolationSession = ModBedrockIsolation.BeginSession(installPath,
-                                BedrockVersion ?? Path.GetFileName(installPath));
+                                version ?? Path.GetFileName(installPath));
                         }
                         catch (Exception ex)
                         {
-                            ModBase.Log(ex, "启用基岩版版本隔离失败，本次使用共享数据目录启动",
-                                ModBase.LogLevel.Hint);
+                            // 共享根可能仍指向其他实例，隔离失败时继续启动会写入错误的存档目录。
+                            var message = Lang.Text("Bedrock.Isolation.Failed", ex.Message);
+                            ModBase.Log(ex, "启用基岩版版本隔离失败，已阻止启动", ModBase.LogLevel.Hint,
+                                userSummary: message);
+                            EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), message);
+                            return;
                         }
                     }
 
@@ -1034,7 +904,7 @@ public partial class PageBedrockRight
                     // 不会像裸跑那样被当作试用版而要求「解锁完整游戏」；
                     // LeviLamina / BLoader 需要注入 DLL，只能直接运行解包目录里的主程序。
                     // preload 目录内有 DLL 时同样必须裸跑，注册式启动由 explorer 拉起进程，无法注入。
-                    var loader = ModBedrockLoader.GetLoader(BedrockVersion);
+                    var loader = ModBedrockLoader.GetLoader(version);
 
                     // LeviLamina 需要按游戏版本通过 lip 安装（会给 Minecraft.Windows.exe 打补丁）
                     if (loader == ModBedrockLoader.LeviLamina)
@@ -1042,7 +912,7 @@ public partial class PageBedrockRight
                         SetLaunchStage(0.12, Lang.Text("Bedrock.Loader.LeviLamina.Preparing"));
                         try
                         {
-                            ModBedrockLeviLamina.EnsureInstalled(installPath, BedrockVersion ?? "");
+                            ModBedrockLeviLamina.EnsureInstalled(installPath, version ?? "");
                         }
                         catch (Exception ex)
                         {
@@ -1068,36 +938,39 @@ public partial class PageBedrockRight
                         }
                     }
 
+                    var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
-                    if (!hasPreload && loader == ModBedrockLoader.Vanilla &&
-                        TryLaunchGdkRegistered(installPath, BedrockVersion))
+                    var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
+                    string? registeredAppId = null;
+                    var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
+                    if (register && TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId))
                     {
-                        SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"));
+                        SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
+                    }
+                    else if (cancelLaunch)
+                    {
+                        AbortLaunch(Lang.Text("Minecraft.Launch.Cancelled"), "");
+                        return;
                     }
                     else
                     {
-                        process = ModBedrockGdk.Launch(installPath, null, BedrockVersion)
+                        process = ModBedrockGdk.Launch(installPath, null, version)
                                   ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
-                        SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"));
+                        SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
 
                     CountLaunch();
 
-                    // 版本隔离的还原交给后端：登记本次启动，等游戏进程退出后再恢复共享目录；
-                    // 注册式启动拿不到进程句柄时，后端会先等待进程出现，避免游戏还没启动就还原
-                    if (isolationSession is not null)
+                    // 无句柄时先等激活判定，再交给隔离后端；避免旧退出监视器在失败后继续占用租约。
+                    waitingForActivation = process is null;
+                    if (isolationSession is not null && process is not null)
                     {
                         ModBedrockIsolation.RestoreAfterGameExit(isolationSession, process);
                         watchingExit = true;
                     }
 
-                    if (!WaitForGameWindow(process, TimeSpan.FromSeconds(60), out var gdkFailure))
-                    {
-                        // 进程在出窗口前就退出了，说明启动确实失败，不能报成功
-                        if (gdkFailure is not null) throw new InvalidOperationException(gdkFailure);
-                        ModBase.Log("[Bedrock] 60 秒内未检测到游戏窗口，游戏可能仍在启动",
-                            ModBase.LogLevel.Hint);
-                    }
+                    if (!await BedrockWindowMonitor.WaitAsync(process, ReportWindowWait, EndLaunchProgress,
+                            installPath, beforeRegistration, registeredAppId, installPath)) return;
 
                     // 进程句柄统一在 finally 中回收，隔离还原由后端负责
 
@@ -1111,15 +984,18 @@ public partial class PageBedrockRight
                 // minecraft:// 协议可能被商店版或其他版本抢占；直接启动“第一个已安装的基岩版包”
                 // 也会在同一台机器注册过多个通道时启动成旧版本
                 SetLaunchStage(0.4, Lang.Text("Bedrock.Launch.Stage.Starting"));
-                if (!TryLaunchCurrentPackage())
+                var beforeActivation = BedrockWindowMonitor.CaptureGameProcesses();
+                string? targetDirectory = instancePath;
+                if (!TryLaunchCurrentPackage(instancePath, out var activatedAppId))
                 {
-                    if (ModBedrockUwp.LaunchPackage())
+                    if (ModBedrockUwp.LaunchPackage(null, out activatedAppId, out targetDirectory))
                     {
-                        ModBase.Log("[Bedrock] 正在启动 Minecraft Bedrock Edition...");
+                        ModBase.Log("[Bedrock] 正在启动 Minecraft Bedrock Edition...", ModBase.LogLevel.Normal);
                     }
                     else
                     {
-                        Process.Start(new ProcessStartInfo
+                        (activatedAppId, targetDirectory) = BedrockGameWindow.ProtocolTarget(BedrockGameWindow.QueryProtocol);
+                        using var activation = Process.Start(new ProcessStartInfo
                         {
                             FileName = "minecraft://",
                             UseShellExecute = true
@@ -1130,19 +1006,13 @@ public partial class PageBedrockRight
 
                 CountLaunch();
 
-                SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"));
-                if (!WaitForGameWindow(null, TimeSpan.FromSeconds(60), out var uwpFailure))
-                {
-                    // 游戏进程都没起来（激活被系统拦截）或者起来后立刻退出，都说明这次启动失败了，
-                    // 不能再报“已启动”让用户对着桌面等
-                    if (uwpFailure is not null) throw new InvalidOperationException(uwpFailure);
-                    ModBase.Log("[Bedrock] 60 秒内未检测到游戏窗口，游戏可能仍在启动",
-                        ModBase.LogLevel.Hint);
-                }
+                SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
+                if (!await BedrockWindowMonitor.WaitAsync(null, ReportWindowWait, EndLaunchProgress,
+                        instancePath, beforeActivation, activatedAppId, targetDirectory)) return;
 
                 SetLaunchStage(0.9);
                 EndLaunchProgress(true, Lang.Text("Bedrock.Status.Launched"),
-                    BedrockInstallPath ?? "Minecraft Bedrock Edition");
+                    instancePath);
             }
             catch (Exception ex)
             {
@@ -1153,9 +1023,8 @@ public partial class PageBedrockRight
             finally
             {
                 process?.Dispose();
-                // 启动失败（尚未登记退出监视）时立即还原本次隔离，避免留下目录联接
                 if (isolationSession is not null && !watchingExit)
-                    ModBedrockIsolation.Restore(isolationSession);
+                    await ModBedrockIsolation.FinishLaunchAsync(isolationSession, waitingForActivation);
             }
         });
     }
@@ -1164,12 +1033,12 @@ public partial class PageBedrockRight
     ///     按当前实例目录精确启动其对应的已注册包。
     ///     只有确认系统里注册的包指向这个目录才会启动，避免切到新版本后启动的仍是旧版本。
     /// </summary>
-    private bool TryLaunchCurrentPackage()
+    private static bool TryLaunchCurrentPackage(string instancePath, out string? appId)
     {
-        if (string.IsNullOrEmpty(BedrockInstallPath)) return false;
-
-        if (ModBedrockUwp.LaunchInstalledPackageFromDirectory(BedrockInstallPath, out var detail))
+        appId = null;
+        if (ModBedrockUwp.LaunchInstalledPackageFromDirectory(instancePath, out var detail))
         {
+            appId = detail;
             ModBase.Log($"[Bedrock] 正在启动 Minecraft Bedrock Edition: {detail}", ModBase.LogLevel.Normal);
             return true;
         }
@@ -1185,21 +1054,16 @@ public partial class PageBedrockRight
     ///     直接运行 Minecraft.Windows.exe 没有包身份与商店授权，游戏会按试用版处理并要求解锁完整游戏；
     ///     注册后的包以开发部署身份运行，可直接进入完整游戏。无法注册时返回 false，由调用方退回直接启动。
     /// </summary>
-    private bool TryLaunchGdkRegistered(string extractDir, string? versionId)
+    private bool TryLaunchGdkRegistered(string extractDir, string? versionId, out bool cancelLaunch, out string? registeredAppId)
     {
+        registeredAppId = null;
+        cancelLaunch = false;
         try
         {
             var manifestPath = Path.Combine(extractDir, "AppxManifest.xml");
             if (!File.Exists(manifestPath))
             {
                 ModBase.Log("[Bedrock] 解包目录内没有 AppxManifest.xml，改用直接启动", ModBase.LogLevel.Hint);
-                return false;
-            }
-
-            if (!IsDeveloperModeEnabled())
-            {
-                ModBase.Log("[Bedrock] 未开启开发者模式，无法以注册方式启动，本次直接运行（可能被当作试用版）",
-                    ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Register.NoDeveloperMode"));
                 return false;
             }
 
@@ -1221,6 +1085,8 @@ public partial class PageBedrockRight
                     ModBase.Log("[Bedrock] 该 GDK 清单不支持注册式启动，直接运行主程序", ModBase.LogLevel.Debug);
                     return false;
                 }
+
+                if (!BedrockDeveloperModePrompt.CanRegister(out cancelLaunch)) return false;
 
                 SetLaunchStage(0.35, Lang.Text("Bedrock.Launch.Stage.Register"));
 
@@ -1249,7 +1115,7 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Normal);
             }
 
-            if (!ModBedrockUwp.LaunchPackage(identityName))
+            if (!ModBedrockUwp.LaunchPackage(identityName, out registeredAppId, out _))
             {
                 ModBase.Log("[Bedrock] 已注册但无法通过 AppsFolder 启动，改用直接启动", ModBase.LogLevel.Hint);
                 return false;

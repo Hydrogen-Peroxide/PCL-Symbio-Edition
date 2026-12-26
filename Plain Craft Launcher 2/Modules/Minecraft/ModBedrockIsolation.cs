@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using PCL.Core.App.Localization;
 
 namespace PCL;
 
@@ -97,47 +98,55 @@ public static class ModBedrockIsolation
 
     internal static bool Restore(BedrockIsolationSession session) => Manager.Restore(session);
 
+    internal static async Task FinishLaunchAsync(BedrockIsolationSession session, bool waitingForActivation)
+    {
+        try
+        {
+            // 未请求包激活的取消路径可以立即释放租约，已激活的实例必须先排除迟到的游戏进程。
+            var restored = waitingForActivation
+                ? await Manager.TryRestoreAfterActivationAsync(session, Task.Delay).ConfigureAwait(false)
+                : Restore(session);
+            if (!restored) RestoreAfterGameExit(session, null);
+        }
+        catch (Exception error)
+        {
+            ReportRestoreError(error);
+        }
+    }
+
+    private static void ReportRestoreError(Exception? error = null)
+    {
+        ModBase.Log("[Bedrock] 未能安全还原隔离目录，保留隔离记录: " + error?.Message, ModBase.LogLevel.Hint,
+            userSummary: Lang.Text("Bedrock.Isolation.RestoreDeferred"));
+    }
+
     internal static void RestoreAfterGameExit(BedrockIsolationSession session, Process? process)
     {
-        // Capture an ID; the foreground launch check owns and disposes its separate Process object.
+        // 前台会回收原句柄，退出监视必须使用独立的进程对象。
         var processId = process?.Id;
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
             try
             {
+                Manager.MarkLaunched(session);
                 if (processId is { } id)
                 {
-                    Manager.MarkLaunched(session);
                     try
                     {
                         using var watched = Process.GetProcessById(id);
-                        watched.WaitForExit();
+                        await watched.WaitForExitAsync().ConfigureAwait(false);
                     }
-                    catch (ArgumentException) { /* The child already exited. */ }
-                }
-                else
-                {
-                    // Registered activation does not return a process. Never restore before it actually appears.
-                    var deadline = DateTime.UtcNow.AddMinutes(1);
-                    while (!IsAnyGameRunning())
+                    catch (ArgumentException)
                     {
-                        if (DateTime.UtcNow >= deadline)
-                        {
-                            ModBase.Log("[Bedrock] 尚未确认注册启动的进程，保留隔离目录供后续安全恢复。",
-                                ModBase.LogLevel.Normal);
-                            return;
-                        }
-                        Thread.Sleep(250);
+                        // 游戏可能已经退出，仍须核对其他进程再恢复。
                     }
-                    Manager.MarkLaunched(session);
-                    while (IsAnyGameRunning()) Thread.Sleep(1000);
                 }
-                _ = Restore(session);
+                while (IsAnyGameRunning()) await Task.Delay(1000).ConfigureAwait(false);
+                if (!Restore(session)) ReportRestoreError();
             }
             catch (Exception error)
             {
-                ModBase.Log("[Bedrock] 无法确认本次游戏已退出，保留隔离记录: " + error.Message,
-                    ModBase.LogLevel.Normal);
+                ReportRestoreError(error);
             }
         });
     }

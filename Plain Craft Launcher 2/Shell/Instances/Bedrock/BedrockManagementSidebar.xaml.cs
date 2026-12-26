@@ -78,7 +78,7 @@ public partial class BedrockManagementSidebar
             session.IsPortable);
         void UpdateCurrentProgress()
         {
-            if (session.IsLaunching) SetLaunchOverlayProgress(session.Progress, session.Detail);
+            if (session.IsLaunching) SetLaunchOverlayProgress(session.IsWaitingForWindow ? null : session.Progress, session.Detail);
         }
         // 面板收起后把输入区的缩放与透明度还原（与 Java 版一致）
         PanLaunching.Hidden += (_, _) => RestoreLaunchInput();
@@ -535,7 +535,7 @@ public partial class BedrockManagementSidebar
         });
     }
 
-    public void SetLaunchOverlayProgress(double progress, string? stage = null)
+    public void SetLaunchOverlayProgress(double? progress, string? stage = null)
     {
         RunOnUi(() => PanLaunching.SetProgress(progress, stage));
     }
