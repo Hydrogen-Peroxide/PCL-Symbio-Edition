@@ -177,8 +177,7 @@ public partial class SymbioAccountPanel
         AddAccount(profile.Username, info, SymbioAvatars.Java(profile), isActive, menu,
             _ =>
             {
-                ModProfile.selectedProfile = profile;
-                ModProfile.SaveProfile();
+                if (!ModProfile.SelectProfile(profile)) return;
                 ProfileSkins.LoadSelected();
                 Refresh(false);
                 AccountListScroll.ScrollToTop();

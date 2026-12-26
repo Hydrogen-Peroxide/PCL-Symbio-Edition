@@ -110,8 +110,6 @@ internal static class AccountSignIn
 
     private static void Save(ModProfile.McProfile profile)
     {
-        ModProfile.profileList.Add(profile);
-        ModProfile.selectedProfile = profile;
-        ModProfile.SaveProfile();
+        ModProfile.AddProfile(profile);
     }
 }

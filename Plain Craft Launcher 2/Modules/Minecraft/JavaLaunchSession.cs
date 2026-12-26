@@ -25,10 +25,7 @@ internal static class JavaLaunchSession
         ModInstanceList.mcInstanceListLoader.LoadingStateChanged += (_, _) => ModBase.RunInUi(() => Changed?.Invoke());
         ModFolder.mcFolderListLoader.LoadingStateChanged += (_, _) => ModBase.RunInUi(() => Changed?.Invoke());
         // 初始化档案
-        ModProfile.GetProfile();
-        if (!(ModProfile.profileList.Count == 0) && ModProfile.lastUsedProfile >= 0 &&
-            ModProfile.lastUsedProfile < ModProfile.profileList.Count)
-            ModProfile.selectedProfile = ModProfile.profileList[ModProfile.lastUsedProfile];
+        ModProfile.LoadLastUsedProfile();
 
         // 加载实例
         ModBase.RunInNewThread(() =>

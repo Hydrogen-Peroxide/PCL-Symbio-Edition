@@ -527,6 +527,7 @@ public static class ModLaunch
         ///     缓存的 OAuth RefreshToken。若没有则为空字符串。
         /// </summary>
         public string OAuthRefreshToken = "";
+        internal ModProfile.McProfile? SourceProfile;
 
         public string ProfileJson = "";
         public string UserName = "";
@@ -679,7 +680,6 @@ public static class ModLaunch
     {
         var input = data.input;
         var logUsername = input.UserName;
-        var originalRefreshToken = input.OAuthRefreshToken;
 
         ModProfile.ProfileLog($"验证方式：正版（{(string.IsNullOrEmpty(logUsername) ? "尚未登录" : logUsername)}）");
         data.Progress = 0.05d;
@@ -772,7 +772,7 @@ public static class ModLaunch
             AccessToken = accessToken,
             RefreshToken = oauthRefreshToken,
             RawJson = result[2]
-        }, select: false, expectedRefreshToken: originalRefreshToken);
+        }, select: false, expected: input.SourceProfile);
 
         data.output = new McLoginResult
         {
@@ -1637,13 +1637,19 @@ public static class ModLaunch
             data.output.Name = loginJson["selectedProfile"]["name"].ToString();
             data.output.Type = "Auth";
             // 保存缓存
-            var profileIndex = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-            ModProfile.profileList[profileIndex].Username = data.output.Name;
-            ModProfile.profileList[profileIndex].AccessToken = data.output.AccessToken;
-            ModProfile.profileList[profileIndex].ClientToken = data.output.ClientToken;
-            ModProfile.profileList[profileIndex].Uuid = data.output.Uuid;
-            ModProfile.profileList[profileIndex].Name = data.input.UserName;
-            ModProfile.profileList[profileIndex].Password = data.input.Password;
+            lock (ModProfile.ProfileGate)
+            {
+                var profile = ModProfile.selectedProfile;
+                if (profile?.Type == McLoginType.Auth && profile.Server == data.input.BaseUrl && profile.Name == data.input.UserName)
+                {
+                    profile.Username = data.output.Name;
+                    profile.AccessToken = data.output.AccessToken;
+                    profile.ClientToken = data.output.ClientToken;
+                    profile.Uuid = data.output.Uuid;
+                    profile.Name = data.input.UserName;
+                    profile.Password = data.input.Password;
+                }
+            }
             ModProfile.ProfileLog("刷新登录成功（Refresh, Authlib）");
         }
         catch (HttpResponseException ex)
@@ -1747,12 +1753,19 @@ public static class ModLaunch
             // 保存缓存
             if (data.input.IsExist)
             {
-                var profileIndex = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-                ModProfile.profileList[profileIndex].Username = data.output.Name;
-                ModProfile.profileList[profileIndex].Uuid = data.output.Uuid;
-                ModProfile.profileList[profileIndex].ServerName = serverName;
-                ModProfile.profileList[profileIndex].AccessToken = data.output.AccessToken;
-                ModProfile.profileList[profileIndex].ClientToken = data.output.ClientToken;
+                lock (ModProfile.ProfileGate)
+                {
+                    var profile = ModProfile.selectedProfile;
+                    if (profile?.Type == McLoginType.Auth && profile.Server == data.input.BaseUrl && profile.Name == data.input.UserName)
+                    {
+                        profile.Username = data.output.Name;
+                        profile.Uuid = data.output.Uuid;
+                        profile.ServerName = serverName;
+                        profile.AccessToken = data.output.AccessToken;
+                        profile.ClientToken = data.output.ClientToken;
+                        ModProfile.SaveProfile();
+                    }
+                }
             }
             else
             {
@@ -1770,12 +1783,10 @@ public static class ModLaunch
                     Expires = 1743779140286L,
                     Desc = ""
                 };
-                ModProfile.profileList.Add(newProfile);
-                ModProfile.selectedProfile = newProfile;
+                ModProfile.AddProfile(newProfile);
                 ModProfile.isCreatingProfile = false;
             }
 
-            ModProfile.SaveProfile();
             ModProfile.ProfileLog("登录成功（Login, Authlib）");
             return needRefresh;
         }

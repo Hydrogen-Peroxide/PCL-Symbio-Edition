@@ -775,7 +775,7 @@ public partial class FormMain
                         if (ModMain.MyMsgBox(Lang.Text("Main.FileDrag.CreateAuthlibProfile", authlibServer), Lang.Text("Main.FileDrag.CreateAuthlibProfileTitle"),
                                 Lang.Text("Common.Action.Confirm"), Lang.Text("Common.Action.Cancel")) == 2)
                             return;
-                        ModProfile.selectedProfile = null;
+                        ModProfile.SelectProfile(null);
                         ModBase.RunInUi(() =>
                         {
                             ShowAccountLogin(ModLaunch.McLoginType.Auth, authlibServer);

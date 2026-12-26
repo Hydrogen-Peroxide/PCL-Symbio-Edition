@@ -28,7 +28,7 @@ public static class ModProfile
     ///     档案列表
     /// </summary>
     public static List<McProfile> profileList = new();
-    private static readonly object ProfileGate = new();
+    internal static readonly object ProfileGate = new();
 
     public static bool isCreatingProfile;
 
@@ -203,13 +203,16 @@ public static class ModProfile
     /// </summary>
     public static void GetProfile()
     {
-        lock (ProfileGate) ReadProfiles();
+        lock (ProfileGate)
+        {
+            ReadProfiles();
+        }
     }
 
     private static void ReadProfiles()
     {
         ProfileLog("开始获取本地档案");
-        profileList.Clear();
+        var loaded = new List<McProfile>();
         var profilePath = Path.Combine(ModBase.pathAppdataConfig, "profiles.json");
         try
         {
@@ -271,16 +274,11 @@ public static class ModProfile
                         LocalSkinSlim = (bool?)Profile["localSkinSlim"] ?? false,
                         LocalCape = (string)Profile["localCape"]
                     };
-                profileList.Add(newProfile);
+                loaded.Add(newProfile);
             }
 
-            // 列表被重新读取后，让当前选中项指向新对象，否则后续修改会写到已废弃的旧实例上，保存时丢失
-            var previous = selectedProfile;
-            if (previous is not null)
-                selectedProfile = profileList.FirstOrDefault(profile =>
-                                      profile.Type == previous.Type &&
-                                      string.Equals(profile.Uuid, previous.Uuid, StringComparison.OrdinalIgnoreCase))
-                                  ?? previous;
+            profileList = loaded;
+            selectedProfile = ResolveProfile(selectedProfile);
 
             ProfileLog($"获取到 {profileList.Count} 个档案");
         }
@@ -311,16 +309,51 @@ public static class ModProfile
     /// </summary>
     public static McProfile SyncSelectedProfile()
     {
-        if (selectedProfile is null) return null;
-        if (profileList.Contains(selectedProfile)) return selectedProfile;
+        lock (ProfileGate)
+        {
+            return selectedProfile = ResolveProfile(selectedProfile);
+        }
+    }
 
-        var matched = profileList.FirstOrDefault(profile =>
-            profile.Type == selectedProfile.Type &&
-            string.Equals(profile.Uuid, selectedProfile.Uuid, StringComparison.OrdinalIgnoreCase));
-        if (matched is null) return selectedProfile;
+    // 面板回调可能持有刷新前的对象。只有微软账号允许忽略 UUID 的连字符，其他类型还需区分服务器。
+    private static McProfile? ResolveProfile(McProfile? profile)
+    {
+        if (profile is null || profileList.Contains(profile)) return profile;
+        if (profile.Type == ModLaunch.McLoginType.Ms && Guid.TryParse(profile.Uuid, out var uuid))
+            return profileList.FirstOrDefault(p => p.Type == profile.Type && Guid.TryParse(p.Uuid, out var id) && id == uuid);
+        return profileList.FirstOrDefault(p => p.Type == profile.Type && p.Server == profile.Server &&
+            string.Equals(p.Uuid, profile.Uuid, StringComparison.OrdinalIgnoreCase));
+    }
 
-        selectedProfile = matched;
-        return matched;
+    internal static void AddProfile(McProfile profile)
+    {
+        lock (ProfileGate)
+        {
+            profileList = [.. profileList, profile];
+            selectedProfile = profile;
+            SaveProfile();
+        }
+    }
+
+    internal static bool SelectProfile(McProfile? profile)
+    {
+        lock (ProfileGate)
+        {
+            var current = ResolveProfile(profile);
+            if (profile != null && current is null) return false;
+            selectedProfile = current;
+            if (current != null) SaveProfile();
+            return true;
+        }
+    }
+
+    internal static void LoadLastUsedProfile()
+    {
+        lock (ProfileGate)
+        {
+            ReadProfiles();
+            selectedProfile = profileList.ElementAtOrDefault(lastUsedProfile);
+        }
     }
 
     /// <summary>
@@ -348,7 +381,7 @@ public static class ModProfile
         }
     }
 
-    internal static void CommitMicrosoftProfile(MicrosoftLoginResult result, bool select, string? expectedRefreshToken = null)
+    internal static void CommitMicrosoftProfile(MicrosoftLoginResult result, bool select, McProfile? expected = null)
     {
         lock (ProfileGate)
         {
@@ -356,10 +389,15 @@ public static class ModProfile
             var uuid = Guid.Parse(result.Uuid);
             bool Matches(McProfile? entry) => entry?.Type == ModLaunch.McLoginType.Ms &&
                 Guid.TryParse(entry.Uuid, out var id) && id == uuid;
-            var existing = Matches(selectedProfile) && profileList.Contains(selectedProfile)
-                ? selectedProfile : profileList.FirstOrDefault(Matches);
-            if (!select && existing != null && !string.IsNullOrEmpty(expectedRefreshToken) &&
-                existing.RefreshToken != expectedRefreshToken) return;
+            var current = ResolveProfile(selectedProfile);
+            var last = profileList.ElementAtOrDefault(lastUsedProfile);
+            var existing = Matches(current) ? current : profileList.FirstOrDefault(Matches);
+            if (!select)
+            {
+                // 后台刷新不创建账号。即使原令牌为空，也要避免覆盖用户随后登录取得的新凭据。
+                if (!Matches(expected) || existing is null || existing.RefreshToken != expected!.RefreshToken ||
+                    existing.AccessToken != expected.AccessToken) return;
+            }
 
             // 先在副本合并同一正版 UUID，保存失败时保留原选择、档案列表和整对令牌。
             var updated = existing?.Copy() ?? new McProfile { Type = ModLaunch.McLoginType.Ms, Uuid = uuid.ToString("N") };
@@ -390,13 +428,9 @@ public static class ModProfile
             updated.Expires = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
             updated.RawJson = result.RawJson;
 
-            var selected = select || selectedProfile is null || Matches(selectedProfile) ? updated : selectedProfile;
-            var index = next.IndexOf(selected);
-            if (index < 0)
-            {
-                selected = updated;
-                index = next.IndexOf(updated);
-            }
+            var selected = select || Matches(current) ? updated : current;
+            var savedSelection = selected ?? (Matches(last) ? updated : last);
+            var index = savedSelection is null ? 0 : next.IndexOf(savedSelection);
             try
             {
                 WriteProfiles(next, index, null, allowOverwrite: false);
@@ -563,11 +597,12 @@ public static class ModProfile
     /// </summary>
     public static void EditProfileId()
     {
-        if (selectedProfile.Type == ModLaunch.McLoginType.Ms)
+        var editing = selectedProfile;
+        if (editing.Type == ModLaunch.McLoginType.Ms)
         {
             string newUsername = null;
             ModBase.RunInUiWait(() => newUsername = ModMain.MyMsgBoxInput(Lang.Text("Launch.Account.Profile.EditPlayerId.Title"), Lang.Text("Launch.Account.Profile.EditPlayerId.MicrosoftWarning"),
-                selectedProfile.Username,
+                editing.Username,
                 [new StringLengthValidator(3, 16), new RegexValidator("([A-z]|[0-9]|_)+")],
                 Lang.Text("Launch.Account.Profile.EditPlayerId.Hint"), Lang.Text("Common.Action.Confirm")));
             if (string.IsNullOrEmpty(newUsername))
@@ -591,7 +626,7 @@ public static class ModProfile
                         new FetchParam
                         {
                             Headers = new Dictionary<string, string>
-                                { { "Authorization", "Bearer " + selectedProfile.AccessToken } }
+                                { { "Authorization", "Bearer " + editing.AccessToken } }
                         }));
                     if ((string)checkResult["status"] == "DUPLICATE")
                     {
@@ -612,14 +647,17 @@ public static class ModProfile
                             Method = "PUT",
                             ContentType = "application/json",
                             Headers = new Dictionary<string, string>
-                                { { "Authorization", "Bearer " + selectedProfile.AccessToken } }
+                                { { "Authorization", "Bearer " + editing.AccessToken } }
                         });
                     var resultJson = (JsonObject)ModBase.GetJson(result);
                     HintService.Hint(Lang.Text("Launch.Account.Profile.EditPlayerId.Success", resultJson["name"]), HintType.Success);
-                    profileList.Remove(selectedProfile);
-                    selectedProfile.Username = (string)resultJson["name"];
-                    profileList.Add(selectedProfile);
-                    lastUsedProfile = profileList.Count - 1;
+                    lock (ProfileGate)
+                    {
+                        var current = ResolveProfile(editing);
+                        if (current is null) return;
+                        current.Username = (string)resultJson["name"];
+                        SaveProfile();
+                    }
                     // 本方法在后台线程执行（阻塞网络请求），下面操作 WPF 控件，必须切回 UI 线程，
                     // 否则触发线程亲和性异常——与本文件其他从后台线程刷新界面处一样用 RunInUi 包裹。
                     ModBase.RunInUi(() =>
@@ -629,7 +667,6 @@ public static class ModProfile
                         ProfileSkins.LoadSelected(true);
                         ModMain.frmMain.RefreshShell();
                     });
-                    SaveProfile();
                 }
                 catch (HttpRequestException ex)
                 {
@@ -672,7 +709,6 @@ public static class ModProfile
     /// <param name="profile">目标档案</param>
     public static void EditOfflineUuid(McProfile profile, string uuid = null)
     {
-        var profileIndex = profileList.IndexOf(profile);
         string newUuid;
         if (uuid is not null)
         {
@@ -708,9 +744,14 @@ public static class ModProfile
             return;
         Write: ;
 
-        profileList[profileIndex].Uuid = newUuid;
-        selectedProfile = profileList[profileIndex];
-        SaveProfile();
+        lock (ProfileGate)
+        {
+            var current = ResolveProfile(profile);
+            if (current is null) return;
+            current.Uuid = newUuid;
+            selectedProfile = current;
+            SaveProfile();
+        }
         HintService.Hint(Lang.Text("Launch.Account.Profile.Saved"), HintType.Success);
     }
 
@@ -719,9 +760,13 @@ public static class ModProfile
     /// </summary>
     public static void EditAuthServerName(McProfile profile, string serverName)
     {
-        var profileIndex = profileList.IndexOf(profile);
-        profileList[profileIndex].ServerName = serverName;
-        SaveProfile();
+        lock (ProfileGate)
+        {
+            var current = ResolveProfile(profile);
+            if (current is null) return;
+            current.ServerName = serverName;
+            SaveProfile();
+        }
         HintService.Hint(Lang.Text("Launch.Account.Profile.Saved"), HintType.Success);
     }
 
@@ -731,14 +776,16 @@ public static class ModProfile
     /// <param name="profile">目标档案</param>
     public static void RemoveProfile(McProfile profile)
     {
-        if (!profileList.Remove(profile)) return;
-        if (ReferenceEquals(selectedProfile, profile))
+        lock (ProfileGate)
         {
-            // 最后一个档案被移除时，启动页用 null 表示未登录。
-            selectedProfile = profileList.FirstOrDefault()!;
+            var current = ResolveProfile(profile);
+            if (current is null) return;
+            var selected = ResolveProfile(selectedProfile);
+            profileList = profileList.Where(p => !ReferenceEquals(p, current)).ToList();
+            selectedProfile = ReferenceEquals(selected, current) ? profileList.FirstOrDefault() : selected;
+            if (selectedProfile is null) lastUsedProfile = default;
+            SaveProfile();
         }
-        if (selectedProfile is null) lastUsedProfile = default;
-        SaveProfile();
         HintService.Hint(Lang.Text("Launch.Account.Profile.Deleted"), HintType.Success);
     }
 
@@ -829,7 +876,11 @@ public static class ModProfile
     /// </summary>
     public static ModLaunch.McLoginData GetLoginData(ModLaunch.McLoginType targetAuthType = default)
     {
-        var current = selectedProfile;
+        McProfile? current;
+        lock (ProfileGate)
+        {
+            current = ResolveProfile(selectedProfile)?.Copy();
+        }
         ModLaunch.McLoginType authType = default;
         if (current is null) // 新档案
         {
@@ -868,6 +919,7 @@ public static class ModProfile
             if (ModLaunch.mcLoginMsLoader.State == ModBase.LoadState.Finished)
                 return new ModLaunch.McLoginMs
                 {
+                    SourceProfile = current,
                     OAuthRefreshToken = current.RefreshToken,
                     UserName = current.Username,
                     AccessToken = current.AccessToken,
@@ -876,7 +928,7 @@ public static class ModProfile
                 };
 
             return new ModLaunch.McLoginMs
-                { OAuthRefreshToken = current.RefreshToken, UserName = current.Name };
+                { SourceProfile = current, OAuthRefreshToken = current.RefreshToken, UserName = current.Name };
         }
 
         return new ModLaunch.McLoginLegacy { UserName = current.Username, Uuid = current.Uuid };
