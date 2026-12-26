@@ -31,7 +31,11 @@
                                Padding="7,0,15,0"
                                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                DeltaMult="0.7">
-                <StackPanel x:Name="PanSelection" Orientation="Vertical" />
+                <StackPanel>
+                    <TextBlock x:Name="LabCaption" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="460"
+                               HorizontalAlignment="Left" Margin="0,0,0,12" Foreground="{DynamicResource ColorBrushGray2}" />
+                    <StackPanel x:Name="PanSelection" Orientation="Vertical" />
+                </StackPanel>
             </my:MyScrollViewer>
             <StackPanel Grid.Row="4" Name="PanBtn" VerticalAlignment="Top" HorizontalAlignment="Right"
                         Margin="150,0,8,0" Orientation="Horizontal">

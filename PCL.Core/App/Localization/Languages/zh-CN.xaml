@@ -3390,6 +3390,14 @@
     <!-- Setup.Misc.Telemetry -->
 
     <sys:String x:Key="Setup.Misc.Telemetry.Title">匿名遥测</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Title">是否分享匿名数据？</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Body">你可以选择要分享的数据，帮助 PCL SE 排查故障、改进性能。两项默认关闭，随时可以在设置的「匿名遥测」中更改。&#xA;&#xA;选中的数据会发送到 Sentry。Sentry 可能根据连接 IP 推断大致地区。</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Crashes">崩溃和错误诊断</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Crashes.Info">错误类型、脱敏的调用栈指纹和启动器版本</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Usage">启动器使用统计</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Usage.Info">启动事件、游戏启动结果和性能统计</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Enable">开启所选项</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Decline">全部关闭</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Crashes">发送匿名崩溃和错误诊断</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Crashes.ToolTip">仅发送异常类型、脱敏后的 PCLSE 堆栈指纹、启动器版本、架构及界面类型。不会发送日志正文、玩家名、账号、UUID、服务器地址、文件路径、聊天内容、设备名或系统用户身份。Sentry 可能根据连接 IP 推断大致地理区域。默认关闭，可随时关闭。</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Usage">发送匿名启动器使用统计</sys:String>
@@ -4061,6 +4069,8 @@
     <sys:String x:Key="Tools.Test.Dependency.Checking">开始环境检查……</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.Later">稍后</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.MissingMessage">当前系统环境缺失软件运行所需依赖"{0}"&#xA;&#xA;点击确定打开微软应用商店安装</sys:String>
+    <sys:String x:Key="Tools.Test.Dependency.OpenGL">OpenGL 兼容包</sys:String>
+    <sys:String x:Key="Tools.Test.Dependency.WebpUnavailable">启动器暂时无法显示 WebP 图片。你可以稍后安装扩展，继续使用其他功能。&#xA;&#xA;是否打开 Microsoft Store 安装“WebP 映像扩展”？</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.Title">依赖检查</sys:String>
     <sys:String x:Key="Tools.Test.Error.OperationFailed">测试工具操作失败。请查看错误详情。</sys:String>
     <sys:String x:Key="Tools.Test.LaunchCount.Message">PCL SE 已经为你启动了 {0} 次游戏了。</sys:String>

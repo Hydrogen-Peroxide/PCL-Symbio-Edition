@@ -3390,6 +3390,14 @@
     <!-- Setup.Misc.Telemetry -->
 
     <sys:String x:Key="Setup.Misc.Telemetry.Title">Anonymous telemetry</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Title">Share anonymous data?</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Body">Choose what to share to help PCL SE fix issues and improve performance. Both options are off by default. You can change them anytime under Anonymous telemetry in Settings.&#xA;&#xA;Selected data goes to Sentry, which may infer your approximate region from your IP address.</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Crashes">Crash and error diagnostics</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Crashes.Info">Error types, redacted stack fingerprints and app version</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Usage">Launcher usage statistics</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Usage.Info">Launcher starts, game launch results and performance</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Enable">Enable selected</sys:String>
+    <sys:String x:Key="Setup.Misc.Telemetry.Consent.Decline">Keep both off</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Crashes">Send anonymous crash and error diagnostics</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Crashes.ToolTip">Sends only the exception type, a redacted PCL SE stack fingerprint, launcher version, architecture, and UI type. It never sends log text, player names, accounts, UUIDs, server addresses, file paths, chat messages, device names, or system user identities. Sentry may infer an approximate geographic region from the connection IP. Off by default and can be disabled at any time.</sys:String>
     <sys:String x:Key="Setup.Misc.Telemetry.Usage">Send anonymous launcher usage statistics</sys:String>
@@ -4061,6 +4069,8 @@
     <sys:String x:Key="Tools.Test.Dependency.Checking">Checking environment...</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.Later">Later</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.MissingMessage">Required dependency "{0}" is missing.&#xA;&#xA;Click OK to open Microsoft Store.</sys:String>
+    <sys:String x:Key="Tools.Test.Dependency.OpenGL">OpenGL Compatibility Pack</sys:String>
+    <sys:String x:Key="Tools.Test.Dependency.WebpUnavailable">The launcher cannot display WebP images. You can keep using other features and install the extension later.&#xA;&#xA;Open Microsoft Store to install WebP Image Extensions?</sys:String>
     <sys:String x:Key="Tools.Test.Dependency.Title">Dependency check</sys:String>
     <sys:String x:Key="Tools.Test.Error.OperationFailed">A test utility operation failed. See the details below.</sys:String>
     <sys:String x:Key="Tools.Test.LaunchCount.Message">PCL SE has launched games for you {0} times.</sys:String>

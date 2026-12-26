@@ -223,6 +223,9 @@ public static partial class States
         /// </summary>
         [ConfigItem<bool>("SystemEula", false)] public partial bool LauncherEula { get; set; }
 
+        // 拒绝时两个开关仍是默认值，需单独记住用户已做过选择。
+        [ConfigItem<bool>("PclseTelemetryConsentAnswered", false, ConfigSource.Local)] public partial bool TelemetryConsentAnswered { get; set; }
+
         /// <summary>
         /// 是否已显示 SE 版本说明。
         /// </summary>

@@ -33,13 +33,6 @@ public sealed partial class TelemetryService : GeneralService
     private static readonly object FileSync = new();
     private static long lastPerformanceTelemetryMs;
     private static TelemetryService? instance;
-    private static readonly HashSet<string> AllowedEventNames = new(StringComparer.Ordinal)
-    {
-        "pclse.session.started",
-        "pclse.performance.summary",
-        "pclse.error.recorded",
-        "pclse.game.launch_finished"
-    };
 
     private readonly LifecycleContext context;
 
@@ -210,7 +203,7 @@ public sealed partial class TelemetryService : GeneralService
 
     private void Enqueue(string eventName, string source, Dictionary<string, string> properties)
     {
-        if (!IsConfigured || !AllowedEventNames.Contains(eventName)) return;
+        if (!IsConfigured || !IsEventAllowed(eventName, Config.System.TelemetryCrashes, Config.System.TelemetryUsage)) return;
         try
         {
             var envelope = new TelemetryEnvelope
@@ -296,12 +289,23 @@ public sealed partial class TelemetryService : GeneralService
         }
     }
 
-    private static SentryTransaction RedactSentryTransaction(SentryTransaction transaction, SentryHint _) => transaction;
+    internal static bool IsEventAllowed(string? name, bool crashes, bool usage) => name switch
+    {
+        "pclse.error.recorded" => crashes,
+        "pclse.session.started" or "pclse.performance.summary" or "pclse.game.launch_finished" => usage,
+        _ => false
+    };
 
-    private static SentryLog RedactSentryLog(SentryLog log) => log;
+    private static SentryTransaction? RedactSentryTransaction(SentryTransaction transaction, SentryHint _) =>
+        Config.System.TelemetryUsage ? transaction : null;
+
+    private static SentryLog? RedactSentryLog(SentryLog log) => Config.System.TelemetryUsage ? log : null;
 
     private static SentryEvent? RedactSentryEvent(SentryEvent @event, SentryHint? _)
     {
+        // SDK 自动捕获的异常也会经过这里，不能把同意使用统计当成同意发送崩溃诊断。
+        if (!@event.Tags.TryGetValue("event", out var name) ||
+            !IsEventAllowed(name, Config.System.TelemetryCrashes, Config.System.TelemetryUsage)) return null;
 #pragma warning disable CS8625 // Sentry 用 null 表示清空默认身份字段。
         @event.ServerName = null;
         @event.User = null;

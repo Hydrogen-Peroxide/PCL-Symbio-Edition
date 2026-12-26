@@ -662,8 +662,9 @@ public static class ModMain
     /// <param name="button1">显示的第一个按钮，默认为 “确定”。</param>
     /// <param name="button2">显示的第二个按钮，默认为空。</param>
     /// <param name="isWarn">是否为警告弹窗，若为 True，弹窗配色和背景会变为红色。</param>
+    /// <param name="caption">选项上方的说明文本。</param>
     public static List<int>? MyMsgBoxMultiSelect(List<MyListItem> selections, string? title = null,
-        string? button1 = null, string? button2 = "", bool isWarn = false)
+        string? button1 = null, string? button2 = "", bool isWarn = false, string? caption = null)
     {
         title ??= GetDefaultDialogTitle();
         button1 ??= GetDefaultConfirmText();
@@ -672,7 +673,7 @@ public static class ModMain
         var converter = new MyMsgBoxConverter
         {
             Type = MyMsgBoxType.Select, MultiSelect = true, Button1 = button1, Button2 = button2, Content = selections,
-            IsWarn = isWarn, Title = title
+            IsWarn = isWarn, Title = title, Caption = caption ?? ""
         };
         WaitingMyMsgBox.Add(converter);
         try

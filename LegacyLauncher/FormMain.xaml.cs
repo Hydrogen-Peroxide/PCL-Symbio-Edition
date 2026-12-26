@@ -295,6 +295,7 @@ public partial class FormMain
                             Lang.Text("Main.SeVersionNotice.Title"), Lang.Text("Main.SeVersionNotice.Confirm"), Lang.Text("Common.Hint.DoNotShowAgain")) == 2)
                         States.System.SeVersionNoticeDisabled = true;
                 }
+                TelemetryConsentDialog.Schedule(this);
                 // 启动加载器池
                 try
                 {

@@ -1,10 +1,10 @@
 {
   "name": "Plain Craft Launcher Symbio Edition",
   "version": {
-    "base": "2.18.1",
+    "base": "2.18.2",
     "upstream": "2.12.1",
-    "suffix": "hotfix.1",
-    "code": 552
+    "suffix": "",
+    "code": 553
   },
   "licenses": [
     {

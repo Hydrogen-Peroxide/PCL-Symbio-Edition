@@ -24,6 +24,11 @@ public partial class SelectionDialog
             AppendUniqueNameSuffix(Btn2);
             myConverter = converter;
             LabTitle.Text = converter.Title;
+            if (!string.IsNullOrWhiteSpace(converter.Caption))
+            {
+                LabCaption.Text = converter.Caption;
+                LabCaption.Visibility = Visibility.Visible;
+            }
             ConfigurePrimaryButton(converter.Button1, converter.IsWarn);
             ConfigureSecondaryButton(converter.Button2);
             ShapeLine.StrokeThickness = ModBase.GetWPFSize(1d);
