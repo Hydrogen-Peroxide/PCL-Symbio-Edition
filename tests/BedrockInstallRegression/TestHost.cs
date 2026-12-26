@@ -17,8 +17,10 @@ public static class ModBase
 
     public sealed class FileChecker(long minSize, string? hash = null)
     {
+        public bool canUseExistsFile = true;
         public string? Check(string path)
         {
+            if (!File.Exists(path)) return "missing";
             if (new FileInfo(path).Length < minSize) return "empty";
             using var stream = File.OpenRead(path);
             if (!string.IsNullOrEmpty(hash) && !Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(stream))

@@ -36,9 +36,24 @@ public static class FileDownloader
         DownloadAsync(urls, localPath, useBrowserUserAgent, customUserAgent).GetAwaiter().GetResult();
     }
 
+    internal static Task DownloadForLoaderAsync(DownloadFile file, CancellationToken token, bool enableParallelChunks) =>
+        DownloadCoreAsync(file.Urls, file.LocalPath, file.UseBrowserUserAgent, file.CustomUserAgent,
+            token, enableParallelChunks, file, checkExisting: true);
+
     private static async Task DownloadCoreAsync(IEnumerable<string> urls, string localPath, bool useBrowserUserAgent,
-        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
+        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile,
+        bool checkExisting = false)
     {
+        using var lease = await DownloadPathLock.AcquireAsync(localPath, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        // 等待期间其他实例可能已完成同一文件；须按本次任务的校验规则决定能否复用。
+        if (checkExisting && trackedFile?.Check is { canUseExistsFile: true } checker && checker.Check(localPath) is null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            trackedFile.IsCopy = true;
+            return;
+        }
+
         var urlList = urls.Select(url => RequestSigning.SecretCdnSign(url.Trim())).Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct().ToList();
         if (urlList.Count == 0)
