@@ -18,6 +18,7 @@ public partial class PageSetupLaunch
     {
         Loaded += PageSetupLaunch_Loaded;
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
     }
 
     private void PageSetupLaunch_Loaded(object sender, RoutedEventArgs e)
@@ -162,6 +163,8 @@ public partial class PageSetupLaunch
         var sender = (MySlider)senderRaw;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.Value);
+        if (sender == SliderRamCustom || sender == SliderRamInitialCustom)
+            RefreshRamSliderValues();
     }
 
     private void ComboChange(object senderRaw, SelectionChangedEventArgs e)
@@ -221,6 +224,21 @@ public partial class PageSetupLaunch
         SliderRamCustom.IsEnabled = type == 1;
         // 锁定内存时 -Xms 恒等于 -Xmx，初始内存设置不生效
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
+        RefreshRamSliderValues();
+    }
+
+    private static void OnLanguageChanged(PageSetupLaunch page) => ModBase.RunInUi(page.RefreshRamSliderValues);
+
+    private void RefreshRamSliderValues()
+    {
+        if (LabRamMaxValue is null || LabRamInitialValue is null) return;
+        LabRamMaxValue.Visibility = SliderRamCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamInitialValue.Visibility = SliderRamInitialCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamMaxValue.Text = Lang.Text("Setup.Launch.Memory.SliderValue",
+            Lang.Number(PageSetupLaunch.GetRamFromTick(SliderRamCustom.Value), "N1"));
+        var initial = SliderRamInitialCustom.Value;
+        LabRamInitialValue.Text = initial == 0 ? Lang.Text("Common.Option.Auto")
+            : Lang.Text("Setup.Launch.Memory.SliderValue", Lang.Number(PageSetupLaunch.GetRamFromTick(initial), "N1"));
     }
 
     /// <summary>

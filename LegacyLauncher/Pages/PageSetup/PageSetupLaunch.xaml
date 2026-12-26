@@ -174,6 +174,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" MinWidth="68" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -188,14 +189,17 @@
                         <local:MyRadioBox Grid.Row="1" Text="{DynamicResource Common.Option.Customize}" x:Name="RadioRamType1" Tag="LaunchRamType/1"
                                           Margin="0,0,20,9" Check="RadioBoxChange" />
                         <TextBlock Grid.Row="2" Text="{DynamicResource Setup.Launch.Memory.Max}" VerticalAlignment="Center" Margin="0,0,20,9"
-                                   ToolTip="{DynamicResource Setup.Launch.Memory.Max.ToolTip}" />
+                                   ToolTip="{DynamicResource Setup.Launch.Memory.Max.ToolTip}" ToolTipService.Placement="Top" />
                         <local:MySlider Grid.Row="2" Grid.Column="1" IsEnabled="False" x:Name="SliderRamCustom"
-                                        Tag="LaunchRamCustom" MaxValue="49" Value="13" Change="SliderChange" Margin="0,0,12,9" />
+                                        Tag="LaunchRamCustom" MaxValue="49" Value="13" Change="SliderChange" Margin="0,0,0,9" />
                         <TextBlock Grid.Row="3" Text="{DynamicResource Setup.Launch.Memory.Initial}" VerticalAlignment="Center" Margin="0,0,20,0"
-                                   ToolTip="{DynamicResource Setup.Launch.Memory.Initial.ToolTip}" />
+                                   ToolTip="{DynamicResource Setup.Launch.Memory.Initial.ToolTip}" ToolTipService.Placement="Top" />
                         <local:MySlider Grid.Row="3" Grid.Column="1" IsEnabled="False" x:Name="SliderRamInitialCustom"
-                                        Tag="LaunchRamCustomInitial" MaxValue="49" Value="0" Change="SliderChange"
-                                        ToolTip="{DynamicResource Setup.Launch.Memory.Initial.ToolTip}" />
+                                        Tag="LaunchRamCustomInitial" MaxValue="49" Value="0" Change="SliderChange" />
+                        <TextBlock x:Name="LabRamMaxValue" Grid.Row="2" Grid.Column="2" Margin="10,0,0,9"
+                                   VerticalAlignment="Center" TextAlignment="Right" />
+                        <TextBlock x:Name="LabRamInitialValue" Grid.Row="3" Grid.Column="2" Margin="10,0,0,0"
+                                   VerticalAlignment="Center" TextAlignment="Right" />
                     </Grid>
                     <Grid x:Name="PanRamDisplay" Margin="0,11,2,0" SnapsToDevicePixels="True">
                         <Grid.ColumnDefinitions>

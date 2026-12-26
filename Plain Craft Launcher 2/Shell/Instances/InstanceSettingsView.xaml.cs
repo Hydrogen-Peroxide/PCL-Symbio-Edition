@@ -24,6 +24,7 @@ public partial class InstanceSettingsView
     {     
         Loaded += PageSetupSystem_Loaded;
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
         RectRamGame.SizeChanged += (_, _) => RefreshRamText();
         memoryTimer.Tick += (_, _) => RefreshRam();
         Unloaded += (_, _) =>
@@ -199,6 +200,8 @@ public partial class InstanceSettingsView
         if (o is not SymbioSlider slider) return;
 
         SetByTag(slider.Tag?.ToString(), slider.StepValue);
+        if (slider == SliderRamCustom || slider == SliderRamInitialCustom)
+            RefreshRamSliderValues();
     }
 
     private void ComboChange(SymbioSelect sender, object e)
@@ -232,6 +235,21 @@ public partial class InstanceSettingsView
         SliderRamCustom.IsEnabled = type == 1;
         // 锁定内存为全局配置，启用时 -Xms 恒等于 -Xmx，初始内存设置不生效
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
+        RefreshRamSliderValues();
+    }
+
+    private static void OnLanguageChanged(InstanceSettingsView page) => ModBase.RunInUi(page.RefreshRamSliderValues);
+
+    private void RefreshRamSliderValues()
+    {
+        if (LabRamMaxValue is null || LabRamInitialValue is null) return;
+        LabRamMaxValue.Visibility = SliderRamCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamInitialValue.Visibility = SliderRamInitialCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamMaxValue.Text = Lang.Text("Setup.Launch.Memory.SliderValue",
+            Lang.Number(JavaMemoryAllocation.GetRamFromTick(SliderRamCustom.StepValue), "N1"));
+        var initial = SliderRamInitialCustom.StepValue;
+        LabRamInitialValue.Text = initial == 0 ? Lang.Text("Common.Option.Auto")
+            : Lang.Text("Setup.Launch.Memory.SliderValue", Lang.Number(JavaMemoryAllocation.GetRamFromTick(initial), "N1"));
     }
 
     /// <summary>
