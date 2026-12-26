@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
 using PCL.Core.IO.Net.Http;
+using PCL.Core.Minecraft;
 using PCL.Core.Utils;
 using PCL.Network;
 using PCL.Network.Loaders;
@@ -572,9 +573,13 @@ public static class ModDownload
         public string ReleaseTime;
 
         /// <summary>
-        ///     需要的最低 Forge 版本。空字符串为无限制，Nothing 为不兼容，“28.1.56” 表示版本号，“1161” 表示版本号的最后一位。
+        ///     兼容的 Forge 版本。空字符串为无限制，null 为不兼容，“28.1.56” 表示版本号，“1161” 表示版本号的最后一位。
         /// </summary>
-        public string RequiredForgeVersion;
+        public string? RequiredForgeVersion;
+
+        public bool MatchesForge(DlForgeVersionEntry forge) =>
+            (forge.Inherit ?? "") == (Inherit ?? "") &&
+            OptiFineForgeCompatibility.Matches(RequiredForgeVersion, forge.version);
 
         /// <summary>
         ///     对应的 Minecraft 版本，如“1.12.2”。
@@ -678,10 +683,8 @@ public static class ModDownload
                     Inherit = name[i].Split(" ")[0],
                     NameFile = (name[i].ContainsF("pre", true) ? "preview_" : "") + "OptiFine_" +
                                name[i].Replace(" ", "_") + ".jar",
-                    RequiredForgeVersion = forge[i].Replace("Forge ", "").Replace("#", "")
+                    RequiredForgeVersion = OptiFineForgeCompatibility.Normalize(forge[i])
                 };
-                if (entry.RequiredForgeVersion.Contains("N/A"))
-                    entry.RequiredForgeVersion = null;
                 entry.NameVersion = entry.Inherit + "-OptiFine_" +
                                     name[i].Replace(" ", "_").Replace(entry.Inherit + "_", "");
                 versions.Add(entry);
@@ -720,10 +723,8 @@ public static class ModDownload
                     IsPreview = Token["patch"].ToString().ContainsF("pre", true),
                     Inherit = Token["mcversion"].ToString(),
                     NameFile = Token["filename"].ToString(),
-                    RequiredForgeVersion = (Token["forge"] ?? "").ToString().Replace("Forge ", "").Replace("#", "")
+                    RequiredForgeVersion = OptiFineForgeCompatibility.Normalize(Token["forge"]?.ToString() ?? "")
                 };
-                if (entry.RequiredForgeVersion.Contains("N/A"))
-                    entry.RequiredForgeVersion = null;
                 entry.NameVersion = entry.Inherit + "-OptiFine_" + (Token["type"] + " " + Token["patch"])
                     .Replace(".0 ", " ").Replace(" ", "_").Replace(entry.Inherit + "_", "");
                 versions.Add(entry);
