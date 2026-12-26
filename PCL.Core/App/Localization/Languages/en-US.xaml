@@ -2007,6 +2007,7 @@
     <sys:String x:Key="Launch.Account.Back">«  Back</sys:String>
     <sys:String x:Key="Launch.Account.Error.SwitchPage">Failed to switch login page. ({0})</sys:String>
     <sys:String x:Key="Launch.Account.Login">Log in</sys:String>
+    <sys:String x:Key="Launch.Account.LoginProfileChanged">The account changed during sign-in. Select the account again and retry.</sys:String>
     <sys:String x:Key="Launch.Account.LoginCancelled">Login canceled!</sys:String>
     <sys:String x:Key="Launch.Account.Type.Microsoft">Microsoft</sys:String>
     <sys:String x:Key="Launch.Account.Type.Offline">Offline</sys:String>

@@ -103,6 +103,8 @@ public static class ModProfile
 
     public class McProfile
     {
+        // 同一账号删除后重新创建时 UUID 可能不变，旧登录任务不能再写入新记录。
+        internal Guid SessionId = Guid.NewGuid();
         internal McProfile Copy() => (McProfile)MemberwiseClone();
 
         public string AccessToken;
@@ -274,6 +276,7 @@ public static class ModProfile
                         LocalSkinSlim = (bool?)Profile["localSkinSlim"] ?? false,
                         LocalCape = (string)Profile["localCape"]
                     };
+                if (ResolveProfile(newProfile) is { } previous) newProfile.SessionId = previous.SessionId;
                 loaded.Add(newProfile);
             }
 
@@ -322,6 +325,7 @@ public static class ModProfile
         if (profile.Type == ModLaunch.McLoginType.Ms && Guid.TryParse(profile.Uuid, out var uuid))
             return profileList.FirstOrDefault(p => p.Type == profile.Type && Guid.TryParse(p.Uuid, out var id) && id == uuid);
         return profileList.FirstOrDefault(p => p.Type == profile.Type && p.Server == profile.Server &&
+            (p.Type != ModLaunch.McLoginType.Auth || p.Name == profile.Name) &&
             string.Equals(p.Uuid, profile.Uuid, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -381,6 +385,53 @@ public static class ModProfile
         }
     }
 
+    internal sealed class ProfileChangedException() : InvalidOperationException(
+        "$" + Lang.Text("Launch.Account.LoginProfileChanged"));
+
+    private static bool HasSameCredentials(McProfile? current, McProfile expected) =>
+        current?.SessionId == expected.SessionId && current.AccessToken == expected.AccessToken &&
+        current.RefreshToken == expected.RefreshToken;
+
+    internal static McProfile RequireAuthProfile(McProfile? source)
+    {
+        // 调用方持有 ProfileGate，检查与写入之间不能切换账号。
+        if (source?.Type != ModLaunch.McLoginType.Auth || selectedProfile is not { } current ||
+            !profileList.Contains(current) || !HasSameCredentials(current, source) ||
+            current.ClientToken != source.ClientToken || current.Password != source.Password ||
+            current.Server != source.Server || current.Name != source.Name || current.Uuid != source.Uuid)
+            throw new ProfileChangedException();
+        return current;
+    }
+
+    internal static ModLaunch.McLoginResult CachedMicrosoftLogin(McProfile? source)
+    {
+        lock (ProfileGate)
+        {
+            if (source?.Type != ModLaunch.McLoginType.Ms || string.IsNullOrEmpty(source.AccessToken) ||
+                !HasSameCredentials(ResolveProfile(source), source)) throw new ProfileChangedException();
+            return new ModLaunch.McLoginResult
+            {
+                AccessToken = source.AccessToken,
+                Name = source.Username,
+                Uuid = source.Uuid,
+                Type = "Microsoft",
+                ClientToken = source.Uuid,
+                ProfileJson = source.RawJson
+            };
+        }
+    }
+
+    internal static void SaveAvatar(McProfile source, string id)
+    {
+        lock (ProfileGate)
+        {
+            var current = ResolveProfile(source);
+            if (current is null || current.SessionId != source.SessionId || current.SkinHeadId == id) return;
+            current.SkinHeadId = id;
+            SaveProfile();
+        }
+    }
+
     internal static void CommitMicrosoftProfile(MicrosoftLoginResult result, bool select, McProfile? expected = null)
     {
         lock (ProfileGate)
@@ -395,8 +446,8 @@ public static class ModProfile
             if (!select)
             {
                 // 后台刷新不创建账号。即使原令牌为空，也要避免覆盖用户随后登录取得的新凭据。
-                if (!Matches(expected) || existing is null || existing.RefreshToken != expected!.RefreshToken ||
-                    existing.AccessToken != expected.AccessToken) return;
+                if (!Matches(expected) || !HasSameCredentials(existing, expected!))
+                    throw new ProfileChangedException();
             }
 
             // 先在副本合并同一正版 UUID，保存失败时保留原选择、档案列表和整对令牌。
@@ -906,6 +957,7 @@ public static class ModProfile
         if (authType == ModLaunch.McLoginType.Auth)
             return new ModLaunch.McLoginServer(ModLaunch.McLoginType.Auth)
             {
+                SourceProfile = current,
                 BaseUrl = current.Server,
                 UserName = current.Name,
                 Password = current.Password,

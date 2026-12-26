@@ -2007,6 +2007,7 @@
     <sys:String x:Key="Launch.Account.Back">«  返回</sys:String>
     <sys:String x:Key="Launch.Account.Error.SwitchPage">切换登录分页失败（{0}）</sys:String>
     <sys:String x:Key="Launch.Account.Login">登录</sys:String>
+    <sys:String x:Key="Launch.Account.LoginProfileChanged">登录期间账号已变更，请重新选择账号并重试。</sys:String>
     <sys:String x:Key="Launch.Account.LoginCancelled">已取消登录！</sys:String>
     <sys:String x:Key="Launch.Account.Type.Microsoft">正版验证</sys:String>
     <sys:String x:Key="Launch.Account.Type.Offline">离线验证</sys:String>
