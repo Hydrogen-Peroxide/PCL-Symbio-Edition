@@ -90,7 +90,7 @@ public partial class ResourceManagerView : IRefreshable
     {
         modFileInfoCache.Clear();
         // 离开页面时收起预览，避免再次进入时页面仍停留在预览上
-        CloseSchematicPreview();
+        if (PanSchematicPreview.Visibility == Visibility.Visible) CloseSchematicPreview();
     }
 
     #endregion
@@ -303,26 +303,34 @@ public partial class ResourceManagerView : IRefreshable
 
     private void LoaderInit()
     {
-        PageLoaderInit(Load, PanLoad, PanAllBack, null, ModLocalComp.compResourceListLoader,
-            _ =>
-            {
-                if (ModLocalComp.compResourceListLoader.input is { } request && OwnsRequest(request))
-                    LoadUIFromLoaderOutput();
-            }, () => currentCompType, false);
+        var loader = ModLocalComp.compResourceListLoader;
+        PageLoaderInit(Load, PanLoad, PanAllBack, null, loader, autoRun: false);
+
+        // 页面可能在 PreviewFinish 和 Finished 之间重新挂载，两个入口都要能接收已完成的扫描。
+        void ShowFinishedScan()
+        {
+            if (loader.State != ModBase.LoadState.Finished || loader.input is not { } request || !OwnsRequest(request))
+                return;
+            LoadUIFromLoaderOutput(request);
+        }
+
+        void StateChanged(ModLoader.LoaderBase _, ModBase.LoadState state, ModBase.LoadState previous)
+        {
+            if (state == ModBase.LoadState.Finished) ShowFinishedScan();
+        }
+
         Loaded += (_, _) =>
         {
             ModLocalComp.ResourceScanChanged += ShowResourceScan;
             ModLocalComp.ResourceDetailsChanged += ResourceDetailsChanged;
             ModMain.frmMain.KeyDown += FrmMain_KeyDown;
-            if (ModLocalComp.compResourceListLoader.input is { } current && OwnsRequest(current))
-            {
-                ShowResourceScan(current);
-                if (ModLocalComp.compResourceListLoader.State == ModBase.LoadState.Finished)
-                    LoadUIFromLoaderOutput();
-            }
+            loader.OnStateChangedUi += StateChanged;
+            if (loader.input is { } current) ShowResourceScan(current);
+            ShowFinishedScan();
         };
         Unloaded += (_, _) =>
         {
+            loader.OnStateChangedUi -= StateChanged;
             ModLocalComp.ResourceScanChanged -= ShowResourceScan;
             ModLocalComp.ResourceDetailsChanged -= ResourceDetailsChanged;
             ModMain.frmMain.KeyDown -= FrmMain_KeyDown;
@@ -470,19 +478,21 @@ public partial class ResourceManagerView : IRefreshable
     /// <summary>
     ///     将加载器结果的 Mod 列表加载为 UI。
     /// </summary>
-    private void LoadUIFromLoaderOutput()
+    private void LoadUIFromLoaderOutput(ModLocalComp.CompLocalLoaderData request)
     {
         try
         {
-            // 判断应该显示哪一个页面
-            if (ModLocalComp.compResourceListLoader.output.Any())
+            var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.ScanPath));
+            var itemsToShow = ModLocalComp.compResourceListLoader.output.Where(item =>
             {
-                PanBack.Visibility = Visibility.Visible;
-                PanEmpty.Visibility = Visibility.Collapsed;
-                PanSchematicEmpty.Visibility = Visibility.Collapsed;
-            }
-            else
+                var path = item.IsFolder ? item.ActualPath : item.path;
+                return string.Equals(Directory.GetParent(path)?.FullName, folder, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+
+            if (itemsToShow.Count == 0)
             {
+                PanList.Children.Clear();
+                modItems.Clear();
                 // 检查是否为投影文件类型且schematics文件夹不存在
                 if (currentCompType == ModComp.CompType.Schematic)
                 {
@@ -531,26 +541,25 @@ public partial class ResourceManagerView : IRefreshable
                 return;
             }
 
-            // 修改缓存
-            modItems.Clear();
-            var rootPath = InstanceWorkspace.Current.PathIndie +
-                           (InstanceWorkspace.Current.Info.HasLabyMod
-                               ? Path.Combine("labymod-neo", "fabric", InstanceWorkspace.Current.Info.VanillaName)
-                               : "") + ModLocalComp.GetPathNameByCompType(currentCompType) + @"\";
-            rootPath = Path.GetFullPath(rootPath.TrimEnd('\\'));
+            PanBack.Visibility = Visibility.Visible;
+            PanEmpty.Visibility = Visibility.Collapsed;
+            PanSchematicEmpty.Visibility = Visibility.Collapsed;
 
-            var itemsToShow = ModLocalComp.compResourceListLoader.output.Where(item =>
+            // 切回同一批资源时保留已显示的行，避免清空列表后重新等待联网标题。
+            if (itemsToShow.Count == modItems.Count &&
+                itemsToShow.Count == PanList.Children.Count && PanList.Visibility == Visibility.Visible &&
+                !IsSearching && Filter == FilterType.All &&
+                itemsToShow.All(entry => modItems.TryGetValue(entry.RawPath, out var row) &&
+                    ReferenceEquals(row.Entry, entry) && ReferenceEquals(row.Parent, PanList)))
             {
-                var itemPath = item.IsFolder ? item.ActualPath : item.path;
-                var parentDir = Directory.GetParent(itemPath)?.FullName;
-                if (string.IsNullOrEmpty(CurrentFolderPath))
-                    return parentDir.Equals(rootPath, StringComparison.OrdinalIgnoreCase);
+                RefreshBars();
+                return;
+            }
 
-                return parentDir.Equals(CurrentFolderPath, StringComparison.OrdinalIgnoreCase);
-            }).ToList();
-
-            foreach (var ModEntity in itemsToShow)
-                modItems[ModEntity.RawPath] = BuildLocalCompItem(ModEntity);
+            var rows = new Dictionary<string, LocalProjectRow>();
+            foreach (var entry in itemsToShow)
+                rows[entry.RawPath] = BuildLocalCompItem(entry);
+            modItems = rows;
             // 显示结果
             ModBase.RunInUi(() =>
             {
