@@ -90,6 +90,10 @@ public partial class LocalProjectRow
             string newDescription;
             var displayVersion = _displayVersion ?? Entry.Version;
             var compTemp = Entry.Comp;
+            Logo = Entry.GetLogo();
+            // 联网项目的译名在后台计算，首次绘制先显示本地名称。
+            if (compTemp is not null && string.IsNullOrEmpty(LabTitle.Text))
+                Title = Entry.Name;
             if (Entry.IsFolder)
             {
                 // 文件夹项的特殊显示
@@ -149,9 +153,6 @@ public partial class LocalProjectRow
             else
                 LabTitle.SetResourceReference(TextBlock.ForegroundProperty,
                     Entry.State == ModLocalComp.LocalCompFile.LocalFileStatus.Fine ? "SyText" : "SyTextTertiary");
-            // 主 Logo
-            Logo = Entry.GetLogo();
-
             // 图标右下角的 Logo
             if (Entry.State == ModLocalComp.LocalCompFile.LocalFileStatus.Fine)
             {
