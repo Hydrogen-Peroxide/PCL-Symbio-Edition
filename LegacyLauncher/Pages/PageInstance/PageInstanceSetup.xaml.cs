@@ -219,6 +219,8 @@ public partial class PageInstanceSetup
         if (o is not MySlider slider) return;
 
         SetByTag(slider.Tag?.ToString(), slider.Value);
+        if (slider == SliderRamCustom || slider == SliderRamInitialCustom)
+            RefreshRamSliderValues();
     }
 
     private void ComboChange(MyComboBox sender, object e)
@@ -252,6 +254,19 @@ public partial class PageInstanceSetup
         SliderRamCustom.IsEnabled = type == 1;
         // 锁定内存为全局配置，启用时 -Xms 恒等于 -Xmx，初始内存设置不生效
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
+        RefreshRamSliderValues();
+    }
+
+    private void RefreshRamSliderValues()
+    {
+        if (LabRamMaxValue is null || LabRamInitialValue is null) return;
+        LabRamMaxValue.Visibility = SliderRamCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamInitialValue.Visibility = SliderRamInitialCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamMaxValue.Text = Lang.Text("Setup.Launch.Memory.SliderValue",
+            Lang.Number(PageSetupLaunch.GetRamFromTick(SliderRamCustom.Value), "N1"));
+        var initial = SliderRamInitialCustom.Value;
+        LabRamInitialValue.Text = initial == 0 ? Lang.Text("Common.Option.Auto")
+            : Lang.Text("Setup.Launch.Memory.SliderValue", Lang.Number(PageSetupLaunch.GetRamFromTick(initial), "N1"));
     }
 
     /// <summary>

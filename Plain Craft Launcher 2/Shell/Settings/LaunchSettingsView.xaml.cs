@@ -140,6 +140,8 @@ public partial class LaunchSettingsView
         var sender = (SymbioSlider)senderRaw;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.StepValue);
+        if (sender == SliderRamCustom || sender == SliderRamInitialCustom)
+            RefreshRamSliderValues();
     }
 
     private void ComboChange(object senderRaw, SelectionChangedEventArgs e)
@@ -196,6 +198,19 @@ public partial class LaunchSettingsView
         SliderRamCustom.IsEnabled = type == 1;
         // 锁定内存时 -Xms 恒等于 -Xmx，初始内存设置不生效
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
+        RefreshRamSliderValues();
+    }
+
+    private void RefreshRamSliderValues()
+    {
+        if (LabRamMaxValue is null || LabRamInitialValue is null) return;
+        LabRamMaxValue.Visibility = SliderRamCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamInitialValue.Visibility = SliderRamInitialCustom.IsEnabled ? Visibility.Visible : Visibility.Hidden;
+        LabRamMaxValue.Text = Lang.Text("Setup.Launch.Memory.SliderValue",
+            Lang.Number(JavaMemoryAllocation.GetRamFromTick(SliderRamCustom.StepValue), "N1"));
+        var initial = SliderRamInitialCustom.StepValue;
+        LabRamInitialValue.Text = initial == 0 ? Lang.Text("Common.Option.Auto")
+            : Lang.Text("Setup.Launch.Memory.SliderValue", Lang.Number(JavaMemoryAllocation.GetRamFromTick(initial), "N1"));
     }
 
     /// <summary>
