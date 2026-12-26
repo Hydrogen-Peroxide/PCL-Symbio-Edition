@@ -63,6 +63,7 @@ public static class ModBase
         string? workingDirectory = null) => ShellAndGetResult(fileName, arguments, timeout, workingDirectory).Output;
 }
 
+// 这里不能实际部署游戏包；真实进程树超时清理由 tests/LauncherServicesRegression/Program.cs 验证。
 internal static class WindowsProcessExecution
 {
     internal static Task<ModBase.ProcessExecutionResult>? Next;
