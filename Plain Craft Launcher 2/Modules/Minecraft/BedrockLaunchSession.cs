@@ -201,10 +201,23 @@ internal sealed class BedrockLaunchSession
     internal void ClearInstallation() => ApplyInstallationState(null, null, null);
 
     internal IReadOnlyList<string> RegisteredLibraries { get; private set; } = [];
+    private int _detectionGeneration;
+
+    private void InvalidateRegistration()
+    {
+        // 超时后部署可能才完成，不能让超时前启动的检测把旧目录重新写回来。
+        _detectionGeneration++;
+        _detecting = false;
+        _registeredVersionId = null;
+        RegisteredLibraries = [];
+        ApplyInstallationState(null, null, null);
+    }
+
     public void DetectBedrockInstallation()
     {
         if (_detecting || _launching || _switchingVersion) return;
         _detecting = true;
+        var generation = _detectionGeneration;
 
         var versions = BedrockVersionsDir;
         _ = Task.Run(() =>
@@ -232,6 +245,7 @@ internal sealed class BedrockLaunchSession
 
             ModBase.RunInUi(() =>
             {
+                if (generation != _detectionGeneration) return;
                 _detecting = false;
                 if (_launching || _switchingVersion || installingVersions.Count != 0) return;
                 if (!ModBedrockFolders.SamePath(versions, BedrockVersionsDir))
@@ -618,6 +632,7 @@ internal sealed class BedrockLaunchSession
             }
             catch (Exception ex)
             {
+                if (ex is BedrockAppxDeployment.DeploymentTimeoutException) ModBase.RunInUi(InvalidateRegistration);
                 ModBase.Log($"[Bedrock] 启动失败: {ex.Message}", ModBase.LogLevel.Hint,
                     Lang.Text("Bedrock.Launch.Error"));
                 EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
@@ -988,6 +1003,7 @@ internal sealed class BedrockLaunchSession
 
                 if (error is not null)
                 {
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) InvalidateRegistration();
                     ModBase.Log(error, $"切换到基岩版 {versionId} 失败",
                         ModBase.LogLevel.Feedback,
                         userSummary: Lang.Text("Bedrock.Launch.Error"));
@@ -1316,8 +1332,10 @@ internal sealed class BedrockLaunchSession
 
                 ModBase.RunInUi(() =>
                 {
+                    var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
+                    if (timedOut) InvalidateRegistration();
                     Status = Lang.Text("Bedrock.Install.Failed");
-                    Detail = Lang.Text("Bedrock.Install.FailedHint", filePath);
+                    Detail = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
                 });
             }
             finally

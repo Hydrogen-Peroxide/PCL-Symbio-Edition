@@ -111,25 +111,41 @@ string CliXml(string messages) => "#< CLIXML\r\n<Objs xmlns=\"http://schemas.mic
 
 Check("successful deployment ignores progress and error-like names", () =>
 {
-    ModBase.Deployments.Enqueue(new(0, false, "Exception 错误 0x80073D06", CliXml("")));
+    ModBase.Deployments.Enqueue((false, new(0, false, "Exception 错误 0x80073D06", CliXml(""))));
     BedrockAppxDeployment.Install("package.appx");
 });
 
 Check("nonzero exit reports actual CLIXML error after long module progress", () =>
 {
-    ModBase.Deployments.Enqueue(new(1, false, "", CliXml(
-        "<S S=\"Warning\">warning</S><S S=\"Error\">HRESULT: 0x80073D06_x000D__x000A_</S><S S=\"Error\">A &amp; B</S>")));
+    ModBase.Deployments.Enqueue((true, new(1, false, "", CliXml(
+        "<S S=\"Warning\">warning</S><S S=\"Error\">HRESULT: 0x80073D06_x000D__x000A_</S><S S=\"Error\">A &amp; B</S>"))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
+    Require(ModBase.Commands[^1] == ModBedrockUwp.GetAppxInstallArguments("AppxManifest.xml", register: true),
+            "Registration did not use the requested manifest with -Register.");
     Require(result.NewerVersionInstalled && result.Error is { } error &&
             error.Contains("0x80073D06") && error.Contains("A & B") &&
             !error.Contains("CLIXML") && !error.Contains("正在准备") && !error.Contains("warning") && !error.Contains("_x000"),
         "Lost deployment failure or leaked XML.");
 });
 
+Check("CLIXML error objects use ToString or the nested exception message", () =>
+{
+    var errors = """
+        <Obj S="Error"><ToString>HRESULT: 0x80070005 拒绝访问</ToString></Obj>
+        <Obj S="Error"><Props><Obj N="Exception"><Props><S N="Message">Cannot_x0020_read &amp; install</S></Props></Obj></Props></Obj>
+        <Obj S="progress"><ToString>HRESULT: 0x80073D06</ToString></Obj>
+        """;
+    ModBase.Deployments.Enqueue((true, new(1, false, "", CliXml(errors))));
+    var result = BedrockAppxDeployment.Register("AppxManifest.xml");
+    Require(!result.NewerVersionInstalled && result.Error is { } message &&
+            message.Contains("0x80070005 拒绝访问") && message.Contains("Cannot read & install") &&
+            !message.Contains("0x80073D06"), "Structured deployment error was discarded.");
+});
+
 Check("deployment returns localized error with late HRESULT instead of progress", () =>
 {
     var detail = new string('a', 800) + " HRESULT: 0x80070005 拒绝访问";
-    ModBase.Deployments.Enqueue(new(1, false, "warning\r\nPCL-APPX-ERROR:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(detail)), CliXml("")));
+    ModBase.Deployments.Enqueue((false, new(1, false, "warning\r\nPCL-APPX-ERROR:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(detail)), CliXml(""))));
     try
     {
         BedrockAppxDeployment.Install("package.appx");
@@ -144,7 +160,7 @@ Check("deployment returns localized error with late HRESULT instead of progress"
 
 Check("failed command without Exception keyword reports text and exit code", () =>
 {
-    ModBase.Deployments.Enqueue(new(17, false, "Access denied", CliXml("")));
+    ModBase.Deployments.Enqueue((true, new(17, false, "Access denied", CliXml(""))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
     Require(!result.NewerVersionInstalled && result.Error is { } error && error.Contains("Access denied") &&
             error.Contains("17") && !error.Contains("CLIXML"), "Lost plain error.");
@@ -152,7 +168,7 @@ Check("failed command without Exception keyword reports text and exit code", () 
 
 Check("progress and a code in a path cannot trigger downgrade", () =>
 {
-    ModBase.Deployments.Enqueue(new(1, false, @"C:\0x80073D06\game", CliXml("<S S=\"progress\">HRESULT: 0x80073D06</S>")));
+    ModBase.Deployments.Enqueue((true, new(1, false, @"C:\0x80073D06\game", CliXml("<S S=\"progress\">HRESULT: 0x80073D06</S>"))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
     Require(!result.Succeeded && !result.NewerVersionInstalled, "Unsafe downgrade decision.");
 });
@@ -161,7 +177,7 @@ Check("truncated CLIXML and empty failures preserve exit status", () =>
 {
     foreach (var text in new[] { "", "#< CLIXML\r\n<Objs><Obj S=\"progress\">", "#< CLIXML\r\n<Objs><S></Objs>" })
     {
-        ModBase.Deployments.Enqueue(new(42, false, "", text));
+        ModBase.Deployments.Enqueue((true, new(42, false, "", text)));
         var result = BedrockAppxDeployment.Register("AppxManifest.xml");
         Require(result.Error is { } message && message.Contains("42") && !message.Contains("CLIXML"), "Lost exit code.");
     }
@@ -169,7 +185,7 @@ Check("truncated CLIXML and empty failures preserve exit status", () =>
 
 Check("successive CLIXML blocks preserve plain and structured errors", () =>
 {
-    ModBase.Deployments.Enqueue(new(1, false, "", "plain error\r\n" + CliXml("") + CliXml("<S S=\"Error\">second error</S>")));
+    ModBase.Deployments.Enqueue((true, new(1, false, "", "plain error\r\n" + CliXml("") + CliXml("<S S=\"Error\">second error</S>"))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
     Require(result.Error is { } text && text.Contains("plain error") && text.Contains("second error") &&
             !text.Contains("CLIXML") && !text.Contains("<Objs"), "Output still contained progress records.");
@@ -177,7 +193,7 @@ Check("successive CLIXML blocks preserve plain and structured errors", () =>
 
 Check("timeout aborts instead of entering registration retries", () =>
 {
-    ModBase.Deployments.Enqueue(new(0, true, "HRESULT: 0x80073D06", ""));
+    ModBase.Deployments.Enqueue((true, new(0, true, "HRESULT: 0x80073D06", "")));
     try
     {
         BedrockAppxDeployment.Register("AppxManifest.xml");
@@ -189,6 +205,31 @@ Check("timeout aborts instead of entering registration retries", () =>
 var sandbox = Directory.CreateTempSubdirectory("PclBedrockDiscovery-");
 try
 {
+    Check("dependency sources survive both timeout paths but not completed deployments", () =>
+    {
+        var source = Path.Combine(sandbox.FullName, "dependency.appx");
+        foreach (var result in new ModBase.ProcessExecutionResult?[] { new(1, true, "", ""), null })
+        {
+            ModBase.Deployments.Enqueue((false, result));
+            try
+            {
+                BedrockAppxDeployment.InstallDependencyAsync(source, file => File.WriteAllTextAsync(file, "package"))
+                    .GetAwaiter().GetResult();
+                throw new Exception("Timed-out deployment did not abort.");
+            }
+            catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
+            {
+                Require(result != null || ex.InnerException is TimeoutException { InnerException: InvalidOperationException },
+                    "Lost termination failure.");
+                Require(File.Exists(source), "Windows may still need the deployment source.");
+            }
+        }
+        ModBase.Deployments.Enqueue((false, new(0, false, "", "")));
+        BedrockAppxDeployment.InstallDependencyAsync(source, file => File.WriteAllTextAsync(file, "package"))
+            .GetAwaiter().GetResult();
+        Require(!File.Exists(source), "Successful deployment left a temporary package.");
+    });
+
     string Folder(params string[] segments) =>
         Directory.CreateDirectory(Path.Combine([sandbox.FullName, .. segments])).FullName;
 

@@ -303,10 +303,22 @@ public partial class PageBedrockRight
     // GDK 便携版：解包后直接运行 Minecraft.Windows.exe，不注册系统包
     private bool _isGdkPortable;
 
+    private int _detectionGeneration;
+
+    private void InvalidateRegistration()
+    {
+        // 超时后部署可能才完成，不能让超时前启动的检测把旧目录重新写回来。
+        _detectionGeneration++;
+        _detecting = false;
+        _registeredVersionId = null;
+        ApplyInstallationState(null, null, null);
+    }
+
     public void DetectBedrockInstallation()
     {
         if (_detecting) return;
         _detecting = true;
+        var generation = _detectionGeneration;
 
         // 检测需要调用 PowerShell 并遍历目录，放到后台线程执行，避免界面卡住导致按钮看起来点不动
         _ = Task.Run(() =>
@@ -319,6 +331,7 @@ public partial class PageBedrockRight
                 bedrockVersion = portable.Value.Version;
             Dispatcher.Invoke(() =>
             {
+                if (generation != _detectionGeneration) return;
                 _detecting = false;
                 ApplyInstallationState(bedrockPath, bedrockVersion, signatureKind);
             });
@@ -1016,6 +1029,7 @@ public partial class PageBedrockRight
             }
             catch (Exception ex)
             {
+                if (ex is BedrockAppxDeployment.DeploymentTimeoutException) ModBase.RunInUi(InvalidateRegistration);
                 ModBase.Log($"[Bedrock] 启动失败: {ex.Message}", ModBase.LogLevel.Hint,
                     Lang.Text("Bedrock.Launch.Error"));
                 EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
@@ -1806,6 +1820,7 @@ public partial class PageBedrockRight
 
                 if (error is not null)
                 {
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) InvalidateRegistration();
                     ModBase.Log(error, $"切换到基岩版 {versionId} 失败",
                         ModBase.LogLevel.Feedback,
                         userSummary: Lang.Text("Bedrock.Launch.Error"));
@@ -2927,8 +2942,10 @@ public partial class PageBedrockRight
 
                 ModBase.RunInUi(() =>
                 {
+                    var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
+                    if (timedOut) InvalidateRegistration();
                     LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
-                    LabDetail.Text = Lang.Text("Bedrock.Install.FailedHint", filePath);
+                    LabDetail.Text = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
                 });
             }
             finally

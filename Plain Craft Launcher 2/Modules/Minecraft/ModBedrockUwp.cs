@@ -920,7 +920,7 @@ public static class ModBedrockUwp
 
     /// <summary>
     ///     下载并安装缺失的 UWP 依赖（对应 BedrockBoot 的依赖安装流程）。
-    ///     失败不会中断安装，仅记录日志。
+    ///     部署超时后 Windows 可能仍在读取安装包，不能立即重试。
     /// </summary>
     public static async Task EnsureDependenciesAsync(string? packagePath = null)
     {
@@ -950,24 +950,16 @@ public static class ModBedrockUwp
 
         foreach (var (name, minVersion) in missing)
         {
-            string? tempPath = null;
             try
             {
-                tempPath = Path.Combine(Path.GetTempPath(), $"{name}_{Guid.NewGuid():N}.appx");
-                await DownloadDependencyAsync(name, minVersion, tempPath).ConfigureAwait(false);
-
-                BedrockAppxDeployment.Install(tempPath);
-
+                var tempPath = Path.Combine(Path.GetTempPath(), $"{name}_{Guid.NewGuid():N}.appx");
+                await BedrockAppxDeployment.InstallDependencyAsync(tempPath,
+                    path => DownloadDependencyAsync(name, minVersion, path)).ConfigureAwait(false);
                 ModBase.Log($"[Bedrock] 依赖 {name} 安装完成", ModBase.LogLevel.Normal);
-
             }
             catch (Exception ex) when (ex is not BedrockAppxDeployment.DeploymentTimeoutException)
             {
                 ModBase.Log($"[Bedrock] 安装依赖 {name} 失败: {ex.Message}", ModBase.LogLevel.Normal);
-            }
-            finally
-            {
-                if (tempPath is not null) try { File.Delete(tempPath); } catch { }
             }
         }
     }

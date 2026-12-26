@@ -7,7 +7,7 @@ public static class ModBase
 {
     public enum LogLevel { Normal, Debug }
     internal static readonly Queue<string> Responses = new();
-    internal static readonly Queue<ProcessExecutionResult> Deployments = new();
+    internal static readonly Queue<(bool Register, ProcessExecutionResult? Result)> Deployments = new();
     internal static readonly List<string> Commands = [];
 
     public static void Log(string message, LogLevel level = LogLevel.Normal) { }
@@ -40,8 +40,17 @@ public static class ModBase
         string? workingDirectory = null)
     {
         Commands.Add(arguments);
-        if (fileName == "powershell.exe" && arguments.Contains("-EncodedCommand ") && Deployments.TryDequeue(out var deployment))
-            return deployment;
+        if (fileName == "powershell.exe" && Deployments.TryDequeue(out var deployment))
+        {
+            const string marker = "-EncodedCommand ";
+            var offset = arguments.IndexOf(marker, StringComparison.Ordinal);
+            if (offset < 0) throw new Exception("Missing encoded deployment command.");
+            var script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(arguments[(offset + marker.Length)..]));
+            var operation = deployment.Register ? "-Register" : "-Path";
+            if (!script.Contains("Add-AppxPackage " + operation + " ", StringComparison.Ordinal))
+                throw new Exception("Expected AppX operation " + operation);
+            return deployment.Result ?? throw new TimeoutException("timeout", new InvalidOperationException("job still active"));
+        }
         if (fileName != "powershell.exe" || Responses.Count == 0)
             throw new InvalidOperationException("Unexpected shell command: " + arguments);
         return new ProcessExecutionResult(0, false, Responses.Dequeue(), "");

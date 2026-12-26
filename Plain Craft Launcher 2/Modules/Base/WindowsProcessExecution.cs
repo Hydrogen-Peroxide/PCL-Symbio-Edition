@@ -40,8 +40,16 @@ internal static class WindowsProcessExecution
             {
                 timedOut = true;
                 // Job 仍持有父进程退出后留下的后代，不依赖根进程 HasExited 来决定是否清理。
-                scope.TerminateAndWait();
-                await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
+                try
+                {
+                    scope.TerminateAndWait();
+                    await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    // 清理失败仍属于超时，调用方不能把它当作已退出的命令重试。
+                    throw new TimeoutException("外部命令超时，未能确认进程树已停止。", ex);
+                }
             }
             return new ModBase.ProcessExecutionResult(scope.Process.ExitCode, timedOut, output.ToString(), error.ToString());
         }

@@ -1,4 +1,7 @@
 using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -9,7 +12,8 @@ namespace PCL;
 
 internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionInstalled)
 {
-    internal sealed class DeploymentTimeoutException() : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"));
+    internal sealed class DeploymentTimeoutException(Exception? cause = null)
+        : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause);
 
     private const string ErrorPrefix = "PCL-APPX-ERROR:";
     internal bool Succeeded => Error is null;
@@ -34,9 +38,48 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             throw new InvalidOperationException(message);
     }
 
+    internal static async Task InstallDependencyAsync(string path, Func<string, Task> download)
+    {
+        var keepPackage = false;
+        try
+        {
+            await download(path).ConfigureAwait(false);
+            Install(path);
+        }
+        catch (DeploymentTimeoutException)
+        {
+            // PowerShell 退出不代表系统部署服务已经停止读取文件，交给系统临时目录后续清理。
+            keepPackage = true;
+            ModBase.Log($"[Bedrock] 部署超时，保留临时依赖包：{path}", ModBase.LogLevel.Normal);
+            throw;
+        }
+        finally
+        {
+            if (!keepPackage)
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                {
+                    ModBase.Log(ex, "[Bedrock] 清理临时依赖包失败", ModBase.LogLevel.Debug);
+                }
+            }
+        }
+    }
+
     private static BedrockAppxDeployment Run(string path, bool register)
     {
-        var result = ModBase.ShellAndGetResult("powershell.exe", GetArguments(path, register), timeout: 300000);
+        ModBase.ProcessExecutionResult result;
+        try
+        {
+            result = ModBase.ShellAndGetResult("powershell.exe", GetArguments(path, register), timeout: 300000);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new DeploymentTimeoutException(ex);
+        }
         // 超时后系统部署可能仍在进行，不应继续卸载、改写清单或重新打包。
         if (result.TimedOut) throw new DeploymentTimeoutException();
         if (result.Succeeded) return new(null, false);
@@ -99,9 +142,18 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
                 var root = XElement.Parse(stream[start..offset]);
                 foreach (var entry in root.Elements())
                 {
-                    if (entry.Name.LocalName == "S" &&
-                        string.Equals((string?)entry.Attribute("S"), "Error", StringComparison.OrdinalIgnoreCase))
-                        messages.AppendLine(XmlConvert.DecodeName(entry.Value).Trim());
+                    if (!string.Equals((string?)entry.Attribute("S"), "Error", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var value = entry.Name.LocalName switch
+                    {
+                        "S" => entry.Value,
+                        "Obj" => entry.Elements().FirstOrDefault(e => e.Name.LocalName == "ToString" &&
+                            !string.IsNullOrWhiteSpace(e.Value))?.Value ??
+                            entry.Descendants().FirstOrDefault(e => e.Name.LocalName == "S" &&
+                                (string?)e.Attribute("N") == "Message" && !string.IsNullOrWhiteSpace(e.Value))?.Value,
+                        _ => null
+                    };
+                    if (value is not null) messages.AppendLine(XmlConvert.DecodeName(value).Trim());
                 }
             }
             catch (XmlException)
