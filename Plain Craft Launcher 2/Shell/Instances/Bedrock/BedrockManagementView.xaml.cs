@@ -916,8 +916,7 @@ public partial class BedrockManagementView
         if (sender is not SymbioIconButton btn || btn.Tag is not string versionId)
             return;
 
-        var generation = BedrockAppxDeployment.Generation;
-        if (BedrockAppxDeployment.IsBusy)
+        if (Session.InstallingVersions.Contains(versionId) || !BedrockAppxDeployment.TrySnapshot(out var generation))
         {
             var message = BedrockAppxDeployment.BusyMessage;
             ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);

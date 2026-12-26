@@ -207,7 +207,7 @@ internal sealed class BedrockLaunchSession
     {
         ModBase.RunInUi(() =>
         {
-            if (!dependency && !_isGdkPortable) InvalidateRegistration();
+            if (!dependency) InvalidateRegistration();
             Enabled = false;
             Status = Lang.Text("Bedrock.Install.DeploymentPending");
             Detail = Lang.Text("Bedrock.Install.DeploymentWaiting");
@@ -222,7 +222,7 @@ internal sealed class BedrockLaunchSession
         _detecting = false;
         _registeredVersionId = null;
         RegisteredLibraries = [];
-        ApplyInstallationState(null, null, null);
+        if (!_isGdkPortable) ApplyInstallationState(null, null, null);
     }
 
     public void DetectBedrockInstallation()
@@ -957,7 +957,7 @@ internal sealed class BedrockLaunchSession
             try
             {
                 using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
-                switchGeneration = BedrockAppxDeployment.Generation;
+                switchGeneration = deployment.Generation;
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
@@ -1204,21 +1204,27 @@ internal sealed class BedrockLaunchSession
         {
             try
             {
-                ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
+                string extractDir;
+                long generation;
+                using (var deployment = BedrockAppxDeployment.Reserve())
+                {
+                    generation = deployment.Generation;
+                    ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
 
-                // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
-                // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
-                var lastPercent = -1;
-                var extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
-                    (_, index, total) =>
-                    {
-                        if (total <= 0) return;
-                        var percent = index * 100 / total;
-                        if (percent == lastPercent) return;
-                        lastPercent = percent;
-                        ModBase.RunInUi(() => Detail =
-                            Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
-                    });
+                    // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
+                    // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
+                    var lastPercent = -1;
+                    extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
+                        (_, index, total) =>
+                        {
+                            if (total <= 0) return;
+                            var percent = index * 100 / total;
+                            if (percent == lastPercent) return;
+                            lastPercent = percent;
+                            ModBase.RunInUi(() => Detail =
+                                Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
+                        });
+                }
 
                 ModBase.Log($"[Bedrock] GDK 版本已解包: {versionId}",
                     ModBase.LogLevel.Normal,
@@ -1226,6 +1232,13 @@ internal sealed class BedrockLaunchSession
 
                 ModBase.RunInUi(() =>
                 {
+                    if (!BedrockAppxDeployment.IsCurrent(generation))
+                    {
+                        Enabled = true;
+                        if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
+                        DetectBedrockInstallation();
+                        return;
+                    }
                     if (launchAfterInstall)
                     {
                         // 这次是「启动」触发的安装，解包完成后直接接着启动，不用再点一次
@@ -1381,7 +1394,6 @@ internal sealed class BedrockLaunchSession
                 {
                     var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
                     if (timedOut && !dependencyTimeout) InvalidateRegistration();
-                    if (timedOut) Enabled = true;
                     Status = Lang.Text("Bedrock.Install.Failed");
                     Detail = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
                 });
@@ -1391,6 +1403,7 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(versionId);
+                    if (installingVersions.Count == 0 && !_switchingVersion && !_launching) Enabled = true;
                     NotifyLibraryChanged();
                     if (!dependencyTimeout) DetectBedrockInstallation();
                 });

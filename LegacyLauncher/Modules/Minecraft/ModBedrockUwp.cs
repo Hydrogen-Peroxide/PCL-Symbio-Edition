@@ -519,9 +519,8 @@ public static class ModBedrockUwp
             "if($failed.Count -gt 0){ $failed -join '; '; exit 2 }; " +
             "'Removed'";
 
-        var result = ModBase.ShellAndGetResult("powershell.exe",
-            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"",
-            timeout: 120000);
+        var result = BedrockAppxDeployment.Uninstall(
+            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"");
         ModBase.Log($"[Bedrock] 保留数据卸载结果（{result.ExitCode}）: {Tail(result.Output)}", ModBase.LogLevel.Normal);
 
         var verify = ModBase.ShellAndGetResult("powershell.exe",
@@ -529,7 +528,7 @@ public static class ModBedrockUwp
             $"if (Get-AppxPackage -Name '{ReleasePackageName}' -ErrorAction Stop) {{ 'StillInstalled' }} else {{ 'Cleared' }}\"",
             timeout: 20000);
 
-        if (verify.Output.Trim() == "Cleared") return;
+        if (verify.Succeeded && verify.StandardOutput.Trim() == "Cleared") return;
 
         var kind = GetInstalledSignatureKind();
         var hint = string.Equals(kind, "Store", StringComparison.OrdinalIgnoreCase)
@@ -625,9 +624,8 @@ public static class ModBedrockUwp
             "foreach($p in $pkgs){ Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }; " +
             "'Removed'";
 
-        var result = ModBase.ShellAndGetResult("powershell.exe",
-            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"",
-            timeout: 120000);
+        var result = BedrockAppxDeployment.Uninstall(
+            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"");
         ModBase.Log($"[Bedrock] 完整卸载结果（{result.ExitCode}）: {Tail(result.Output)}", ModBase.LogLevel.Normal);
 
         var verify = ModBase.ShellAndGetResult("powershell.exe",
@@ -635,7 +633,7 @@ public static class ModBedrockUwp
             $"if (Get-AppxPackage -Name '{ReleasePackageName}' -ErrorAction Stop) {{ 'StillInstalled' }} else {{ 'Cleared' }}\"",
             timeout: 20000);
 
-        if (verify.Output.Trim() == "Cleared") return;
+        if (verify.Succeeded && verify.StandardOutput.Trim() == "Cleared") return;
 
         throw new InvalidOperationException(
             $"无法卸载已安装的基岩版，安装已中止（数据备份仍保留）。{Environment.NewLine}" +

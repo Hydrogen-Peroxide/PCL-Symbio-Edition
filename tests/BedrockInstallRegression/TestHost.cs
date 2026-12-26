@@ -9,6 +9,7 @@ public static class ModBase
     internal static readonly Queue<string> Responses = new();
     internal static readonly Queue<(bool Register, ProcessExecutionResult? Result)> Deployments = new();
     internal static readonly List<string> Commands = [];
+    internal static bool FailRemovalTimeout;
 
     public static void Log(string message, LogLevel level = LogLevel.Normal) { }
 
@@ -40,6 +41,8 @@ public static class ModBase
         string? workingDirectory = null)
     {
         Commands.Add(arguments);
+        if (FailRemovalTimeout && arguments.Contains("Remove-AppxPackage", StringComparison.Ordinal))
+            throw new TimeoutException("Unconfirmed removal");
         if (fileName == "powershell.exe" && Deployments.TryDequeue(out var deployment))
         {
             const string marker = "-EncodedCommand ";

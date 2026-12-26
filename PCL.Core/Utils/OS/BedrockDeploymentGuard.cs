@@ -1,42 +1,84 @@
 using System;
+using System.IO;
 using System.Threading;
 
 namespace PCL.Core.Utils.OS;
 
-// 两个界面共享系统包注册，旧操作未确认结束前不能再次部署或切换版本。
 public sealed class BedrockDeploymentGuard : IDisposable
 {
     private static readonly object Sync = new();
     private static BedrockDeploymentGuard? _active;
-    private static long _generation;
-    private static volatile bool _unconfirmed;
+    private static FileStream? _unconfirmed;
+    private readonly FileStream _file;
     private readonly Action<bool>? _onDelayed;
 
-    private BedrockDeploymentGuard(Action<bool>? onDelayed)
+    // 安装包由同一 Windows 用户的所有启动器共用，锁不能随实例目录或界面变化。
+    internal static string LockPath { private get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PCLSE", "bedrock-deployment.lock");
+
+    private BedrockDeploymentGuard(FileStream file, long generation, Action<bool>? onDelayed)
     {
+        _file = file;
+        Generation = generation;
         _onDelayed = onDelayed;
     }
 
-    public static bool IsBusy => _unconfirmed || Volatile.Read(ref _active) is not null;
-    public static bool Unconfirmed => _unconfirmed;
+    public long Generation { get; }
+    public static bool IsBusy => !TrySnapshot(out _);
+    public static bool Unconfirmed => Volatile.Read(ref _unconfirmed) is not null;
 
     public static void MarkUnconfirmed()
     {
-        // 回收 PowerShell 进程不代表系统已撤销部署，不能在同一会话内允许新的冲突操作。
+        // PowerShell 被回收不代表 Windows 已撤销部署。保留文件句柄，防止其他进程在此期间重试。
         lock (Sync)
         {
-            if (_active is not null) _unconfirmed = true;
+            if (_active is not null) Volatile.Write(ref _unconfirmed, _active._file);
         }
     }
 
-    public static long Generation => Interlocked.Read(ref _generation);
+    private static FileStream? TryOpen()
+    {
+        if (_active is not null || _unconfirmed is not null) return null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LockPath)!);
+            // 文件句柄可跨异步线程释放，进程异常退出时也会由系统回收。
+            return File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static long ReadGeneration(FileStream file)
+    {
+        if (file.Length != sizeof(long)) return 0;
+        Span<byte> bytes = stackalloc byte[sizeof(long)];
+        file.ReadExactly(bytes);
+        return BitConverter.ToInt64(bytes);
+    }
 
     public static bool TrySnapshot(out long generation)
     {
         lock (Sync)
         {
-            generation = _generation;
-            return !_unconfirmed && _active is null;
+            using var file = TryOpen();
+            generation = 0;
+            if (file is null) return false;
+            try
+            {
+                generation = ReadGeneration(file);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 
@@ -47,12 +89,26 @@ public sealed class BedrockDeploymentGuard : IDisposable
     {
         lock (Sync)
         {
-            if (_unconfirmed || _active != null || expectedGeneration.HasValue && expectedGeneration.Value != _generation) return null;
-            var guard = new BedrockDeploymentGuard(onDelayed);
-            Volatile.Write(ref _active, guard);
-            // 即使操作在扫描回调前已完成，操作开始前的检测结果也不能再应用。
-            Interlocked.Increment(ref _generation);
-            return guard;
+            var file = TryOpen();
+            if (file is null) return null;
+            try
+            {
+                var previous = ReadGeneration(file);
+                if (expectedGeneration is { } expected && expected != previous) return null;
+
+                // 另一进程也可能在检测与 UI 回调之间完成切换，序号必须与锁一起共享。
+                var generation = unchecked(previous + 1);
+                file.Position = 0;
+                file.Write(BitConverter.GetBytes(generation));
+                file.Flush();
+                var guard = new BedrockDeploymentGuard(file, generation, onDelayed);
+                Volatile.Write(ref _active, guard);
+                return guard;
+            }
+            finally
+            {
+                if (_active is null) file.Dispose();
+            }
         }
     }
 
@@ -62,7 +118,9 @@ public sealed class BedrockDeploymentGuard : IDisposable
     {
         lock (Sync)
         {
-            if (ReferenceEquals(_active, this)) Volatile.Write(ref _active, null);
+            if (!ReferenceEquals(_active, this)) return;
+            Volatile.Write(ref _active, null);
+            if (_unconfirmed is null) _file.Dispose();
         }
     }
 }

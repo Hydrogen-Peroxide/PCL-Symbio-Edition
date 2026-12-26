@@ -309,7 +309,7 @@ public partial class PageBedrockRight
     {
         ModBase.RunInUi(() =>
         {
-            if (!dependency && !_isGdkPortable) InvalidateRegistration();
+            if (!dependency) InvalidateRegistration();
             BtnLaunch.IsEnabled = false;
             LabStatus.Text = Lang.Text("Bedrock.Install.DeploymentPending");
             LabDetail.Text = Lang.Text("Bedrock.Install.DeploymentWaiting");
@@ -323,7 +323,7 @@ public partial class PageBedrockRight
         _detectionGeneration++;
         _detecting = false;
         _registeredVersionId = null;
-        ApplyInstallationState(null, null, null);
+        if (!_isGdkPortable) ApplyInstallationState(null, null, null);
     }
 
     public void DetectBedrockInstallation()
@@ -1762,7 +1762,7 @@ public partial class PageBedrockRight
             try
             {
                 using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
-                switchGeneration = BedrockAppxDeployment.Generation;
+                switchGeneration = deployment.Generation;
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
@@ -2033,21 +2033,27 @@ public partial class PageBedrockRight
         {
             try
             {
-                ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
+                string extractDir;
+                long generation;
+                using (var deployment = BedrockAppxDeployment.Reserve())
+                {
+                    generation = deployment.Generation;
+                    ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
 
-                // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
-                // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
-                var lastPercent = -1;
-                var extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
-                    (_, index, total) =>
-                    {
-                        if (total <= 0) return;
-                        var percent = index * 100 / total;
-                        if (percent == lastPercent) return;
-                        lastPercent = percent;
-                        ModBase.RunInUi(() => LabDetail.Text =
-                            Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
-                    });
+                    // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
+                    // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
+                    var lastPercent = -1;
+                    extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
+                        (_, index, total) =>
+                        {
+                            if (total <= 0) return;
+                            var percent = index * 100 / total;
+                            if (percent == lastPercent) return;
+                            lastPercent = percent;
+                            ModBase.RunInUi(() => LabDetail.Text =
+                                Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
+                        });
+                }
 
                 ModBase.Log($"[Bedrock] GDK 版本已解包: {versionId}",
                     ModBase.LogLevel.Normal,
@@ -2055,6 +2061,13 @@ public partial class PageBedrockRight
 
                 ModBase.RunInUi(() =>
                 {
+                    if (!BedrockAppxDeployment.IsCurrent(generation))
+                    {
+                        BtnLaunch.IsEnabled = true;
+                        if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
+                        DetectBedrockInstallation();
+                        return;
+                    }
                     if (launchAfterInstall)
                     {
                         // 这次是「启动」触发的安装，解包完成后直接接着启动，不用再点一次
@@ -2229,8 +2242,7 @@ public partial class PageBedrockRight
         if (sender is not MyIconButton btn || btn.Tag is not string versionId)
             return;
 
-        var generation = BedrockAppxDeployment.Generation;
-        if (BedrockAppxDeployment.IsBusy)
+        if (_installingVersions.Contains(versionId) || !BedrockAppxDeployment.TrySnapshot(out var generation))
         {
             var message = BedrockAppxDeployment.BusyMessage;
             ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
@@ -3000,16 +3012,16 @@ public partial class PageBedrockRight
                 {
                     var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
                     if (timedOut && !dependencyTimeout) InvalidateRegistration();
-                    if (timedOut) BtnLaunch.IsEnabled = true;
                     LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
                     LabDetail.Text = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
                 });
             }
             finally
             {
-                _installingVersions.Remove(versionId);
                 ModBase.RunInUi(() =>
                 {
+                    _installingVersions.Remove(versionId);
+                    if (_installingVersions.Count == 0 && !_switchingVersion && !_launching) BtnLaunch.IsEnabled = true;
                     RefreshLocalVersions();
                     if (!dependencyTimeout) DetectBedrockInstallation();
                 });

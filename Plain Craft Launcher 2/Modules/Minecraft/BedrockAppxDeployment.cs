@@ -22,7 +22,6 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
     internal static string BusyMessage => Lang.Text(BedrockDeploymentGuard.Unconfirmed
         ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
-    internal static long Generation => BedrockDeploymentGuard.Generation;
     internal static bool TrySnapshot(out long generation) => BedrockDeploymentGuard.TrySnapshot(out generation);
     internal static bool IsCurrent(long generation) => BedrockDeploymentGuard.IsCurrent(generation);
 
@@ -71,6 +70,27 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             "' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_.ToString()))); exit 1 }";
         return "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " +
                Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+    }
+
+    internal static ModBase.ProcessExecutionResult Uninstall(string arguments, int timeout = 120000)
+    {
+        // 卸载也会改变系统注册，命令超时后不能接着删除目录或重装。
+        ModBase.ProcessExecutionResult result;
+        try
+        {
+            result = ModBase.ShellAndGetResult("powershell.exe", arguments, timeout);
+        }
+        catch (TimeoutException ex)
+        {
+            BedrockDeploymentGuard.MarkUnconfirmed();
+            throw new DeploymentTimeoutException(false, ex);
+        }
+        if (result.TimedOut)
+        {
+            BedrockDeploymentGuard.MarkUnconfirmed();
+            throw new DeploymentTimeoutException(false);
+        }
+        return result;
     }
 
     internal static BedrockAppxDeployment Register(string manifestPath) => Run(manifestPath, register: true);
