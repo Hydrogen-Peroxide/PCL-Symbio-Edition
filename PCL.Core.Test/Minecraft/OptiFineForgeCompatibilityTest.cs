@@ -31,6 +31,10 @@ public class OptiFineForgeCompatibilityTest
     [DataRow("#2318", "11.15.1.2317", false)]
     [DataRow(" Forge 36.2.39 ", "36.2.39", true)]
     [DataRow("36.2.39", "36.2.40", false)]
+    [DataRow("36.2.39", "36.2.39.0", true)]
+    [DataRow("36.2.39.0", "36.2.39", true)]
+    [DataRow("36.2", "36.2.0.0", true)]
+    [DataRow("36.2.39", "36.2.39.1", false)]
     [DataRow("  ", "36.2.39", true)]
     [DataRow(null, "36.2.39", false)]
     public void PreservesForgeRules(string? raw, string version, bool expected)

@@ -575,9 +575,7 @@ public static class ModDownload
         /// </summary>
         public string ReleaseTime;
 
-        /// <summary>
-        ///     兼容的 Forge 版本。空字符串为无限制，null 为不兼容，“28.1.56” 表示版本号，“1161” 表示版本号的最后一位。
-        /// </summary>
+        // 必须区分未限制版本的空字符串与不兼容 Forge 的 null，避免将 NeoForge 条目列为可选项。
         public string? RequiredForgeVersion;
 
         public bool MatchesForge(DlForgeVersionEntry forge) =>

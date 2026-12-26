@@ -23,7 +23,11 @@ public static class OptiFineForgeCompatibility
         var value = requirement.Trim();
         if (value.Length == 0) return true;
         if (TryRevision(value, out var revision)) return forge.Revision == revision;
-        return Version.TryParse(value, out var version) && forge == version;
+        // Forge 的列表和兼容性元数据可能分别写作 36.2.39.0 和 36.2.39。
+        return Version.TryParse(value, out var version) &&
+               forge.Major == version.Major && forge.Minor == version.Minor &&
+               Math.Max(0, forge.Build) == Math.Max(0, version.Build) &&
+               Math.Max(0, forge.Revision) == Math.Max(0, version.Revision);
     }
 
     private static bool TryRevision(string value, out int revision) =>
