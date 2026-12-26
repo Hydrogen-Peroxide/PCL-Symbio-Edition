@@ -140,17 +140,22 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);
-        var code = Regex.Match(detail, @"(?i)(?:^|\bHRESULT\s*[:：=]?\s*)(0x8[0-9a-f]{7})\b").Groups[1];
+        // 包路径可能回显在报错中，不能把文件名或路径中的十六进制数字当成降级依据。
+        var searchable = string.IsNullOrEmpty(path) ? detail :
+            detail.Replace(path, new string(' ', path.Length), StringComparison.OrdinalIgnoreCase);
+        var codes = Regex.Matches(searchable, @"(?i)(?<![\\/\w.-])0x8[0-9a-f]{7}(?![\\/\w-]|\.\w)");
+        var downgrade = register ? codes.FirstOrDefault(match =>
+            match.Value.Equals("0x80073D06", StringComparison.OrdinalIgnoreCase)) : null;
+        var code = downgrade ?? codes.FirstOrDefault();
         // 先定位系统错误码再限制长度，避免长路径把真正的部署原因挤出弹窗。
         if (detail.Length > 600)
         {
-            var start = Math.Max(0, code.Index - 80);
+            var start = Math.Max(0, (code?.Index ?? 0) - 80);
             detail = (start > 0 ? "…" : "") + detail.Substring(start, Math.Min(600, detail.Length - start))
                 + (start + 600 < detail.Length ? "…" : "");
         }
         if (detail.Length == 0) detail = Lang.Text("Application.Control.Loading.UnknownError");
-        return new(Lang.Text("Bedrock.Install.DeploymentFailed", result.ExitCode, detail),
-            register && code.Value.Equals("0x80073D06", StringComparison.OrdinalIgnoreCase));
+        return new(Lang.Text("Bedrock.Install.DeploymentFailed", result.ExitCode, detail), downgrade is not null);
     }
 
     private static string ReadError(ModBase.ProcessExecutionResult result)
@@ -189,8 +194,19 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             var plain = stream[offset..(start < 0 ? stream.Length : start)].Replace("#< CLIXML", "").Trim();
             if (plain.Length > 0) messages.AppendLine(plain);
             if (start < 0) break;
-            var end = stream.IndexOf(endTag, start, StringComparison.Ordinal);
-            if (end < 0) break;
+            var next = stream.IndexOf("<Objs", start + 5, StringComparison.Ordinal);
+            var limit = next < 0 ? stream.Length : next;
+            var end = stream.IndexOf(endTag, start, limit - start, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                // 进度块可能被截断。只保留最后一行 XML 之后的纯文本，并继续解析后续独立的块。
+                var fragment = stream[start..limit].Replace("#< CLIXML", "");
+                var lastTag = fragment.LastIndexOf('<');
+                var tail = fragment.IndexOfAny(['\r', '\n'], lastTag);
+                if (tail >= 0) messages.AppendLine(fragment[tail..].Trim());
+                offset = limit;
+                continue;
+            }
             offset = end + endTag.Length;
             try
             {

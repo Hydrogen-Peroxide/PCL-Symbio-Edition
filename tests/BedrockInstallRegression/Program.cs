@@ -112,7 +112,11 @@ string CliXml(string messages) => "#< CLIXML\r\n<Objs xmlns=\"http://schemas.mic
 Check("successful deployment ignores progress and error-like names", () =>
 {
     ModBase.Deployments.Enqueue((false, new(0, false, "Exception 错误 0x80073D06", CliXml(""))));
+    var previousCommands = ModBase.Commands.Count;
     BedrockAppxDeployment.Install("package.appx");
+    Require(ModBase.Deployments.Count == 0 && ModBase.Commands.Count == previousCommands + 1 &&
+            ModBase.Commands[^1] == ModBedrockUwp.GetAppxInstallArguments("package.appx"),
+        "The successful deployment did not execute the expected -Path command.");
 });
 
 Check("nonzero exit reports actual CLIXML error after long module progress", () =>
@@ -171,6 +175,36 @@ Check("progress and a code in a path cannot trigger downgrade", () =>
     ModBase.Deployments.Enqueue((true, new(1, false, @"C:\0x80073D06\game", CliXml("<S S=\"progress\">HRESULT: 0x80073D06</S>"))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
     Require(!result.Succeeded && !result.NewerVersionInstalled, "Unsafe downgrade decision.");
+});
+
+Check("keep a plain failure following incomplete CLIXML", () =>
+{
+    foreach (var suffix in new[] { "", CliXml("") })
+    {
+        var text = "#< CLIXML\r\n<Objs><Obj S=\"progress\"><MS><PR><AV>loading\r\nAccess denied (0x80070005)\r\n" + suffix;
+        ModBase.Deployments.Enqueue((true, new(1, false, "", text)));
+        var result = BedrockAppxDeployment.Register("AppxManifest.xml");
+        Require(result.Error is { } message && message.Contains("Access denied (0x80070005)") &&
+                !message.Contains("loading") && !message.Contains("<Obj"), "Plain error was lost in partial XML.");
+    }
+});
+
+Check("downgrade code does not need an HRESULT label", () =>
+{
+    ModBase.Deployments.Enqueue((true, new(1, false, "", new string('x', 750) + " 部署失败（0x80073d06）")));
+    var result = BedrockAppxDeployment.Register("AppxManifest.xml");
+    Require(result.NewerVersionInstalled && result.Error!.Contains("0x80073d06"), "Unlabelled downgrade code was lost.");
+});
+
+Check("code in manifest path, filename or longer token is not a downgrade", () =>
+{
+    const string path = @"C:\PCL\test 0x80073D06 version\AppxManifest.xml";
+    foreach (var message in new[] { $"Cannot use {path}", @"bad C:\0x80073D06.appx", "0x80073D060" })
+    {
+        ModBase.Deployments.Enqueue((true, new(1, false, "", message)));
+        var result = BedrockAppxDeployment.Register(path);
+        Require(!result.NewerVersionInstalled, "A filename or longer ID triggered a downgrade.");
+    }
 });
 
 Check("truncated CLIXML and empty failures preserve exit status", () =>
