@@ -59,28 +59,37 @@ public static class FileDownloader
         if (urlList.Count == 0)
             throw new ArgumentException("未提供可用的下载地址", nameof(urls));
 
-        Directory.CreateDirectory(Path.GetDirectoryName(localPath) ?? throw new ArgumentException("下载路径无效", nameof(localPath)));
+        var directory = Path.GetDirectoryName(localPath) ?? throw new ArgumentException("下载路径无效", nameof(localPath));
+        Directory.CreateDirectory(directory);
 
         Exception? lastException = null;
         foreach (var url in urlList)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // 另一任务的目标可能正好以 .PCLDownloading 结尾。每次尝试只写入和清理自己的临时文件。
+            var staging = Path.Combine(directory, $".pcl-{Guid.NewGuid():N}.tmp");
             try
             {
-                await DownloadSingleAsync(url, localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
+                ModBase.Log($"[Download] 开始下载：{url} -> {localPath}");
+                await DownloadSingleAsync(url, staging, useBrowserUserAgent, customUserAgent, cancellationToken,
                     enableParallelChunks, trackedFile).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(staging, localPath, overwrite: true);
+                ModBase.Log($"[Download] 下载成功：{localPath}");
                 return;
             }
             catch (OperationCanceledException)
             {
-                CleanupTempFiles(localPath);
                 throw;
             }
             catch (Exception ex)
             {
                 lastException = ex;
-                CleanupTempFiles(localPath);
                 ModBase.Log(ex, $"[Download] 下载失败，尝试下一个源：{url}", ModBase.LogLevel.Debug);
+            }
+            finally
+            {
+                CleanupTempFiles(staging);
             }
         }
 
@@ -90,9 +99,6 @@ public static class FileDownloader
     private static async Task DownloadSingleAsync(string url, string localPath, bool useBrowserUserAgent,
         string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
     {
-        ModBase.Log($"[Download] 开始下载：{url} -> {localPath}");
-        CleanupTempFiles(localPath);
-
         var perFileThreadLimit = enableParallelChunks ? Math.Max(1, ModNet.NetTaskThreadLimit) : 1;
         var useConfiguredChunks = trackedFile?.UseConfiguredChunkCount == true;
         // 安装包可独占一个下载任务，小文件仍需限制分块，避免过多短连接。
@@ -195,7 +201,6 @@ public static class FileDownloader
             cancellationToken.ThrowIfCancellationRequested();
             if (trackedFile?.VerifyAfterDownload == true && trackedFile.Check?.Check(localPath) is { } error)
                 throw new IOException(error);
-            ModBase.Log($"[Download] 下载成功：{localPath}");
         }
         catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
         {

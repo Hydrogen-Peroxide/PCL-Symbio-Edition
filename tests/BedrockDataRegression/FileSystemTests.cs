@@ -1,4 +1,5 @@
 using PCL;
+using PCL.Core.IO.Net;
 
 namespace BedrockDataRegression;
 
@@ -6,6 +7,20 @@ internal static class FileSystemTests
 {
     internal static void Run(RegressionSuite suite)
     {
+        suite.Check("junction aliases share the same download lock before the file exists", directory =>
+        {
+            var real = directory.MakeDirectory("libraries");
+            var alias = directory.At("linked-libraries");
+            directory.CreateJunction(alias, real);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var first = DownloadPathLock.AcquireAsync(Path.Combine(real, "nested", "file.jar"), timeout.Token)
+                .GetAwaiter().GetResult();
+            var waiting = DownloadPathLock.AcquireAsync(Path.Combine(alias, "nested", "file.jar"), timeout.Token);
+            Assert.True(!waiting.IsCompleted, "The junction alias bypassed the first writer.");
+            first.Dispose();
+            using var second = waiting.GetAwaiter().GetResult();
+        });
+
         foreach (var relativePath in new[] { "Minecraft.Windows.exe", "Content/data.bin", @"Content\data.bin", "Minecraft Preview/config.json" })
         {
             suite.Check("path accepts " + relativePath, directory =>

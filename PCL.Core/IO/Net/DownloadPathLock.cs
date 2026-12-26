@@ -28,7 +28,7 @@ public sealed class DownloadPathLock : IDisposable
     public static async Task<DownloadPathLock> AcquireAsync(string path, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var key = Path.GetFullPath(path);
+        var key = ResolveKey(path);
         Entry entry;
         lock (Entries)
         {
@@ -46,6 +46,30 @@ public sealed class DownloadPathLock : IDisposable
             ReleaseReference(key, entry);
             throw;
         }
+    }
+
+    private static string ResolveKey(string path)
+    {
+        // 目标通常尚未创建，需沿已有祖先解析目录联接和符号链接。只将解析结果用于加锁。
+        var fullPath = Path.GetFullPath(path);
+        for (var depth = 0; depth < 40; depth++)
+        {
+            FileSystemInfo? item = new FileInfo(fullPath);
+            while (item != null)
+            {
+                if (item.Exists && item.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
+                    item.ResolveLinkTarget(true) is { } target)
+                {
+                    fullPath = item.FullName == fullPath ? target.FullName :
+                        Path.Combine(target.FullName, Path.GetRelativePath(item.FullName, fullPath));
+                    break;
+                }
+
+                item = item is FileInfo file ? file.Directory : ((DirectoryInfo)item).Parent;
+            }
+            if (item is null) return fullPath;
+        }
+        throw new IOException("下载路径中的符号链接层数过多。");
     }
 
     public void Dispose()

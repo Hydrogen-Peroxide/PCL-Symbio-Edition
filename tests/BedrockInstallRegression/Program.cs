@@ -271,6 +271,37 @@ try
         Require(!File.Exists(path + ModNet.netDownloadEnd), "Leftover shared temporary file");
     });
 
+    Check("a real destination can end in the downloader's temporary suffix", () =>
+    {
+        var server = NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "overlap.jar");
+        var other = path + ModNet.netDownloadEnd;
+        var first = FileDownloader.DownloadAsync(host + "serial", path, enableParallelChunks: false);
+        var second = FileDownloader.DownloadAsync(host + "broken", other, enableParallelChunks: false);
+        Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        Require(File.ReadAllBytes(path).SequenceEqual(data), "The primary file was corrupted");
+        Require(File.ReadAllBytes(other).SequenceEqual(new byte[data.Length]), "The adjacent destination was removed or replaced");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived successful publication");
+    });
+
+    Check("a failed replacement leaves existing files untouched", () =>
+    {
+        NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "keep.jar");
+        File.WriteAllText(path, "previous");
+        File.WriteAllText(path + ModNet.netDownloadEnd, "another file");
+        var bad = BedrockDownload.CreatePackage([host + "broken"], path, digest);
+        try
+        {
+            FileDownloader.DownloadAsync(bad.Urls, path, trackedFile: bad).GetAwaiter().GetResult();
+            throw new Exception("Corrupt replacement succeeded");
+        }
+        catch (IOException) { }
+        Require(File.ReadAllText(path) == "previous", "Existing file was lost");
+        Require(File.ReadAllText(path + ModNet.netDownloadEnd) == "another file", "Adjacent destination was lost");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived failed publication");
+    });
+
     Check("cancelling a queued writer cannot clean up the owner's files", () =>
     {
         var path = Path.Combine(sandbox.FullName, "waiting.jar");
@@ -347,6 +378,7 @@ try
         }
         catch (OperationCanceledException) { }
         Require(!File.Exists(path) && !File.Exists(path + ModNet.netDownloadEnd), "Leftover canceled file");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived cancellation");
     });
 }
 finally
