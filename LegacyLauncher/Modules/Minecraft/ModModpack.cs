@@ -4,6 +4,8 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using PCL.Core.App;
+using PCL.Core.Minecraft.ResourceProject.Curseforge;
+using System.Numerics;
 using PCL.Core.App.Localization;
 using PCL.Core.UI;
 using PCL.Core.Utils.Validate;
@@ -434,9 +436,9 @@ public static class ModModpack
                 block = false
             }); // 每 6M 需要 1s
         // 获取 Mod 列表
-        var modList = new List<int>();
-        var modOptionalList = new List<int>();
-        foreach (var ModEntry in (dynamic)json["files"] ?? Array.Empty<JsonNode>())
+        var modList = new List<BigInteger>();
+        var modOptionalList = new HashSet<BigInteger>();
+        foreach (var ModEntry in json["files"]?.AsArray() ?? [])
         {
             if (ModEntry["projectID"] is null || ModEntry["fileID"] is null)
             {
@@ -444,9 +446,10 @@ public static class ModModpack
                 continue;
             }
 
-            modList.Add((int)ModEntry["fileID"]);
+            var fileId = CurseForgeFileRules.ParseId(ModEntry["fileID"].ToString());
+            modList.Add(fileId);
             if (ModEntry["required"] is JsonNode requiredNode && !requiredNode.ToObject<bool>())
-                modOptionalList.Add((int)ModEntry["fileID"]);
+                modOptionalList.Add(fileId);
         }
 
         if (modList.Any())
@@ -486,10 +489,10 @@ public static class ModModpack
             modDownloadLoaders.Add(new LoaderTask<JsonArray, List<DownloadFile>>(
                 Lang.Text("Minecraft.Download.Modpack.Stage.BuildModsDownloadInfo"), task =>
             {
-                var fileList = new Dictionary<int, DownloadFile>();
+                var fileList = new Dictionary<BigInteger, DownloadFile>();
                 foreach (var ModJson in task.input)
                 {
-                    var id = ModJson["id"].ToObject<int>();
+                    var id = CurseForgeFileRules.ParseId(ModJson["id"]?.ToString());
                     // 跳过重复的 Mod（疑似 CurseForge Bug）
                     if (fileList.ContainsKey(id))
                         continue;

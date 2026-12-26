@@ -139,7 +139,7 @@ public static class ModCompDependency
             ProjectId = compProject.Id,
             Source = source,
             ProjectName = compProject.TranslatedName ?? compProject.RawName,
-            Files = files.Select(compFile => new ModDependencyFile
+            Files = files.Where(file => !fromCurseForge || file.HasCurseForgeDownload).Select(compFile => new ModDependencyFile
             {
                 Id = compFile.Id,
                 DisplayName = compFile.DisplayName,
@@ -197,7 +197,8 @@ public static class ModCompDependency
             }
 
             var depCompFile = ModComp.CompFilesGet(install.ProjectId, fromCurseForge)
-                .FirstOrDefault(file => string.Equals(file.Id, install.File.Id, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(file => (!fromCurseForge || file.HasCurseForgeDownload) &&
+                    string.Equals(file.Id, install.File.Id, StringComparison.OrdinalIgnoreCase));
             if (depCompFile is null)
             {
                 continue;

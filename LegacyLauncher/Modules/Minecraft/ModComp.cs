@@ -15,6 +15,8 @@ using System.Windows.Media;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using PCL.Core.App;
+using PCL.Core.Minecraft.ResourceProject.Curseforge;
+using System.Numerics;
 using PCL.Core.Logging;
 using PCL.Core.Utils;
 using PCL.Core.Utils.Hash;
@@ -993,9 +995,11 @@ public static class ModComp
     public class CompProject
     {
         /// <summary>
-        ///     CurseForge 文件列表的数字 ID。Modrinth 工程的此项无效。
+        ///     保留旧调用方的 Int32 接口，完整文件列表请使用 <see cref="AllCurseForgeFileIds"/>。
         /// </summary>
+        [Obsolete("仅为旧调用方保留，无法表示超过 Int32 范围的 ID。请使用 AllCurseForgeFileIds。")]
         public readonly List<int> CurseForgeFileIds;
+        [JsonIgnore] public IReadOnlyList<BigInteger> AllCurseForgeFileIds { get; }
 
         /// <summary>
         ///     英文描述。
@@ -1108,7 +1112,8 @@ public static class ModComp
             Type = result.Type;
             Slug = result.Slug;
             Id = result.Id;
-            CurseForgeFileIds = result.CurseForgeFileIds;
+            AllCurseForgeFileIds = result.CurseForgeFileIds;
+            CurseForgeFileIds = AllCurseForgeFileIds.Where(id => id <= int.MaxValue).Select(id => (int)id).ToList();
             RawName = result.RawName;
             Description = result.Description;
             Website = result.Website;
@@ -1129,7 +1134,7 @@ public static class ModComp
             public CompType Type;
             public string Slug;
             public string Id;
-            public List<int> CurseForgeFileIds = [];
+            public List<BigInteger> CurseForgeFileIds = [];
             public string RawName;
             public string Description;
             public string Website;
@@ -1156,8 +1161,7 @@ public static class ModComp
                 Tags = ((JsonArray)data["Tags"]).Select(t => t.ToString()).ToList()
             };
 
-            if (data.TryGetPropertyValue("CurseForgeFileIds", out var id))
-                result.CurseForgeFileIds = ((JsonArray)id).Select(t => t.ToObject<int>()).ToList();
+            result.CurseForgeFileIds = CurseForgeFileRules.ReadCachedIds(data);
 
             if (data.TryGetPropertyValue("LastUpdate", out var last))
                 result.LastUpdate = last?.ToObject<DateTime>();
@@ -1203,11 +1207,11 @@ public static class ModComp
             result.Type = _GetCurseForgeType(data, result.Website);
 
             // FileIndexes / VanillaMajorVersions / ModLoaders
-            var files = new List<KeyValuePair<int, List<string>>>(); // FileId, GameVersions
+            var files = new List<KeyValuePair<BigInteger, List<string>>>(); // FileId, GameVersions
 
-            foreach (var file in (data["latestFiles"] as JsonArray) ?? [])
+            foreach (var (file, fileId) in CurseForgeFileRules.FilesWithValidIds(data["latestFiles"] as JsonArray))
             {
-                var newFile = new CompFile((JsonObject)file, result.Type);
+                var newFile = new CompFile(file, result.Type);
                 if (!newFile.Available)
                     continue;
 
@@ -1217,15 +1221,14 @@ public static class ModComp
                 if (!gameVersions.Any(McInstanceInfo.IsFormatFit))
                     continue;
 
-                files.Add(new KeyValuePair<int, List<string>>((int)file["id"], gameVersions));
+                files.Add(new KeyValuePair<BigInteger, List<string>>(fileId, gameVersions));
             }
 
-            files.AddRange(
-                from File in (data["latestFilesIndexes"] as JsonArray) ?? []
-                let GameVersion = File["gameVersion"]?.ToString() ?? ""
-                where McInstanceInfo.IsFormatFit(GameVersion)
-                select new KeyValuePair<int, List<string>>((int)File["fileId"], new[] { GameVersion }.ToList())
-            );
+            foreach (var (index, fileId) in CurseForgeFileRules.FilesWithValidIds(data["latestFilesIndexes"] as JsonArray, "fileId"))
+            {
+                var version = index["gameVersion"]?.ToString() ?? "";
+                if (McInstanceInfo.IsFormatFit(version)) files.Add(new(fileId, [version]));
+            }
 
             result.CurseForgeFileIds = files
                 .Select(f => f.Key)
@@ -1681,8 +1684,7 @@ public static class ModComp
             json["Type"] = (int)Type;
             json["Slug"] = Slug;
             json["Id"] = Id;
-            if (CurseForgeFileIds is not null)
-                json["CurseForgeFileIds"] = new JsonArray(CurseForgeFileIds.Select(i => (JsonNode)i).ToArray());
+            CurseForgeFileRules.WriteCachedIds(json, AllCurseForgeFileIds);
             json["RawName"] = RawName;
             json["Description"] = Description;
             json["Website"] = Website;
@@ -3139,15 +3141,9 @@ public static class ModComp
                     if (Hash is null)
                         Hash = (string)((JsonArray)data["hashes"]).ToList()
                             .FirstOrDefault(s => s["algo"].ToObject<int>() == 2)?["value"];
-                    // DownloadAddress
-                    var url = data["downloadUrl"]?.ToString() ?? "";
-                    // TODO: 移除龙猫写的直接下载，换用提醒用户手动下载相关模组
-                    if (string.IsNullOrWhiteSpace(url))
-                        url =
-                            $"https://edge.forgecdn.net/files/{int.Parse(Id[..4])}/{int.Parse(Id[4..])}/{FileName}";
-                    url = url.Replace(FileName, WebUtility.UrlEncode(FileName)); // 对文件名进行编码
-                    url = url.Replace("+", "%20"); // 修正被编码成 + 的空格，CurseForge 会对 + 号也进行编码
-                    DownloadUrls = ModDownload.DlSourceModDownloadGet(HandleCurseForgeDownloadUrls(url)); // 添加镜像源
+                    HasCurseForgeDownload = CurseForgeFileRules.HasPlatformDownload(data);
+                    DownloadUrls = CurseForgeFileRules.DownloadUrls(Id, FileName, data["downloadUrl"]?.ToString(),
+                        url => ModDownload.DlSourceModDownloadGet(HandleCurseForgeDownloadUrls(url)));
                     // Dependencies
                     if (data.ContainsKey("dependencies"))
                     {
@@ -3364,6 +3360,9 @@ public static class ModComp
         /// </summary>
         public bool Available => FileName is not null && DownloadUrls is not null;
 
+        // 备用地址只用于手动下载和整合包安装，不能据此判定文件允许自动补全。
+        internal bool HasCurseForgeDownload { get; }
+
         /// <summary>
         ///     获取下载信息。
         /// </summary>
@@ -3540,7 +3539,10 @@ public static class ModComp
                     ModDownload.DlModRequest<JsonArray>($"https://api.modrinth.com/v2/project/{projectId}/version?include_changelog=false");
             }
 
-            compFilesCache[projectId] = resultJsonArray.Select(a => new CompFile((JsonObject)a, targetProject.Type))
+            var files = fromCurseForge
+                ? CurseForgeFileRules.FilesWithValidIds(resultJsonArray).Select(item => item.File)
+                : resultJsonArray.Cast<JsonObject>();
+            compFilesCache[projectId] = files.Select(file => new CompFile(file, targetProject.Type))
                 .Where(a => a.Available).GroupBy(a => a.Id).Select(g => g.First())
                 .ToList(); // 使用 GroupBy 实现更高效的 Distinct
         }
