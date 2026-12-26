@@ -17,6 +17,7 @@ public partial class LaunchSettingsView
     public LaunchSettingsView()
     {
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
         memoryTimer.Tick += (_, _) => RefreshRam();
         RectRamGame.SizeChanged += (_, _) => RefreshRamText();
         Loaded += LaunchSettingsView_Loaded;
@@ -200,6 +201,8 @@ public partial class LaunchSettingsView
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
         RefreshRamSliderValues();
     }
+
+    private static void OnLanguageChanged(LaunchSettingsView page) => ModBase.RunInUi(page.RefreshRamSliderValues);
 
     private void RefreshRamSliderValues()
     {

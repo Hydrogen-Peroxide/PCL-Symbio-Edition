@@ -18,6 +18,7 @@ public partial class PageSetupLaunch
     {
         Loaded += PageSetupLaunch_Loaded;
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
     }
 
     private void PageSetupLaunch_Loaded(object sender, RoutedEventArgs e)
@@ -225,6 +226,8 @@ public partial class PageSetupLaunch
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
         RefreshRamSliderValues();
     }
+
+    private static void OnLanguageChanged(PageSetupLaunch page) => ModBase.RunInUi(page.RefreshRamSliderValues);
 
     private void RefreshRamSliderValues()
     {

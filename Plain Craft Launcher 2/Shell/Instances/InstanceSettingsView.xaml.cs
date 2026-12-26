@@ -24,6 +24,7 @@ public partial class InstanceSettingsView
     {     
         Loaded += PageSetupSystem_Loaded;
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
         RectRamGame.SizeChanged += (_, _) => RefreshRamText();
         memoryTimer.Tick += (_, _) => RefreshRam();
         Unloaded += (_, _) =>
@@ -236,6 +237,8 @@ public partial class InstanceSettingsView
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
         RefreshRamSliderValues();
     }
+
+    private static void OnLanguageChanged(InstanceSettingsView page) => ModBase.RunInUi(page.RefreshRamSliderValues);
 
     private void RefreshRamSliderValues()
     {

@@ -24,6 +24,7 @@ public partial class PageInstanceSetup
     {     
         Loaded += PageSetupSystem_Loaded;
         InitializeComponent();
+        WeakLanguageChanged.Add(this, OnLanguageChanged);
 
         ComboArgumentIndieV2.SelectionChanged += ComboArgumentIndieV2_SelectionChanged;
         TextArgumentTitle.TextChanged += TextArgumentTitle_TextChanged;
@@ -256,6 +257,8 @@ public partial class PageInstanceSetup
         SliderRamInitialCustom.IsEnabled = type == 1 && !Config.Launch.LockMemory;
         RefreshRamSliderValues();
     }
+
+    private static void OnLanguageChanged(PageInstanceSetup page) => ModBase.RunInUi(page.RefreshRamSliderValues);
 
     private void RefreshRamSliderValues()
     {
