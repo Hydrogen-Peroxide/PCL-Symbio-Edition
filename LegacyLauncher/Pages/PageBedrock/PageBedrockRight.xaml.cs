@@ -852,6 +852,8 @@ public partial class PageBedrockRight
             return;
         }
 
+        if (BedrockWindowMonitor.IsStillStarting(BedrockInstallPath)) return;
+
         // 启动方式由实际目录决定：GDK 目录直接跑主程序，UWP 目录必须走包注册。
         // 只用缓存标记的话，切换版本后可能沿用上一个版本的启动方式（例如把 UWP 版当便携版裸跑）
         _isGdkPortable = IsPortableGdkPath(BedrockInstallPath);
@@ -931,8 +933,9 @@ public partial class PageBedrockRight
                     var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
                     var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
+                    string? registeredAppId = null;
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
-                    if (register && TryLaunchGdkRegistered(installPath, BedrockVersion, out cancelLaunch))
+                    if (register && TryLaunchGdkRegistered(installPath, BedrockVersion, out cancelLaunch, out registeredAppId))
                     {
                         SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
@@ -959,7 +962,7 @@ public partial class PageBedrockRight
                     }
 
                     if (!await BedrockWindowMonitor.WaitAsync(process, ReportWindowWait, EndLaunchProgress,
-                            installPath, beforeRegistration)) return;
+                            installPath, beforeRegistration, registeredAppId)) return;
 
                     // 进程句柄统一在 finally 中回收，隔离还原由后端负责
 
@@ -974,13 +977,13 @@ public partial class PageBedrockRight
                 // 也会在同一台机器注册过多个通道时启动成旧版本
                 SetLaunchStage(0.4, Lang.Text("Bedrock.Launch.Stage.Starting"));
                 var beforeActivation = BedrockWindowMonitor.CaptureGameProcesses();
-                var activatedDirectory = BedrockInstallPath;
-                if (!TryLaunchCurrentPackage())
+                var requestedDirectory = BedrockInstallPath;
+                string? fallbackDirectory = null;
+                if (!TryLaunchCurrentPackage(out var activatedAppId))
                 {
-                    activatedDirectory = null;
-                    if (ModBedrockUwp.LaunchPackage())
+                    if (ModBedrockUwp.LaunchPackage(null, out activatedAppId, out fallbackDirectory))
                     {
-                        ModBase.Log("[Bedrock] 正在启动 Minecraft Bedrock Edition...");
+                        ModBase.Log("[Bedrock] 正在启动 Minecraft Bedrock Edition...", ModBase.LogLevel.Normal);
                     }
                     else
                     {
@@ -997,7 +1000,7 @@ public partial class PageBedrockRight
 
                 SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                 if (!await BedrockWindowMonitor.WaitAsync(null, ReportWindowWait, EndLaunchProgress,
-                        activatedDirectory, beforeActivation)) return;
+                        requestedDirectory, beforeActivation, activatedAppId, fallbackDirectory)) return;
 
                 SetLaunchStage(0.9);
                 EndLaunchProgress(true, Lang.Text("Bedrock.Status.Launched"),
@@ -1023,12 +1026,14 @@ public partial class PageBedrockRight
     ///     按当前实例目录精确启动其对应的已注册包。
     ///     只有确认系统里注册的包指向这个目录才会启动，避免切到新版本后启动的仍是旧版本。
     /// </summary>
-    private bool TryLaunchCurrentPackage()
+    private bool TryLaunchCurrentPackage(out string? appId)
     {
+        appId = null;
         if (string.IsNullOrEmpty(BedrockInstallPath)) return false;
 
         if (ModBedrockUwp.LaunchInstalledPackageFromDirectory(BedrockInstallPath, out var detail))
         {
+            appId = detail;
             ModBase.Log($"[Bedrock] 正在启动 Minecraft Bedrock Edition: {detail}", ModBase.LogLevel.Normal);
             return true;
         }
@@ -1044,8 +1049,9 @@ public partial class PageBedrockRight
     ///     直接运行 Minecraft.Windows.exe 没有包身份与商店授权，游戏会按试用版处理并要求解锁完整游戏；
     ///     注册后的包以开发部署身份运行，可直接进入完整游戏。无法注册时返回 false，由调用方退回直接启动。
     /// </summary>
-    private bool TryLaunchGdkRegistered(string extractDir, string? versionId, out bool cancelLaunch)
+    private bool TryLaunchGdkRegistered(string extractDir, string? versionId, out bool cancelLaunch, out string? registeredAppId)
     {
+        registeredAppId = null;
         cancelLaunch = false;
         try
         {
@@ -1104,7 +1110,7 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Normal);
             }
 
-            if (!ModBedrockUwp.LaunchPackage(identityName))
+            if (!ModBedrockUwp.LaunchPackage(identityName, out registeredAppId, out _))
             {
                 ModBase.Log("[Bedrock] 已注册但无法通过 AppsFolder 启动，改用直接启动", ModBase.LogLevel.Hint);
                 return false;

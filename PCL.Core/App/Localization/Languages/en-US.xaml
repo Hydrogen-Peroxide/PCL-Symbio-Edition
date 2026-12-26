@@ -175,6 +175,7 @@
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingWindow">Waiting for game window</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingElapsed">Waiting for game window ({0}s)</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowUnconfirmed">Game window not confirmed</sys:String>
+    <sys:String x:Key="Bedrock.Launch.StillRunning">The previous game process ({0}) is still running. Switch to the game or close that process before trying again.</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowTimeout">No game window was detected after 60 seconds. Process {0} may still be starting. Check Task Manager before launching again.</sys:String>
     <sys:String x:Key="Bedrock.List.BuildFailed">Failed to build the Bedrock version list</sys:String>
     <sys:String x:Key="Bedrock.List.CacheUsed">Failed to fetch the version list online. Showing the last fetched data.</sys:String>
@@ -236,6 +237,7 @@
     <sys:String x:Key="Bedrock.Local.Title">Version instances</sys:String>
     <sys:String x:Key="Bedrock.Register.Failed">Failed to register the game package; fell back to direct launch (may ask to unlock the full game)</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Title">Windows Developer Mode is required to register this version</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.SideloadOnly">App sideloading is enabled, but registering the unpacked game directory requires Developer Mode. Turn on Developer Mode in Windows Settings, then try again.</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Disabled">Open Windows Settings, turn on Developer Mode and confirm the prompt. Then return to the launcher and start the game again.</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Unknown">Could not verify Developer Mode. Check Developer Mode in Windows Settings, then return and start the game again.</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Managed">Developer Mode is disabled by system policy. Contact your device administrator to register this version.</sys:String>
@@ -315,6 +317,7 @@
     <sys:String x:Key="Common.Option.No">No</sys:String>
     <sys:String x:Key="Common.Option.Yes">Yes</sys:String>
     <sys:String x:Key="Common.State.Loading">Loading...</sys:String>
+    <sys:String x:Key="Common.State.Placeholder">—</sys:String>
     <sys:String x:Key="Common.State.Unknown">Unknown</sys:String>
     <sys:String x:Key="Common.Status.Cancelled">Canceled!</sys:String>
     <sys:String x:Key="Common.Status.Failure">Failure:</sys:String>

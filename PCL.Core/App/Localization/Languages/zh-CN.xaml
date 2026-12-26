@@ -175,6 +175,7 @@
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingWindow">等待游戏窗口</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingElapsed">等待游戏窗口（{0} 秒）</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowUnconfirmed">尚未确认游戏窗口</sys:String>
+    <sys:String x:Key="Bedrock.Launch.StillRunning">上次启动的进程 {0} 仍在运行。请先切换到游戏，或退出该进程后重试。</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowTimeout">等待 60 秒后仍未检测到游戏窗口。进程 {0} 可能仍在启动，请先检查任务管理器，避免重复启动。</sys:String>
     <sys:String x:Key="Bedrock.List.BuildFailed">基岩版版本列表构建失败</sys:String>
     <sys:String x:Key="Bedrock.List.CacheUsed">在线获取版本列表失败，当前显示上次获取的版本数据</sys:String>
@@ -236,6 +237,7 @@
     <sys:String x:Key="Bedrock.Local.Title">版本实例</sys:String>
     <sys:String x:Key="Bedrock.Register.Failed">注册游戏包失败，已回退为直接启动（可能提示解锁完整游戏）</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Title">注册此版本需要 Windows 开发者模式</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.SideloadOnly">仅开启了应用旁加载。注册解包后的游戏目录还需要开发者模式。请打开 Windows 设置并开启开发者模式，然后回来重试。</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Disabled">请打开 Windows 设置，开启“开发者模式”并确认系统提示，然后回到启动器重新启动游戏。</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Unknown">无法确认 Windows 开发者模式的状态。请在 Windows 设置中检查“开发者模式”，再回来重新启动游戏。</sys:String>
     <sys:String x:Key="Bedrock.DeveloperMode.Managed">系统策略已禁用开发者模式。如需注册此版本，请联系设备管理员。</sys:String>
@@ -315,6 +317,7 @@
     <sys:String x:Key="Common.Option.No">否</sys:String>
     <sys:String x:Key="Common.Option.Yes">是</sys:String>
     <sys:String x:Key="Common.State.Loading">加载中...</sys:String>
+    <sys:String x:Key="Common.State.Placeholder">—</sys:String>
     <sys:String x:Key="Common.State.Unknown">未知</sys:String>
     <sys:String x:Key="Common.Status.Cancelled">已取消！</sys:String>
     <sys:String x:Key="Common.Status.Failure">失败：</sys:String>

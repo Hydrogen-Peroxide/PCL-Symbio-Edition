@@ -26,10 +26,42 @@ internal static class BedrockGameWindowTests
             Assert.True(active > 0, "Reactivated UWP window was missed.");
             Assert.Equal(0, BedrockGameWindow.MatchPriority(root, null, true, WindowState.Visible),
                 "An unrelated window with no path was accepted.");
-            Assert.True(BedrockGameWindow.MatchPriority(root, null, true, WindowState.Foreground) > 0,
-                "Foreground reactivation of a protected store app was ignored.");
+            Assert.Equal(0, BedrockGameWindow.MatchPriority(root, null, true, WindowState.Foreground),
+                "An old foreground window was accepted without proof of activation.");
             Assert.Equal(0, BedrockGameWindow.MatchPriority(null, null, true, WindowState.Hidden),
                 "A background instance was treated as the requested game.");
+        });
+
+        suite.Check("protected windows require the activated application ID", directory =>
+        {
+            var root = directory.At("game");
+            const string target = "Example_family!Game";
+            foreach (var existing in new[] { false, true })
+            {
+                foreach (var state in new[] { WindowState.Foreground, WindowState.Visible })
+                {
+                    Assert.Equal(0, BedrockGameWindow.MatchPriority(root, null, existing, state, target, null),
+                        "Unreadable process was accepted.");
+                    Assert.Equal(0, BedrockGameWindow.MatchPriority(root, null, existing, state, target, "Other!Game"),
+                        "Wrong application was accepted.");
+                    Assert.True(BedrockGameWindow.MatchPriority(root, null, existing, state, target, target) > 0,
+                        "Matching protected game was not found.");
+                }
+            }
+            Assert.Equal(0, BedrockGameWindow.MatchPriority(root, directory.At("other/game.exe"), false,
+                WindowState.Visible, target, target), "Application ID overrode a known directory mismatch.");
+            Assert.Equal(0, BedrockGameWindow.MatchPriority(null, null, false, WindowState.Foreground),
+                "Unverified activation accepted the first process.");
+        });
+
+        suite.Check("activation can replace a short-lived candidate without extending the global timeout", _ =>
+        {
+            var result = Simulate(t => t < 22_000 ? State.WaitingForWindow :
+                t < 24_000 ? State.WaitingForProcess : State.Visible);
+            Assert.Equal(State.Visible, result.State, "Stopped looking before the real window appeared.");
+            var missing = Simulate(t => t < 58_000 ? State.WaitingForWindow : State.WaitingForProcess);
+            Assert.Equal(State.NotStarted, missing.State, "Exited helper was treated as live.");
+            Assert.Equal(60_000, missing.Elapsed, "Replacement search exceeded the launch timeout.");
         });
 
         suite.Check("new instance takes precedence over a stale window and background helpers", directory =>

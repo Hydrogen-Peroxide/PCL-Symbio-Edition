@@ -23,8 +23,9 @@ public sealed class WindowsDeveloperModeTest
     public void ReadsLocalValueWhenPolicyIsAbsent(object? value, DeveloperModeStatus expected)
     {
         var paths = new List<string>();
-        var status = WindowsDeveloperMode.Read(path =>
+        var status = WindowsDeveloperMode.Read((path, name) =>
         {
+            if (name == "AllowAllTrustedApps") return null;
             paths.Add(path);
             return path == Local ? value : null;
         });
@@ -40,7 +41,7 @@ public sealed class WindowsDeveloperModeTest
     [DataRow("0", DeveloperModeStatus.Unknown)]
     public void ExistingPolicyPreventsLocalOverride(object value, DeveloperModeStatus expected)
     {
-        var status = WindowsDeveloperMode.Read(path =>
+        var status = WindowsDeveloperMode.Read((path, name) =>
         {
             Assert.AreEqual(Policy, path);
             return value;
@@ -50,13 +51,24 @@ public sealed class WindowsDeveloperModeTest
     }
 
     [TestMethod]
+    [DataRow(null, 1, DeveloperModeStatus.SideloadOnly)]
+    [DataRow(1, 0, DeveloperModeStatus.SideloadOnly)]
+    [DataRow(0, 1, DeveloperModeStatus.Disabled)]
+    public void SideloadingDoesNotImplyDeveloperMode(object? policy, int local, DeveloperModeStatus expected)
+    {
+        var result = WindowsDeveloperMode.Read((path, name) =>
+            name == "AllowAllTrustedApps" ? path == Policy ? policy : local : null);
+        Assert.AreEqual(expected, result);
+    }
+
+    [TestMethod]
     [DataRow(Policy)]
     [DataRow(Local)]
     public void AccessFailureReturnsUnknown(string failedPath)
     {
         foreach (var error in new Exception[] { new IOException(), new SecurityException(), new UnauthorizedAccessException() })
         {
-            var status = WindowsDeveloperMode.Read(path => path == failedPath ? throw error : null);
+            var status = WindowsDeveloperMode.Read((path, name) => path == failedPath ? throw error : null);
             Assert.AreEqual(DeveloperModeStatus.Unknown, status, error.GetType().Name);
         }
     }

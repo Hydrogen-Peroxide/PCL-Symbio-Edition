@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -13,13 +14,17 @@ internal static class BedrockGameWindow
         Func<TimeSpan> elapsed, Func<int, Task> delay)
     {
         var lastReport = 0;
+        var lastSeen = TimeSpan.Zero;
         while (true)
         {
             var state = probe();
             if (state is State.Visible or State.Exited) return state;
 
             var duration = elapsed();
-            if (state == State.WaitingForProcess && duration >= TimeSpan.FromSeconds(20))
+            // 激活过程中辅助进程可能先退出，给真正的游戏进程留出接替时间，但不延长总等待上限。
+            if (state == State.WaitingForWindow) lastSeen = duration;
+            if (state == State.WaitingForProcess &&
+                (duration - lastSeen >= TimeSpan.FromSeconds(20) || duration >= TimeSpan.FromSeconds(60)))
                 return State.NotStarted;
             if (duration >= TimeSpan.FromSeconds(60)) return State.TimedOut;
 
@@ -37,26 +42,47 @@ internal static class BedrockGameWindow
 
     internal enum WindowState { Hidden, Visible, Foreground }
 
-    internal static int MatchPriority(string? directory, string? executable, bool existing, WindowState window)
+    internal static int MatchPriority(string? directory, string? executable, bool existing, WindowState window,
+        string? expectedAppId = null, string? actualAppId = null)
     {
-        // 已有 UWP 实例可以被重新激活。路径不可读时，不能把其他实例原本就存在的窗口判为本次成功。
-        var verified = false;
+        // 进程名、前台状态和启动时间都不能单独证明窗口属于所选实例。
         if (!string.IsNullOrEmpty(directory) && !string.IsNullOrEmpty(executable))
         {
             var root = Path.GetFullPath(directory);
             if (!Path.EndsInDirectorySeparator(root)) root += Path.DirectorySeparatorChar;
             if (!executable.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return 0;
-            verified = true;
         }
-        if (existing && !verified && window != WindowState.Foreground) return 0;
-        if (existing && window == WindowState.Hidden) return 0;
+        else if (string.IsNullOrWhiteSpace(expectedAppId) ||
+                 !string.Equals(expectedAppId, actualAppId, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
 
-        // 同目录有新进程时，不能用已有窗口提前报成功。无路径时优先信任重新获得前台的窗口。
-        if (verified) return (existing ? 10 : 20) + (int)window;
-        return 1 + (int)window * 2 + (existing ? 0 : 1);
+        if (existing && window == WindowState.Hidden) return 0;
+        return (existing ? 10 : 20) + (int)window;
     }
 
-    internal static WindowState Inspect(int processId, bool allowUwpHost)
+    internal static string? ApplicationId(int pid)
+    {
+        // 商店应用可能不允许枚举模块，只申请查询应用标识所需的最低权限。
+        const uint QueryLimitedInformation = 0x1000;
+        using var handle = OpenProcess(QueryLimitedInformation, false, pid);
+        if (handle.IsInvalid) return null;
+        uint length = 0;
+        const int InsufficientBuffer = 122;
+        if (GetApplicationUserModelId(handle, ref length, null) != InsufficientBuffer || length is 0 or > 1024)
+            return null;
+        var buffer = new StringBuilder((int)length);
+        return GetApplicationUserModelId(handle, ref length, buffer) == 0 ? buffer.ToString() : null;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(SafeProcessHandle handle, ref uint length, StringBuilder? appId);
+
+    internal static WindowState Inspect(int processId)
     {
         var found = false;
         var foreground = GetForegroundWindow();
@@ -74,7 +100,6 @@ internal static class BedrockGameWindow
             if (!IsWindowVisible(window)) return false;
             if (BelongsToGame(window)) return true;
             // UWP 的顶层窗口可能属于 ApplicationFrameHost，子窗口才属于本次游戏进程。
-            if (!allowUwpHost) return false;
             className ??= new StringBuilder(64);
             if (GetClassName(window, className, className.Capacity) == 0 ||
                 !className.Equals("ApplicationFrameWindow".AsSpan())) return false;
