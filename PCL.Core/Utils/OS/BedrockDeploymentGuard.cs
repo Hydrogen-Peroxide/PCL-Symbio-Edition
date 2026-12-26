@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace PCL.Core.Utils.OS;
 
@@ -8,7 +9,9 @@ public sealed class BedrockDeploymentGuard : IDisposable
 {
     private static readonly object Sync = new();
     private static BedrockDeploymentGuard? _active;
-    private static FileStream? _unconfirmed;
+    private static volatile bool _unconfirmed;
+    private static Task<long>? _bootTime;
+    internal static Func<long> ReadBootTime { private get; set; } = ReadWindowsBootTime;
     private readonly FileStream _file;
     private readonly Action<bool>? _onDelayed;
 
@@ -25,25 +28,93 @@ public sealed class BedrockDeploymentGuard : IDisposable
 
     public long Generation { get; }
     public static bool IsBusy => !TrySnapshot(out _);
-    public static bool Unconfirmed => Volatile.Read(ref _unconfirmed) is not null;
+    public static bool Unconfirmed => _unconfirmed;
+
+    // 进程异常退出也会释放独占句柄。调用系统之前先落盘，避免另一个启动器误认为部署已结束。
+    public static void BeginPackageChange()
+    {
+        lock (Sync)
+        {
+            if (_active is null) return;
+            var file = _active._file;
+            file.Position = sizeof(long);
+            file.Write(BitConverter.GetBytes(DateTime.UtcNow.Ticks));
+            file.Flush(true);
+        }
+    }
+
+    public static void EndPackageChange()
+    {
+        lock (Sync)
+        {
+            if (_active is null || _unconfirmed) return;
+            ClearPending(_active._file);
+        }
+    }
 
     public static void MarkUnconfirmed()
     {
-        // PowerShell 被回收不代表 Windows 已撤销部署。保留文件句柄，防止其他进程在此期间重试。
         lock (Sync)
         {
-            if (_active is not null) Volatile.Write(ref _unconfirmed, _active._file);
+            if (_active is not null) _unconfirmed = true;
         }
+    }
+
+    private static void ClearPending(FileStream file)
+    {
+        file.SetLength(sizeof(long));
+        file.Flush(true);
+    }
+
+    private static long ReadWindowsBootTime()
+    {
+#if WINDOWS
+        try
+        {
+            using var query = new System.Management.ManagementObjectSearcher(
+                "SELECT LastBootUpTime FROM Win32_OperatingSystem");
+            using var results = query.Get();
+            foreach (System.Management.ManagementObject item in results)
+            {
+                if (item["LastBootUpTime"] is string boot)
+                    return System.Management.ManagementDateTimeConverter.ToDateTime(boot).ToUniversalTime().Ticks;
+            }
+        }
+        catch (Exception)
+        {
+            // 无法确认 Windows 已重新启动时保留保护，不能凭文件年龄推断部署已经结束。
+        }
+#endif
+        return 0;
     }
 
     private static FileStream? TryOpen()
     {
-        if (_active is not null || _unconfirmed is not null) return null;
+        if (_active is not null || _unconfirmed) return null;
+        FileStream? file = null;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LockPath)!);
-            // 文件句柄可跨异步线程释放，进程异常退出时也会由系统回收。
-            return File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            file = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (file.Length > sizeof(long))
+            {
+                // 仅在发现上一次异常退出的记录时查询启动时间。WMI 查询不能阻塞 UI。
+                _bootTime ??= Task.Run(ReadBootTime);
+                if (!_bootTime.IsCompletedSuccessfully) return null;
+                file.Position = sizeof(long);
+                Span<byte> bytes = stackalloc byte[sizeof(long)];
+                if (file.Length != 2 * sizeof(long) || file.Read(bytes) != bytes.Length ||
+                    _bootTime.Result <= BitConverter.ToInt64(bytes))
+                {
+                    _unconfirmed = true;
+                    return null;
+                }
+                ClearPending(file);
+            }
+            file.Position = 0;
+            var opened = file;
+            file = null;
+            return opened;
         }
         catch (IOException)
         {
@@ -52,6 +123,10 @@ public sealed class BedrockDeploymentGuard : IDisposable
         catch (UnauthorizedAccessException)
         {
             return null;
+        }
+        finally
+        {
+            file?.Dispose();
         }
     }
 
@@ -120,7 +195,7 @@ public sealed class BedrockDeploymentGuard : IDisposable
         {
             if (!ReferenceEquals(_active, this)) return;
             Volatile.Write(ref _active, null);
-            if (_unconfirmed is null) _file.Dispose();
+            _file.Dispose();
         }
     }
 }

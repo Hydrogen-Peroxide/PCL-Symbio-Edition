@@ -36,6 +36,22 @@ var lockFile = Path.Combine(Path.GetTempPath(), $"PCLSE-Test-{testId:N}.lock");
 BedrockDeploymentGuard.LockPath = lockFile;
 if (args.Length == 2)
 {
+    if (args[0] == "abandon")
+    {
+        using var held = BedrockAppxDeployment.Reserve();
+        BedrockDeploymentGuard.BeginPackageChange();
+        // 模拟部署已发给 Windows，随后启动器退出，仅文件句柄由操作系统回收。
+        Environment.Exit(0);
+    }
+    if (args[0] is "blocked" or "reboot")
+    {
+        var reboot = args[0] == "reboot";
+        BedrockDeploymentGuard.ReadBootTime = () => reboot ? DateTime.MaxValue.Ticks : DateTime.UnixEpoch.Ticks;
+        return SpinWait.SpinUntil(() => reboot
+            ? BedrockAppxDeployment.TrySnapshot(out _)
+            : !BedrockAppxDeployment.TrySnapshot(out _) && BedrockDeploymentGuard.Unconfirmed,
+            5000) ? 0 : 1;
+    }
     if (args[0] == "probe")
     {
         using var held = BedrockDeploymentGuard.TryBegin();
@@ -139,12 +155,26 @@ Check("deployment excludes another process and invalidates its snapshots", () =>
         "Other process could not proceed or old registration scan survived.");
 });
 
-Check("host timeout without a completion marker blocks another process", () =>
-    Require(RunHelper("missing-marker") == 0, "Unconfirmed host timeout released deployment protection."));
-Check("unconfirmed uninstall blocks later operations", () =>
-    Require(RunHelper("uninstall") == 0, "Unconfirmed uninstall permitted a retry."));
-Check("notification failure cannot abandon a late deployment error", () =>
-    Require(RunHelper("notification") == 0, "Lost pending deployment."));
+foreach (var mode in new[] { "abandon", "missing-marker", "uninstall", "notification" })
+{
+    Check($"unconfirmed deployment survives launcher exit and clears after reboot: {mode}", () =>
+    {
+        Require(RunHelper(mode) == 0, "Expected the deployment to stop without confirmation.");
+        Require(RunHelper("blocked") == 0, "A new process ignored an unresolved deployment.");
+        Require(RunHelper("reboot") == 0 && RunHelper("probe") == 0, "Verified reboot did not release the reservation.");
+    });
+}
+
+Check("registration rescan waits for exclusive work to finish", () =>
+{
+    Task<bool> scan;
+    using (BedrockAppxDeployment.Reserve())
+    {
+        scan = BedrockAppxDeployment.WaitForIdleAsync();
+        Require(!scan.Wait(1300), "Read registration during deployment.");
+    }
+    Require(scan.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(), "No scan after deployment ended.");
+});
 
 foreach (var id in new[] { "1.21.132", "1.21.132.0", "Minecraft Preview", "custom-package" })
 {

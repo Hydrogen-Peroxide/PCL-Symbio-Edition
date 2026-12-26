@@ -202,13 +202,34 @@ internal sealed class BedrockLaunchSession
 
     internal IReadOnlyList<string> RegisteredLibraries { get; private set; } = [];
     private int _detectionGeneration;
+    private bool _rescanQueued;
+
+    private void QueueRegistrationScan()
+    {
+        if (_rescanQueued) return;
+        _rescanQueued = true;
+        _ = ResumeScanAsync();
+
+        async Task ResumeScanAsync()
+        {
+            var ready = await BedrockAppxDeployment.WaitForIdleAsync().ConfigureAwait(false);
+            ModBase.RunInUi(() =>
+            {
+                _rescanQueued = false;
+                if (ready) DetectBedrockInstallation();
+            });
+        }
+    }
 
     private void ShowDelayedDeployment(bool dependency)
     {
         ModBase.RunInUi(() =>
         {
-            if (!dependency) InvalidateRegistration();
-            Enabled = false;
+            if (!dependency)
+            {
+                InvalidateRegistration();
+                QueueRegistrationScan();
+            }
             Status = Lang.Text("Bedrock.Install.DeploymentPending");
             Detail = Lang.Text("Bedrock.Install.DeploymentWaiting");
             ModBase.Log("[Bedrock] " + Detail, ModBase.LogLevel.Hint, userSummary: Detail);
@@ -227,8 +248,13 @@ internal sealed class BedrockLaunchSession
 
     public void DetectBedrockInstallation()
     {
-        if (_detecting || _launching || _switchingVersion ||
-            !BedrockAppxDeployment.TrySnapshot(out var deploymentGeneration)) return;
+        if (_detecting) return;
+        if (_launching || _switchingVersion || installingVersions.Count != 0 ||
+            !BedrockAppxDeployment.TrySnapshot(out var deploymentGeneration))
+        {
+            QueueRegistrationScan();
+            return;
+        }
         _detecting = true;
         var generation = _detectionGeneration;
 
@@ -260,12 +286,12 @@ internal sealed class BedrockLaunchSession
             {
                 if (generation != _detectionGeneration) return;
                 _detecting = false;
-                if (!BedrockAppxDeployment.IsCurrent(deploymentGeneration))
+                if (_launching || _switchingVersion || installingVersions.Count != 0 ||
+                    !BedrockAppxDeployment.IsCurrent(deploymentGeneration))
                 {
-                    DetectBedrockInstallation();
+                    QueueRegistrationScan();
                     return;
                 }
-                if (_launching || _switchingVersion || installingVersions.Count != 0) return;
                 if (!ModBedrockFolders.SamePath(versions, BedrockVersionsDir))
                 {
                     DetectBedrockInstallation();
@@ -279,6 +305,12 @@ internal sealed class BedrockLaunchSession
                     registered?.Version ?? portable?.Id, registered?.Signature);
             });
         });
+    }
+
+    // 等待提示不拥有按钮状态，完成或失败时都以仍在执行的任务为准。
+    private void RefreshLaunchAvailability()
+    {
+        Enabled = installingVersions.Count == 0 && !_switchingVersion && !_launching;
     }
 
     private void ApplyInstallationState(string? bedrockPath, string? bedrockVersion, string? signatureKind)
@@ -296,7 +328,6 @@ internal sealed class BedrockLaunchSession
             InstalledVersionText = string.IsNullOrEmpty(bedrockVersion)
                 ? "Minecraft Bedrock Edition"
                 : Lang.Text("Bedrock.Status.Version", bedrockVersion);
-            Enabled = true;
             LaunchText = Lang.Text("Bedrock.Action.Launch");
         }
         else
@@ -305,10 +336,10 @@ internal sealed class BedrockLaunchSession
             Status = Lang.Text("Bedrock.Status.NotFound");
             Detail = Lang.Text("Bedrock.Status.DownloadOrImportHint");
             InstalledVersionText = Lang.Text("Bedrock.Status.NotInstalled");
-            Enabled = true;
             LaunchText = Lang.Text("Bedrock.Action.Download");
         }
 
+        RefreshLaunchAvailability();
         // 检测结果会影响「已安装」标记，重新渲染本地版本行
         NotifyLibraryChanged();
         
@@ -1368,7 +1399,6 @@ internal sealed class BedrockLaunchSession
                 {
                     Status = Lang.Text("Bedrock.Install.Success");
                     Detail = Lang.Text("Bedrock.Install.InstalledVersion", versionId);
-                    Enabled = true;
                     LaunchText = Lang.Text("Bedrock.Action.Launch");
                 });
             }
@@ -1403,7 +1433,7 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(versionId);
-                    if (installingVersions.Count == 0 && !_switchingVersion && !_launching) Enabled = true;
+                    RefreshLaunchAvailability();
                     NotifyLibraryChanged();
                     if (!dependencyTimeout) DetectBedrockInstallation();
                 });
