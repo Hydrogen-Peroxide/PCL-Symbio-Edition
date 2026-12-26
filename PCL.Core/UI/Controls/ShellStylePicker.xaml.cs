@@ -17,7 +17,9 @@ public partial class ShellStylePicker : UserControl
         SizeChanged += (_, e) => Options.Columns = e.NewSize.Width < 640 ? 1 : 2;
         Loaded += (_, _) =>
         {
-            var current = IsLegacyCurrent ? LegacyOption : ModernOption;
+            var (current, other) = IsLegacyCurrent ? (LegacyOption, ModernOption) : (ModernOption, LegacyOption);
+            other.ClearValue(BorderBrushProperty);
+            AutomationProperties.SetItemStatus(other, string.Empty);
             current.SetResourceReference(BorderBrushProperty, "SyAccentFill");
             current.SetResourceReference(AutomationProperties.ItemStatusProperty, "Setup.Ui.Style.Current");
         };
