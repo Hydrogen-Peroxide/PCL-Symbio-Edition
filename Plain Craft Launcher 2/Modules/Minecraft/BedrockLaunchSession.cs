@@ -143,6 +143,7 @@ internal sealed class BedrockLaunchSession
     {
         var displayName = ModBedrockInstance.GetDisplayName(BedrockVersionsDir, versionId);
         if (!installingVersions.Add(newVersionId)) return;
+        RefreshLaunchAvailability();
         Status = Lang.Text("Bedrock.Local.Copying");
         Detail = Lang.Text("Bedrock.Local.CopyingDetail", displayName);
 
@@ -179,6 +180,7 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(newVersionId);
+                    RefreshLaunchAvailability();
                     NotifyLibraryChanged();
                 });
             }
@@ -385,7 +387,7 @@ internal sealed class BedrockLaunchSession
         _launchGeneration++;
         IsWaitingForWindow = false;
         Progress = .02;
-        Enabled = false;
+        RefreshLaunchAvailability();
         Status = Lang.Text("Bedrock.Status.Launching");
         Detail = detail;
         WriteLog(Status + " " + detail);
@@ -433,7 +435,7 @@ internal sealed class BedrockLaunchSession
             {
                 if (generation != _launchGeneration) return;
                 _launching = false;
-                Enabled = true;
+                RefreshLaunchAvailability();
                 NotifyStateChanged();
             }
         });
@@ -455,6 +457,7 @@ internal sealed class BedrockLaunchSession
     private void ReleaseLaunchGate()
     {
         _launching = false;
+        RefreshLaunchAvailability();
     }
 
     /// <summary>
@@ -978,7 +981,7 @@ internal sealed class BedrockLaunchSession
         _switchingVersion = true;
         Status = Lang.Text("Bedrock.Status.Switching");
         Detail = Lang.Text("Bedrock.Status.SwitchingDetail", versionId);
-        Enabled = false;
+        RefreshLaunchAvailability();
 
         Task.Run(() =>
         {
@@ -1066,7 +1069,7 @@ internal sealed class BedrockLaunchSession
             ModBase.RunInUi(() =>
             {
                 _switchingVersion = false;
-                Enabled = true;
+                RefreshLaunchAvailability();
 
                 // UI 回调可能排在另一个界面的切换之后，不能再发布旧版本或启动它。
                 if (error is null && switchGeneration is { } generation && !BedrockAppxDeployment.IsCurrent(generation))
@@ -1191,11 +1194,11 @@ internal sealed class BedrockLaunchSession
         }
 
         installingVersions.Add(versionId);
+        RefreshLaunchAvailability();
         NotifyLibraryChanged();
 
         Status = Lang.Text("Bedrock.Install.Installing");
         Detail = Lang.Text("Bedrock.Install.InstallingVersion", versionId);
-        Enabled = false;
 
         InstallBedrockPackage(filePath, versionId, migrateStore);
     }
@@ -1216,15 +1219,16 @@ internal sealed class BedrockLaunchSession
                 userSummary: Lang.Text("Bedrock.Gdk.CikMissing"));
             Status = Lang.Text("Bedrock.Install.Failed");
             Detail = Lang.Text("Bedrock.Gdk.CikMissing");
+            if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Install.Failed"), Lang.Text("Bedrock.Gdk.CikMissing"));
             return;
         }
 
         installingVersions.Add(versionId);
+        RefreshLaunchAvailability();
         NotifyLibraryChanged();
 
         Status = Lang.Text("Bedrock.Gdk.Extracting");
         Detail = Lang.Text("Bedrock.Gdk.ExtractingDetail", versionId);
-        Enabled = false;
 
         InstallGdkPackage(filePath, versionId, launchAfterInstall);
     }
@@ -1233,6 +1237,7 @@ internal sealed class BedrockLaunchSession
     {
         Task.Run(() =>
         {
+            Action? completed = null;
             try
             {
                 string extractDir;
@@ -1261,11 +1266,10 @@ internal sealed class BedrockLaunchSession
                     ModBase.LogLevel.Normal,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractSuccessSummary", versionId));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     if (!BedrockAppxDeployment.IsCurrent(generation))
                     {
-                        Enabled = true;
                         if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
                         DetectBedrockInstallation();
                         return;
@@ -1287,11 +1291,10 @@ internal sealed class BedrockLaunchSession
                     Status = Lang.Text("Bedrock.Gdk.Extracted");
                     Detail = Lang.Text("Bedrock.Status.CopyPathHint");
                     InstalledVersionText = Lang.Text("Bedrock.Status.Version", versionId);
-                    Enabled = true;
                     LaunchText = Lang.Text("Bedrock.Action.Launch");
                     NotifyLibraryChanged();
                     NotifyStateChanged();
-                });
+                };
             }
             catch (Exception ex)
             {
@@ -1299,18 +1302,21 @@ internal sealed class BedrockLaunchSession
                     ModBase.LogLevel.Feedback,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractFailed", versionId, ex.Message));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     Status = Lang.Text("Bedrock.Install.Failed");
                     Detail = Lang.Text("Bedrock.Install.FailedHint", filePath);
-                    Enabled = true;
-                });
+                    if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Install.Failed"), ex.Message);
+                };
             }
             finally
             {
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(versionId);
+                    // 连续启动必须在自己的安装任务移除后执行，其他任务仍参与按钮状态判断。
+                    RefreshLaunchAvailability();
+                    completed?.Invoke();
                     NotifyLibraryChanged();
                 });
             }

@@ -70,10 +70,12 @@ public static class ModBase
 internal static class WindowsProcessExecution
 {
     internal static Task<ModBase.ProcessExecutionResult>? Next;
+    internal static bool FailStart;
 
     internal static Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
     {
-        if (timeout <= 300000 || timeout > 900000) throw new Exception("Missing bounded deployment deadline.");
+        if (FailStart) throw new System.ComponentModel.Win32Exception(2);
+        if (timeout is not (120000 or 300000 or 900000)) throw new Exception("Unexpected deployment deadline.");
         if (Interlocked.Exchange(ref Next, null) is { } delayed) return delayed;
         try
         {

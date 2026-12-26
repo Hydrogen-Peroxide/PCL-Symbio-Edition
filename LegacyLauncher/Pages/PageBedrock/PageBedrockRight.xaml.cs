@@ -757,7 +757,7 @@ public partial class PageBedrockRight
         ProgressBedrockUnfinished.Width = new GridLength(1d, GridUnitType.Star);
         PanLaunchProgress.Visibility = Visibility.Visible;
         LoadLaunching.State.LoadingState = MyLoading.MyLoadingState.Run;
-        BtnLaunch.IsEnabled = false;
+        RefreshLaunchAvailability();
         LabStatus.Text = Lang.Text("Bedrock.Status.Launching");
         LabDetail.Text = detail;
         AppendLaunchLog(Lang.Text("Bedrock.Status.Launching") + " " + detail);
@@ -806,7 +806,7 @@ public partial class PageBedrockRight
                 _launching = false;
                 _launchProgressTimer.Stop();
                 PanLaunchProgress.Visibility = Visibility.Collapsed;
-                BtnLaunch.IsEnabled = true;
+                RefreshLaunchAvailability();
                 return;
             }
 
@@ -822,7 +822,7 @@ public partial class PageBedrockRight
                     _launching = false;
                     _launchProgressTimer.Stop();
                     PanLaunchProgress.Visibility = Visibility.Collapsed;
-                    BtnLaunch.IsEnabled = true;
+                    RefreshLaunchAvailability();
                 });
             });
         }
@@ -847,6 +847,7 @@ public partial class PageBedrockRight
     private void ReleaseLaunchGate()
     {
         _launching = false;
+        RefreshLaunchAvailability();
         _launchProgressTimer.Stop();
         LoadLaunching.State.LoadingState = MyLoading.MyLoadingState.Stop;
     }
@@ -864,7 +865,7 @@ public partial class PageBedrockRight
             _launchProgressTimer.Stop();
             LoadLaunching.State.LoadingState = MyLoading.MyLoadingState.Stop;
             PanLaunchProgress.Visibility = Visibility.Collapsed;
-            BtnLaunch.IsEnabled = true;
+            RefreshLaunchAvailability();
             LabStatus.Text = status;
             LabDetail.Text = detail;
             ModMain.frmBedrockLeft?.EndLaunchOverlay(false, detail);
@@ -1784,7 +1785,7 @@ public partial class PageBedrockRight
         _switchingVersion = true;
         LabStatus.Text = Lang.Text("Bedrock.Status.Switching");
         LabDetail.Text = Lang.Text("Bedrock.Status.SwitchingDetail", versionId);
-        BtnLaunch.IsEnabled = false;
+        RefreshLaunchAvailability();
 
         Task.Run(() =>
         {
@@ -1884,7 +1885,7 @@ public partial class PageBedrockRight
             ModBase.RunInUi(() =>
             {
                 _switchingVersion = false;
-                BtnLaunch.IsEnabled = true;
+                RefreshLaunchAvailability();
 
                 // UI 回调可能排在另一个界面的切换之后，不能再发布旧版本或启动它。
                 if (error is null && switchGeneration is { } generation && !BedrockAppxDeployment.IsCurrent(generation))
@@ -2021,11 +2022,11 @@ public partial class PageBedrockRight
         }
 
         _installingVersions.Add(versionId);
+        RefreshLaunchAvailability();
         RefreshLocalVersions();
 
         LabStatus.Text = Lang.Text("Bedrock.Install.Installing");
         LabDetail.Text = Lang.Text("Bedrock.Install.InstallingVersion", versionId);
-        BtnLaunch.IsEnabled = false;
 
         InstallBedrockPackage(filePath, versionId, migrateStore);
     }
@@ -2046,15 +2047,16 @@ public partial class PageBedrockRight
                 userSummary: Lang.Text("Bedrock.Gdk.CikMissing"));
             LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
             LabDetail.Text = Lang.Text("Bedrock.Gdk.CikMissing");
+            if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Install.Failed"), Lang.Text("Bedrock.Gdk.CikMissing"));
             return;
         }
 
         _installingVersions.Add(versionId);
+        RefreshLaunchAvailability();
         RefreshLocalVersions();
 
         LabStatus.Text = Lang.Text("Bedrock.Gdk.Extracting");
         LabDetail.Text = Lang.Text("Bedrock.Gdk.ExtractingDetail", versionId);
-        BtnLaunch.IsEnabled = false;
 
         InstallGdkPackage(filePath, versionId, launchAfterInstall);
     }
@@ -2063,6 +2065,7 @@ public partial class PageBedrockRight
     {
         Task.Run(() =>
         {
+            Action? completed = null;
             try
             {
                 string extractDir;
@@ -2091,11 +2094,10 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Normal,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractSuccessSummary", versionId));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     if (!BedrockAppxDeployment.IsCurrent(generation))
                     {
-                        BtnLaunch.IsEnabled = true;
                         if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
                         DetectBedrockInstallation();
                         return;
@@ -2117,11 +2119,10 @@ public partial class PageBedrockRight
                     LabStatus.Text = Lang.Text("Bedrock.Gdk.Extracted");
                     LabDetail.Text = Lang.Text("Bedrock.Status.CopyPathHint");
                     LabVersion.Text = Lang.Text("Bedrock.Status.Version", versionId);
-                    BtnLaunch.IsEnabled = true;
                     BtnLaunch.Text = Lang.Text("Bedrock.Action.Launch");
                     RefreshLocalVersions();
                     ModMain.frmBedrockLeft?.RefreshStatus();
-                });
+                };
             }
             catch (Exception ex)
             {
@@ -2129,18 +2130,21 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Feedback,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractFailed", versionId, ex.Message));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
                     LabDetail.Text = Lang.Text("Bedrock.Install.FailedHint", filePath);
-                    BtnLaunch.IsEnabled = true;
-                });
+                    if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Install.Failed"), ex.Message);
+                };
             }
             finally
             {
                 ModBase.RunInUi(() =>
                 {
                     _installingVersions.Remove(versionId);
+                    // 连续启动必须在自己的安装任务移除后执行，其他任务仍参与按钮状态判断。
+                    RefreshLaunchAvailability();
+                    completed?.Invoke();
                     RefreshLocalVersions();
                 });
             }
@@ -2229,7 +2233,8 @@ public partial class PageBedrockRight
             return;
 
         var newVersionId = ModBedrockInstance.CreateCopyId(BedrockVersionsDir, versionId);
-        _installingVersions.Add(newVersionId);
+        if (!_installingVersions.Add(newVersionId)) return;
+        RefreshLaunchAvailability();
         LabStatus.Text = Lang.Text("Bedrock.Local.Copying");
         LabDetail.Text = Lang.Text("Bedrock.Local.CopyingDetail", displayName);
 
@@ -2263,8 +2268,12 @@ public partial class PageBedrockRight
             }
             finally
             {
-                _installingVersions.Remove(newVersionId);
-                ModBase.RunInUi(RefreshLocalVersions);
+                ModBase.RunInUi(() =>
+                {
+                    _installingVersions.Remove(newVersionId);
+                    RefreshLaunchAvailability();
+                    RefreshLocalVersions();
+                });
             }
         });
     }

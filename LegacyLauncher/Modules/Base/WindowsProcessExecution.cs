@@ -19,24 +19,40 @@ internal static class WindowsProcessExecution
     internal static ModBase.ProcessExecutionResult Execute(string fileName, string arguments, int timeout, string? directory) =>
         ExecuteAsync(fileName, arguments, timeout, directory).GetAwaiter().GetResult();
 
-    internal static async Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
+    // 创建进程前的错误同步抛出，调用方才能区分未启动和运行后失去确认这两种情况。
+    internal static Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
     {
         if (timeout < Timeout.Infinite) throw new ArgumentOutOfRangeException(nameof(timeout));
-        using var scope = OperatingSystem.IsWindows() ? StartWindows(fileName, arguments, directory) : StartPortable(fileName, arguments, directory);
+        var scope = OperatingSystem.IsWindows() ? StartWindows(fileName, arguments, directory) : StartPortable(fileName, arguments, directory);
+        return CompleteAsync(scope, timeout);
+    }
+
+    private static async Task<ModBase.ProcessExecutionResult> CompleteAsync(ProcessScope scope, int timeout)
+    {
+        using var lifetime = scope;
         using var deadline = new CancellationTokenSource();
         if (timeout != Timeout.Infinite) deadline.CancelAfter(timeout);
+        var result = await CaptureUntilExitAsync(scope.Output, scope.Error, scope.Process.WaitForExitAsync,
+            scope.TerminateAndWait, deadline.Token).ConfigureAwait(false);
+        return new ModBase.ProcessExecutionResult(scope.Process.ExitCode, result.TimedOut, result.Output, result.Error);
+    }
+
+    internal static async Task<(bool TimedOut, string Output, string Error)> CaptureUntilExitAsync(
+        TextReader stdout, TextReader stderr, Func<CancellationToken, Task> waitForExit, Action terminateAndWait,
+        CancellationToken deadline)
+    {
         var output = new StringBuilder();
         var error = new StringBuilder();
         // 截止时间只管进程。强制终止后管道里仍可能有部署完成标记，必须继续读到 EOF。
         using var capture = new CancellationTokenSource();
-        var outputTask = CaptureAsync(scope.Output, output, capture.Token);
-        var errorTask = CaptureAsync(scope.Error, error, capture.Token);
+        var outputTask = CaptureAsync(stdout, output, capture.Token);
+        var errorTask = CaptureAsync(stderr, error, capture.Token);
         var drained = Task.WhenAll(outputTask, errorTask);
         var timedOut = false;
         try
         {
-            await scope.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-            await drained.WaitAsync(deadline.Token).ConfigureAwait(false);
+            await waitForExit(deadline).ConfigureAwait(false);
+            await drained.WaitAsync(deadline).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -44,7 +60,7 @@ internal static class WindowsProcessExecution
             // Job 仍持有父进程退出后留下的后代，不依赖根进程 HasExited 来决定是否清理。
             try
             {
-                scope.TerminateAndWait();
+                terminateAndWait();
                 await drained.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -54,10 +70,10 @@ internal static class WindowsProcessExecution
                 throw new TimeoutException("外部命令超时，未能确认进程树已停止。", ex);
             }
         }
-        return new ModBase.ProcessExecutionResult(scope.Process.ExitCode, timedOut, output.ToString(), error.ToString());
+        return (timedOut, output.ToString(), error.ToString());
     }
 
-    private static async Task CaptureAsync(StreamReader reader, StringBuilder target, CancellationToken cancellationToken)
+    private static async Task CaptureAsync(TextReader reader, StringBuilder target, CancellationToken cancellationToken)
     {
         var buffer = new char[4096];
         try

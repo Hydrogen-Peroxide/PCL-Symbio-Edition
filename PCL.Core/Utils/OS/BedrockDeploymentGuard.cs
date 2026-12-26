@@ -1,17 +1,19 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
+using PCL.Core.App.Localization;
 
 namespace PCL.Core.Utils.OS;
 
-public sealed class BedrockDeploymentGuard : IDisposable
+public sealed partial class BedrockDeploymentGuard : IDisposable
 {
     private static readonly object Sync = new();
     private static BedrockDeploymentGuard? _active;
     private static volatile bool _unconfirmed;
-    private static Task<long>? _bootTime;
-    internal static Func<long> ReadBootTime { private get; set; } = ReadWindowsBootTime;
+    private static volatile bool _bootIdUnavailable;
+    internal static Action<FileStream, bool> SetProtection { get; set; } = SetFileProtection;
+    internal static Func<Guid> ReadBootId { get; set; } = ReadWindowsBootId;
     private readonly FileStream _file;
     private readonly Action<bool>? _onDelayed;
 
@@ -29,17 +31,29 @@ public sealed class BedrockDeploymentGuard : IDisposable
     public long Generation { get; }
     public static bool IsBusy => !TrySnapshot(out _);
     public static bool Unconfirmed => _unconfirmed;
+    public static bool BootIdUnavailable => _bootIdUnavailable;
 
-    // 进程异常退出也会释放独占句柄。调用系统之前先落盘，避免另一个启动器误认为部署已结束。
+    // 保留早期启动器已编译的 void 签名。
     public static void BeginPackageChange()
+    {
+        if (!TryBeginPackageChange()) throw new InvalidOperationException(Lang.Text("Bedrock.Install.BootIdUnavailable"));
+    }
+
+    public static bool TryBeginPackageChange()
     {
         lock (Sync)
         {
-            if (_active is null) return;
-            var file = _active._file;
-            file.Position = sizeof(long);
-            file.Write(BitConverter.GetBytes(DateTime.UtcNow.Ticks));
-            file.Flush(true);
+            if (_active is null) return true;
+            try
+            {
+                return WritePending(_active._file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 还没有创建 PowerShell，不能把写保护失败当成仍在部署。
+                TryClearPending(_active._file);
+                throw;
+            }
         }
     }
 
@@ -48,7 +62,20 @@ public sealed class BedrockDeploymentGuard : IDisposable
         lock (Sync)
         {
             if (_active is null || _unconfirmed) return;
-            ClearPending(_active._file);
+            TryClearPending(_active._file);
+        }
+    }
+
+    private static void TryClearPending(FileStream file)
+    {
+        try
+        {
+            ClearPending(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 清理失败不能遮盖命令的真实结果，更不能因此触发卸载重试。
+            System.Diagnostics.Trace.TraceWarning($"[Bedrock] 清理部署记录失败：{ex.Message}");
         }
     }
 
@@ -60,32 +87,84 @@ public sealed class BedrockDeploymentGuard : IDisposable
         }
     }
 
-    private static void ClearPending(FileStream file)
+    // 系统时间可能被手动调回，必须用启动标识判断是否重启。
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BootEnvironment
     {
-        file.SetLength(sizeof(long));
-        file.Flush(true);
+        public Guid Identifier;
+        public uint FirmwareType;
+        public ulong BootFlags;
     }
 
-    private static long ReadWindowsBootTime()
+    [LibraryImport("ntdll.dll")]
+    private static partial int NtQuerySystemInformation(int informationClass, out BootEnvironment information,
+        int length, out int returned);
+
+    private static Guid ReadWindowsBootId()
     {
-#if WINDOWS
+        const int SystemBootEnvironmentInformation = 90;
+        if (!OperatingSystem.IsWindows()) return Guid.Empty;
         try
         {
-            using var query = new System.Management.ManagementObjectSearcher(
-                "SELECT LastBootUpTime FROM Win32_OperatingSystem");
-            using var results = query.Get();
-            foreach (System.Management.ManagementObject item in results)
-            {
-                if (item["LastBootUpTime"] is string boot)
-                    return System.Management.ManagementDateTimeConverter.ToDateTime(boot).ToUniversalTime().Ticks;
-            }
+            return NtQuerySystemInformation(SystemBootEnvironmentInformation, out var info, Marshal.SizeOf<BootEnvironment>(),
+                out var length) == 0 && length >= 16 ? info.Identifier : Guid.Empty;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
         {
-            // 无法确认 Windows 已重新启动时保留保护，不能凭文件年龄推断部署已经结束。
+            return Guid.Empty;
         }
-#endif
-        return 0;
+    }
+
+    private static Guid GetBootId()
+    {
+        var boot = ReadBootId();
+        _bootIdUnavailable = boot == Guid.Empty;
+        return boot;
+    }
+
+    private static bool WritePending(FileStream file)
+    {
+        var boot = GetBootId();
+        if (boot == Guid.Empty) return false;
+        file.Position = sizeof(long);
+        file.Write(boot.ToByteArray());
+        file.Flush(true);
+        // 早期版本只检查读写独占句柄，依靠只读属性阻止它们覆盖未确认的部署记录。
+        SetProtection(file, true);
+        return true;
+    }
+
+    private static void SetFileProtection(FileStream file, bool protect)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        if (protect)
+        {
+            File.SetAttributes(file.SafeFileHandle, File.GetAttributes(file.SafeFileHandle) | FileAttributes.ReadOnly);
+        }
+        else
+        {
+            // 恢复时持有的只读句柄没有写属性权限，保持独占并通过路径解除保护。
+            File.SetAttributes(LockPath, File.GetAttributes(LockPath) & ~FileAttributes.ReadOnly);
+        }
+    }
+
+    private static void ClearPending(FileStream file)
+    {
+        // 先删除已完成的记录；即使解除只读失败，下一次打开也能识别并恢复。
+        file.SetLength(sizeof(long));
+        file.Flush(true);
+        SetProtection(file, false);
+    }
+
+    private static bool HasRebooted(FileStream file)
+    {
+        var current = GetBootId();
+        if (current == Guid.Empty || file.Length != sizeof(long) + 16) return false;
+        file.Position = sizeof(long);
+        Span<byte> bytes = stackalloc byte[16];
+        file.ReadExactly(bytes);
+        var previous = new Guid(bytes);
+        return previous != Guid.Empty && previous != current;
     }
 
     private static FileStream? TryOpen()
@@ -95,18 +174,25 @@ public sealed class BedrockDeploymentGuard : IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LockPath)!);
+            if (OperatingSystem.IsWindows() && File.Exists(LockPath) &&
+                (File.GetAttributes(LockPath) & FileAttributes.ReadOnly) != 0)
+            {
+                using var held = File.Open(LockPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                if (held.Length != sizeof(long) && !HasRebooted(held))
+                {
+                    _unconfirmed = !_bootIdUnavailable;
+                    return null;
+                }
+                SetProtection(held, false);
+            }
             file = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             if (file.Length > sizeof(long))
             {
-                // 仅在发现上一次异常退出的记录时查询启动时间。WMI 查询不能阻塞 UI。
-                _bootTime ??= Task.Run(ReadBootTime);
-                if (!_bootTime.IsCompletedSuccessfully) return null;
-                file.Position = sizeof(long);
-                Span<byte> bytes = stackalloc byte[sizeof(long)];
-                if (file.Length != 2 * sizeof(long) || file.Read(bytes) != bytes.Length ||
-                    _bootTime.Result <= BitConverter.ToInt64(bytes))
+                if (!HasRebooted(file))
                 {
-                    _unconfirmed = true;
+                    // 旧记录只有时间戳，无法可靠推断是否经历过重启。先以本次启动为界保留保护。
+                    if (file.Length == 2 * sizeof(long) && !_bootIdUnavailable) WritePending(file);
+                    _unconfirmed = !_bootIdUnavailable;
                     return null;
                 }
                 ClearPending(file);

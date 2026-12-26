@@ -13,13 +13,6 @@ if (args.Length > 0 && args[0] == "--child")
     switch (args[1])
     {
         case "exit7": return 7;
-        case "flush-then-hang":
-            Console.WriteLine("PCL-APPX-COMPLETE");
-            Console.Out.Flush();
-            Console.Error.WriteLine("diagnostic");
-            Console.Error.Flush();
-            Thread.Sleep(10000);
-            return 0;
         case "sleep": Console.WriteLine(Environment.ProcessId); Console.Out.Flush(); Thread.Sleep(10000); return 0;
         case "short-sleep": Console.WriteLine("child-completed"); Thread.Sleep(100); return 0;
         case "spawn-and-wait":
@@ -47,6 +40,7 @@ if (args.Length > 0 && args[0] == "--child")
             var errTask = Task.Run(() => Console.Error.Write(new string('e', 300000)));
             Task.WaitAll(outTask, errTask); return 0;
         case "warning": Console.Error.Write("ordinary diagnostic"); return 0;
+        default: throw new ArgumentException("Unknown child fixture.");
     }
 }
 
@@ -114,11 +108,19 @@ Check("async deployment executor stops both the live parent and its child on tim
         }
     }
 });
-Check("host timeout preserves flushed deployment and diagnostic output", () =>
+Check("host timeout drains output that was unread at termination", () =>
 {
-    var result = RunChild("flush-then-hang", 1500);
-    Require(result.TimedOut && result.StandardOutput.Trim() == "PCL-APPX-COMPLETE" &&
-            result.StandardError.Trim() == "diagnostic", "Lost a flushed message when the host timed out.");
+    using var deadline = new CancellationTokenSource();
+    var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var output = new DeferredOutput("PCL-APPX-COMPLETE", exited.Task);
+    using var error = new DeferredOutput("diagnostic", exited.Task);
+    var capture = WindowsProcessExecution.CaptureUntilExitAsync(output, error,
+        token => Task.Delay(Timeout.Infinite, token), () => exited.SetResult(), deadline.Token);
+    Require(output.Started && error.Started && !capture.IsCompleted, "Both reads must be pending before timeout.");
+    deadline.Cancel();
+    var result = capture.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+    Require(exited.Task.IsCompletedSuccessfully && result.TimedOut &&
+            result.Output == "PCL-APPX-COMPLETE" && result.Error == "diagnostic", "Output was discarded at timeout.");
 });
 
 Check("stdout and stderr drain concurrently", () =>
@@ -155,6 +157,12 @@ Check("stderr on exit zero is diagnostic", () =>
 {
     Require(RunChild("warning").Succeeded, "Nonempty stderr was guessed to be failure.");
 });
+Check("a missing executable fails before an operation task is returned", () =>
+{
+    Reject<System.ComponentModel.Win32Exception>(() =>
+        _ = WindowsProcessExecution.ExecuteAsync("PclRegressionMissingExecutable_581e.exe", "", 5000, null));
+});
+
 Check("start failure propagates", () =>
 {
     Reject<System.ComponentModel.Win32Exception>(() => ModBase.ShellAndGetResult("PclRegressionMissingExecutable_581e.exe"));
@@ -695,4 +703,18 @@ sealed class CountingSource(string name, Func<bool> isLatest) : IUpdateSource
     }
     public VersionAnnouncementDataModel GetAnnouncementList() => new() { Content = [] };
     public List<ModLoader.LoaderBase> GetDownloadLoader(UpdateChannel channel, UpdateArch arch, string output) => throw new NotSupportedException();
+}
+
+// 让读取恰好跨过进程截止时间，避免依赖测试机的启动速度。
+sealed class DeferredOutput(string text, Task exited) : StringReader(text)
+{
+    internal bool Started { get; private set; }
+
+    public override async ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken token = default)
+    {
+        Started = true;
+        await exited.WaitAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return Read(buffer.Span);
+    }
 }

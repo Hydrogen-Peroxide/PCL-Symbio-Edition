@@ -20,8 +20,10 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     }
 
     internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
-    internal static string BusyMessage => Lang.Text(BedrockDeploymentGuard.Unconfirmed
-        ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
+    internal static string BusyMessage => BedrockDeploymentGuard.BootIdUnavailable
+        ? Lang.Text("Bedrock.Install.BootIdUnavailable")
+        : Lang.Text(BedrockDeploymentGuard.Unconfirmed
+            ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
     internal static bool TrySnapshot(out long generation) => BedrockDeploymentGuard.TrySnapshot(out generation);
     internal static bool IsCurrent(long generation) => BedrockDeploymentGuard.IsCurrent(generation);
 
@@ -32,7 +34,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     internal static async Task<bool> WaitForIdleAsync()
     {
         // 锁可能由另一进程持有，单靠本进程的完成事件无法得知何时可以重新扫描。
-        while (!BedrockDeploymentGuard.Unconfirmed)
+        while (!BedrockDeploymentGuard.Unconfirmed && !BedrockDeploymentGuard.BootIdUnavailable)
         {
             await Task.Delay(1000).ConfigureAwait(false);
             if (TrySnapshot(out _)) return true;
@@ -53,7 +55,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         {
             install();
         }
-        catch (Exception ex) when (ex is not DeploymentTimeoutException)
+        catch (Exception ex) when (ex is not (DeploymentTimeoutException or DeploymentStartException))
         {
             if (!canRetry()) throw;
             prepareRetry(ex);
@@ -83,28 +85,36 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
                Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
     }
 
-    internal static ModBase.ProcessExecutionResult Uninstall(string arguments, int timeout = 120000)
+    private sealed class DeploymentStartException(Exception? cause = null)
+        : InvalidOperationException(Lang.Text(cause is null
+            ? "Bedrock.Install.BootIdUnavailable"
+            : "Bedrock.Install.DeploymentStartFailed"), cause);
+
+    private static Task<ModBase.ProcessExecutionResult> StartCommand(string arguments, int timeout)
     {
-        // 卸载也会改变系统注册，命令超时后不能接着删除目录或重装。
-        BedrockDeploymentGuard.BeginPackageChange();
-        ModBase.ProcessExecutionResult result;
         try
         {
-            result = ModBase.ShellAndGetResult("powershell.exe", arguments, timeout);
+            if (!BedrockDeploymentGuard.TryBeginPackageChange()) throw new DeploymentStartException();
         }
-        catch (TimeoutException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            BedrockDeploymentGuard.MarkUnconfirmed();
-            throw new DeploymentTimeoutException(false, ex);
+            throw new DeploymentStartException(ex);
         }
-        if (result.TimedOut)
+
+        try
         {
-            BedrockDeploymentGuard.MarkUnconfirmed();
-            throw new DeploymentTimeoutException(false);
+            return WindowsProcessExecution.ExecuteAsync("powershell.exe", arguments, timeout, null);
         }
-        BedrockDeploymentGuard.EndPackageChange();
-        return result;
+        catch (Exception ex)
+        {
+            // 创建进程失败时 Windows 未收到部署请求，不能留下需要重启才能解除的记录。
+            BedrockDeploymentGuard.EndPackageChange();
+            throw new DeploymentStartException(ex);
+        }
     }
+
+    internal static ModBase.ProcessExecutionResult Uninstall(string arguments, int timeout = 120000) =>
+        ExecuteCommand(arguments, timeout, false, null);
 
     internal static BedrockAppxDeployment Register(string manifestPath) => Run(manifestPath, register: true);
 
@@ -147,18 +157,15 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         }
     }
 
-    private static BedrockAppxDeployment Run(string path, bool register, bool dependency = false, TimeSpan? wait = null)
+    private static ModBase.ProcessExecutionResult ExecuteCommand(string arguments, int timeout, bool dependency, TimeSpan? wait)
     {
-        // 部署超过正常等待时间仍可能成功，另设上限避免 PowerShell 永久占用部署锁。
-        BedrockDeploymentGuard.BeginPackageChange();
-        var operation = WindowsProcessExecution.ExecuteAsync("powershell.exe", GetArguments(path, register),
-            timeout: 15 * 60 * 1000, directory: null);
+        var operation = StartCommand(arguments, timeout);
         ModBase.ProcessExecutionResult result;
         try
         {
             // 界面提示不取消后台任务，迟到的成功也必须恢复备份并继续正常流程。
             using var deadline = new System.Threading.CancellationTokenSource();
-            var delay = Task.Delay(wait ?? TimeSpan.FromMinutes(5), deadline.Token);
+            var delay = Task.Delay(wait ?? System.Threading.Timeout.InfiniteTimeSpan, deadline.Token);
             if (Task.WhenAny(operation, delay).GetAwaiter().GetResult() == delay)
             {
                 try
@@ -177,7 +184,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             }
             result = operation.GetAwaiter().GetResult();
         }
-        catch (TimeoutException ex)
+        catch (Exception ex)
         {
             BedrockDeploymentGuard.MarkUnconfirmed();
             throw new DeploymentTimeoutException(dependency, ex);
@@ -185,15 +192,22 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         if (result.TimedOut)
         {
             // 只有同步部署已明确返回成功、仅宿主退出超时时，才能继续恢复备份。
-            if (result.StandardOutput.Trim().Equals(CompletedMarker, StringComparison.Ordinal))
+            if (wait != null && result.StandardOutput.Trim().Equals(CompletedMarker, StringComparison.Ordinal))
             {
                 BedrockDeploymentGuard.EndPackageChange();
-                return new(null, false);
+                return new ModBase.ProcessExecutionResult(0, false, result.StandardOutput, result.StandardError);
             }
             BedrockDeploymentGuard.MarkUnconfirmed();
             throw new DeploymentTimeoutException(dependency);
         }
         BedrockDeploymentGuard.EndPackageChange();
+        return result;
+    }
+
+    private static BedrockAppxDeployment Run(string path, bool register, bool dependency = false, TimeSpan? wait = null)
+    {
+        var result = ExecuteCommand(GetArguments(path, register), 15 * 60 * 1000, dependency,
+            wait ?? TimeSpan.FromMinutes(5));
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);
