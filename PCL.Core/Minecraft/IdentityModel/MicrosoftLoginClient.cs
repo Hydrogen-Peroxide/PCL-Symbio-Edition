@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,6 +13,15 @@ using PCL.Core.App.Localization;
 
 namespace PCL.Core.Minecraft.IdentityModel;
 
+public sealed class MicrosoftLoginResult
+{
+    public required string Uuid { get; init; }
+    public string? Name { get; init; }
+    public required string AccessToken { get; init; }
+    public required string RefreshToken { get; init; }
+    public required string RawJson { get; init; }
+}
+
 public sealed class MicrosoftLoginClient(HttpClient http)
 {
     private const string OAuth = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
@@ -19,7 +29,7 @@ public sealed class MicrosoftLoginClient(HttpClient http)
     private const int MaxRetries = 2;
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
-    public async Task<(string Uuid, string Name, string AccessToken, string RefreshToken)> LoginAsync(
+    public async Task<MicrosoftLoginResult> LoginAsync(
         string clientId, Action<string, string> showCode, CancellationToken cancellationToken)
     {
         var device = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, OAuth + "devicecode")
@@ -85,7 +95,14 @@ public sealed class MicrosoftLoginClient(HttpClient http)
             Headers = { Authorization = new AuthenticationHeaderValue("Bearer", mcToken) }
         }, cancellationToken);
 
-        return (Required(profile["id"]), Required(profile["name"]), mcToken, token["refresh_token"]?.ToString() ?? "");
+        return new MicrosoftLoginResult
+        {
+            Uuid = Required(profile["id"]),
+            Name = profile["name"]?.ToString(),
+            AccessToken = mcToken,
+            RefreshToken = token["refresh_token"]?.ToString() ?? "",
+            RawJson = profile.ToJsonString()
+        };
     }
 
     private static string Required(JsonNode? value) =>
@@ -117,6 +134,10 @@ public sealed class MicrosoftLoginClient(HttpClient http)
             {
                 using var response = await http.SendAsync(request, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
+                // 设备码只能兑换一次，网关超时等响应无法证明上游尚未发放令牌。
+                if (pollInterval != null && response.StatusCode != HttpStatusCode.TooManyRequests &&
+                    IsTransient(response.StatusCode))
+                    throw AuthorizationInterrupted();
                 if (failures < MaxRetries && IsTransient(response.StatusCode))
                 {
                     var retry = response.Headers.RetryAfter;
@@ -153,21 +174,47 @@ public sealed class MicrosoftLoginClient(HttpClient http)
                 // 自定义 DNS 解析器可能将取消包装为网络错误。
                 throw new OperationCanceledException(null, ex, cancellationToken);
             }
-            catch (HttpRequestException ex) when (failures < MaxRetries &&
-                ex.StatusCode is null && ex.InnerException is not System.Security.Authentication.AuthenticationException &&
-                ex.HttpRequestError is (HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or
-                    HttpRequestError.ResponseEnded or HttpRequestError.Unknown))
+            catch (HttpRequestException ex) when (failures < MaxRetries && CanRetry(ex, pollInterval != null))
             {
-                // 自定义 DNS 回退失败时，连接处理器也会抛出未指定错误类型的 HttpRequestException。
+                // 仅重发当前步骤，沿用下方退避与轮询间隔。
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && failures < MaxRetries)
+            catch (HttpRequestException ex) when (pollInterval != null && ex.StatusCode is null &&
+                ex.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError or HttpRequestError.Unknown)
             {
-                if (pollInterval is { } interval) pollInterval = interval * 2;
+                throw AuthorizationInterrupted(ex);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (pollInterval != null) throw AuthorizationInterrupted(ex);
+                if (failures >= MaxRetries) throw;
             }
 
             failures++;
             wait = pollInterval > backoff ? pollInterval.Value : backoff;
         }
+    }
+
+    private static InvalidOperationException AuthorizationInterrupted(Exception? cause = null) =>
+        new(Lang.Text("Launch.Account.Microsoft.Error.AuthorizationInterrupted"), cause);
+
+    private static bool CanRetry(HttpRequestException error, bool exchangingCode)
+    {
+        // CONNECT 失败时，代理还没有把授权请求发送给微软。
+        if (error.HttpRequestError == HttpRequestError.ProxyTunnelError)
+            return error.StatusCode is { } status && IsTransient(status);
+
+        if (error.StatusCode != null || error.GetBaseException() is System.Security.Authentication.AuthenticationException)
+            return false;
+        if (error.HttpRequestError == HttpRequestError.NameResolutionError) return true;
+        if (error.HttpRequestError == HttpRequestError.ResponseEnded) return !exchangingCode;
+        if (error.HttpRequestError is not (HttpRequestError.ConnectionError or HttpRequestError.Unknown)) return false;
+
+        // 自定义 DNS 可能把连接失败包装成 Unknown。兑换设备码时只重试明确未连上的情况。
+        return !exchangingCode || error.GetBaseException() is SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionRefused or SocketError.NetworkUnreachable or
+                SocketError.HostUnreachable or SocketError.HostNotFound or SocketError.TryAgain
+        };
     }
 
     private static bool IsTransient(HttpStatusCode status) => status is

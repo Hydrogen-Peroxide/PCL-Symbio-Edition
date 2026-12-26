@@ -28,6 +28,7 @@ public class MicrosoftLoginClientTest
         public List<(string Url, string? Body, string? Auth)> Calls { get; } = [];
         public List<int> Delays { get; } = [];
         public int Prompts { get; private set; }
+        public MicrosoftLoginResult? Result { get; private set; }
         public Action? OnDelay { get; init; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -61,7 +62,10 @@ public class MicrosoftLoginClientTest
                 Assert.AreEqual("fake-code", code);
                 Prompts++;
             }, token);
-            Assert.AreEqual(("fake-id", "Tester", "fake-mc", "fake-refresh"), result);
+            Result = result;
+            Assert.AreEqual("fake-id", result.Uuid);
+            Assert.AreEqual("fake-mc", result.AccessToken);
+            Assert.AreEqual("fake-refresh", result.RefreshToken);
         }
     }
 
@@ -87,13 +91,13 @@ public class MicrosoftLoginClientTest
     }
 
     [TestMethod]
-    public async Task PollingRespectsPendingSlowDownAndTimeout()
+    public async Task PollingRespectsPendingAndSlowDown()
     {
         using var script = new Script(Device, Error(400, """{"error":"authorization_pending"}"""),
-            Error(400, """{"error":"slow_down"}"""), new TaskCanceledException(),
+            Error(400, """{"error":"slow_down"}"""), new HttpRequestException(HttpRequestError.NameResolutionError),
             Error(400, """{"error":"authorization_pending"}"""), Token, Xbox, Xsts, Minecraft, Profile);
         await script.RunAsync();
-        CollectionAssert.AreEqual(new[] { 5, 5, 10, 20, 20 }, script.Delays);
+        CollectionAssert.AreEqual(new[] { 5, 5, 10, 10, 10 }, script.Delays);
         Assert.AreEqual(1, script.Prompts);
         Assert.IsTrue(script.Calls.Skip(1).Take(5).All(c => c == script.Calls[1]));
     }
@@ -138,7 +142,8 @@ public class MicrosoftLoginClientTest
     public async Task PollingCannotRetryFasterThanTheServerInterval()
     {
         using var script = new Script(Device.Replace("\"interval\":5", "\"interval\":9"),
-            Error(408), Error(504), Token, Xbox, Xsts, Minecraft, Profile);
+            new HttpRequestException(HttpRequestError.ConnectionError, "refused",
+                new SocketException((int)SocketError.ConnectionRefused)), Error(429), Token, Xbox, Xsts, Minecraft, Profile);
         await script.RunAsync();
         CollectionAssert.AreEqual(new[] { 9, 9, 9 }, script.Delays);
     }
@@ -160,6 +165,55 @@ public class MicrosoftLoginClientTest
         await Assert.ThrowsExactlyAsync<TimeoutException>(() => script.RunAsync());
         Assert.AreEqual(0, script.Prompts);
         Assert.AreEqual(1, script.Calls.Count);
+    }
+
+    [TestMethod]
+    public async Task AmbiguousDeviceCodeExchangeIsNotReplayed()
+    {
+        foreach (var failure in new object[]
+                 {
+                     new HttpRequestException(HttpRequestError.ResponseEnded),
+                     new HttpRequestException(HttpRequestError.ConnectionError, "reset",
+                         new SocketException((int)SocketError.ConnectionReset)),
+                     new TaskCanceledException(), Error(504)
+                 })
+        {
+            using var script = new Script(Device, failure, Token, Xbox, Xsts, Minecraft, Profile);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => script.RunAsync());
+            Assert.AreEqual(2, script.Calls.Count);
+            Assert.AreEqual(1, script.Prompts);
+        }
+    }
+
+    [TestMethod]
+    public async Task TransientConnectFailureCanRetryBeforeCodeWasSent()
+    {
+        using var script = new Script(Device,
+            new HttpRequestException(HttpRequestError.ProxyTunnelError, statusCode: HttpStatusCode.BadGateway),
+            Token, Xbox, Xsts, Minecraft, Profile);
+        await script.RunAsync();
+        CollectionAssert.AreEqual(new[] { 5, 5 }, script.Delays);
+        Assert.AreEqual(script.Calls[1], script.Calls[2]);
+        Assert.AreEqual("Tester", script.Result!.Name);
+    }
+
+    [TestMethod]
+    public async Task ProxyAuthenticationRequiredDoesNotRetry()
+    {
+        using var script = new Script(Device, new HttpRequestException(HttpRequestError.ProxyTunnelError,
+            statusCode: HttpStatusCode.ProxyAuthenticationRequired));
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => script.RunAsync());
+        Assert.AreEqual(2, script.Calls.Count);
+    }
+
+    [TestMethod]
+    public async Task ProfileWithoutNameStillReturnsCapeData()
+    {
+        const string profile = """{"id":"fake-id","capes":[{"id":"test-cape"}]}""";
+        using var script = new Script(Device, Token, Xbox, Xsts, Minecraft, profile);
+        await script.RunAsync();
+        Assert.IsNull(script.Result!.Name);
+        Assert.AreEqual(profile, script.Result.RawJson);
     }
 
     [TestMethod]

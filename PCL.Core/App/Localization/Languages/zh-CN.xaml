@@ -2059,6 +2059,8 @@
 
     <!-- Launch.Account.Microsoft -->
 
+    <sys:String x:Key="Launch.Account.Microsoft.DefaultPlayer">Minecraft Player</sys:String>
+    <sys:String x:Key="Launch.Account.Microsoft.Error.AuthorizationInterrupted">授权响应中断，无法确认设备码是否已使用。请重新登录并使用新的设备码。</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.Error.OperationFailed">Microsoft 登录操作失败。请查看错误详情。</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.Error.Unknown">未知错误！</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.LoginFailed.Message">正版登录验证失败，请考虑在 [设置 → 其他] 中关闭 [在正版登录时验证 SSL 证书]，然后再试。&#xA;&#xA;原始错误信息：</sys:String>
