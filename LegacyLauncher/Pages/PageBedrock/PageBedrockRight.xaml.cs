@@ -328,10 +328,10 @@ public partial class PageBedrockRight
 
     public void DetectBedrockInstallation()
     {
-        if (BedrockAppxDeployment.IsBusy || _detecting) return;
+        if (_detecting ||
+            !BedrockAppxDeployment.TrySnapshot(out var deploymentGeneration)) return;
         _detecting = true;
         var generation = _detectionGeneration;
-        var deploymentGeneration = BedrockAppxDeployment.Generation;
 
         // 检测需要调用 PowerShell 并遍历目录，放到后台线程执行，避免界面卡住导致按钮看起来点不动
         _ = Task.Run(() =>
@@ -346,8 +346,7 @@ public partial class PageBedrockRight
             {
                 if (generation != _detectionGeneration) return;
                 _detecting = false;
-                if (BedrockAppxDeployment.IsBusy) return;
-                if (deploymentGeneration != BedrockAppxDeployment.Generation)
+                if (!BedrockAppxDeployment.IsCurrent(deploymentGeneration))
                 {
                     DetectBedrockInstallation();
                     return;
@@ -877,8 +876,13 @@ public partial class PageBedrockRight
 
     public async void LaunchBedrock()
     {
-        if (_launching || BedrockAppxDeployment.IsBusy) return;
-        var launchGeneration = BedrockAppxDeployment.Generation;
+        if (_launching) return;
+        if (!BedrockAppxDeployment.TrySnapshot(out var launchGeneration))
+        {
+            var message = BedrockAppxDeployment.BusyMessage;
+            ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
+            return;
+        }
         if (string.IsNullOrEmpty(BedrockInstallPath))
         {
             DetectBedrockInstallation();
@@ -906,7 +910,7 @@ public partial class PageBedrockRight
             IDisposable? deployment = null;
             try
             {
-                if (!portable) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
+                deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
                 if (portable)
                 {
@@ -976,7 +980,6 @@ public partial class PageBedrockRight
                     var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
                     var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
-                    if (register) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                     string? registeredAppId = null;
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
                     if (register && TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId))
@@ -1689,7 +1692,7 @@ public partial class PageBedrockRight
         {
             ModBase.Log($"[Bedrock] 上一个版本切换还没结束，忽略本次启动请求（{versionId}）",
                 ModBase.LogLevel.Hint,
-                userSummary: Lang.Text("Bedrock.Launching.Busy"));
+                userSummary: BedrockAppxDeployment.BusyMessage);
             return;
         }
 
@@ -1755,9 +1758,11 @@ public partial class PageBedrockRight
         {
             string? installedPath = null;
             Exception? error = null;
+            long? switchGeneration = null;
             try
             {
                 using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
+                switchGeneration = BedrockAppxDeployment.Generation;
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
@@ -1848,6 +1853,14 @@ public partial class PageBedrockRight
             {
                 _switchingVersion = false;
                 BtnLaunch.IsEnabled = true;
+
+                // UI 回调可能排在另一个界面的切换之后，不能再发布旧版本或启动它。
+                if (error is null && switchGeneration is { } generation && !BedrockAppxDeployment.IsCurrent(generation))
+                {
+                    AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
+                    DetectBedrockInstallation();
+                    return;
+                }
 
                 if (error is not null)
                 {
@@ -1946,7 +1959,7 @@ public partial class PageBedrockRight
     {
         if (BedrockAppxDeployment.IsBusy)
         {
-            var message = Lang.Text("Bedrock.Launching.Busy");
+            var message = BedrockAppxDeployment.BusyMessage;
             ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
             if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), message);
             return;
@@ -2219,7 +2232,7 @@ public partial class PageBedrockRight
         var generation = BedrockAppxDeployment.Generation;
         if (BedrockAppxDeployment.IsBusy)
         {
-            var message = Lang.Text("Bedrock.Launching.Busy");
+            var message = BedrockAppxDeployment.BusyMessage;
             ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
             return;
         }
@@ -2943,18 +2956,15 @@ public partial class PageBedrockRight
                             LabDetail.Text = Lang.Text("Bedrock.Install.PreservingData");
                         });
                         ModBedrockUwp.UninstallPreservingData();
-                    });
-
-                if (dataBackup is not null)
-                {
-                    ModBase.Log($"[Bedrock] 正在恢复商店版数据: {dataBackup}", ModBase.LogLevel.Normal);
-                    ModBase.RunInUi(() =>
+                    }, dataBackup, () =>
                     {
-                        LabStatus.Text = Lang.Text("Bedrock.Install.RestoringData");
-                        LabDetail.Text = Lang.Text("Bedrock.Install.RestoringDataDetail");
+                        ModBase.Log($"[Bedrock] 正在恢复商店版数据: {dataBackup}", ModBase.LogLevel.Normal);
+                        ModBase.RunInUi(() =>
+                        {
+                            LabStatus.Text = Lang.Text("Bedrock.Install.RestoringData");
+                            LabDetail.Text = Lang.Text("Bedrock.Install.RestoringDataDetail");
+                        });
                     });
-                    ModBedrockUwp.RestorePackageData(dataBackup);
-                }
 
                 ModBase.Log($"[Bedrock] 安装完成: {versionId}",
                     ModBase.LogLevel.Normal,

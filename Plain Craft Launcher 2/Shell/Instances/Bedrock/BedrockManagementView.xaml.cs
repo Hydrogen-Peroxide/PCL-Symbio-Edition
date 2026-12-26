@@ -919,7 +919,7 @@ public partial class BedrockManagementView
         var generation = BedrockAppxDeployment.Generation;
         if (BedrockAppxDeployment.IsBusy)
         {
-            var message = Lang.Text("Bedrock.Launching.Busy");
+            var message = BedrockAppxDeployment.BusyMessage;
             ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
             return;
         }

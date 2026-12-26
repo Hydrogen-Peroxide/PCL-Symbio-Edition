@@ -81,6 +81,22 @@ Check("timeout kills created process and remains failed", () =>
         ModBase.ShellAndGetOutputChecked(childFile, childPrefix + "--child sleep", 100));
     Require(error.Result.TimedOut, "Strict exception lost timeout state.");
 });
+Check("async deployment executor confirms timeout and stops its child", () =>
+{
+    var result = WindowsProcessExecution.ExecuteAsync(childFile, childPrefix + "--child sleep", 2000, null)
+        .GetAwaiter().GetResult();
+    Require(result.TimedOut && !result.Succeeded, "Async process did not time out.");
+    var pid = int.Parse(result.StandardOutput.Trim());
+    try
+    {
+        using var child = Process.GetProcessById(pid);
+        Require(child.HasExited, "The test process was still running after timeout.");
+    }
+    catch (ArgumentException)
+    {
+        // 已被系统回收的测试进程没有可打开的句柄。
+    }
+});
 Check("stdout and stderr drain concurrently", () =>
 {
     var result = RunChild("flood");

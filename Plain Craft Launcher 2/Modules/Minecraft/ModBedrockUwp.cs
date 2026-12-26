@@ -591,10 +591,15 @@ public static class ModBedrockUwp
     }
 
     /// <summary>把备份的应用数据恢复到当前安装的包目录。</summary>
-    public static void RestorePackageData(string backupRoot)
+    public static void RestorePackageData(string backupRoot) => RestorePackageData(backupRoot, null);
+
+    internal static void RestorePackageData(string backupRoot, string? target)
     {
-        StopMinecraftProcesses();
-        var target = GetPackageDataDirectory();
+        if (target is null)
+        {
+            StopMinecraftProcesses();
+            target = GetPackageDataDirectory();
+        }
         Directory.CreateDirectory(target);
         var copied = 0;
         foreach (var name in new[] { "LocalState", "RoamingState" })

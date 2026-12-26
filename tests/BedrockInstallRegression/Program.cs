@@ -121,6 +121,22 @@ Check("successful deployment ignores progress and error-like names", () =>
         "The successful deployment did not execute the expected -Path command.");
 });
 
+Check("host timeout after confirmed package completion permits recovery", () =>
+{
+    var arguments = ModBedrockUwp.GetAppxInstallArguments("game.appx");
+    var script = Encoding.Unicode.GetString(Convert.FromBase64String(arguments.Split("-EncodedCommand ")[1]));
+    Require(script.Contains("-ErrorAction Stop; [Console]::Out.WriteLine('PCL-APPX-COMPLETE'); [Console]::Out.Flush()"),
+        "The success marker must be emitted after the deployment returns.");
+    ModBase.Deployments.Enqueue((false, new(1, true, "PCL-APPX-COMPLETE\r\n", "")));
+    BedrockAppxDeployment.ExecuteInstallAsync(_ => { }, () =>
+    {
+        BedrockAppxDeployment.Install("game.appx");
+        return Task.CompletedTask;
+    }).GetAwaiter().GetResult();
+    Require(!BedrockAppxDeployment.IsBusy && ModBase.Deployments.Count == 0,
+        "Launcher blocked even though the package deployment finished.");
+});
+
 Check("nonzero exit reports actual CLIXML error after long module progress", () =>
 {
     ModBase.Deployments.Enqueue((true, new(1, false, "", CliXml(
@@ -153,7 +169,7 @@ Check("deployment returns localized error with late HRESULT instead of progress"
     var detail = new string('a', 800) + " HRESULT: 0x80070005 拒绝访问";
     var arguments = ModBedrockUwp.GetAppxInstallArguments("package.appx");
     var script = Encoding.Unicode.GetString(Convert.FromBase64String(arguments.Split("-EncodedCommand ")[1]));
-    var marker = script.Split("WriteLine('")[1].Split("' +")[0];
+    var marker = script.Split("catch { [Console]::Out.WriteLine('")[1].Split("' +")[0];
     ModBase.Deployments.Enqueue((false, new(1, false, "warning\r\n" + marker + Convert.ToBase64String(Encoding.UTF8.GetBytes(detail)), CliXml(""))));
     try
     {
@@ -230,83 +246,16 @@ Check("successive CLIXML blocks preserve plain and structured errors", () =>
             !text.Contains("CLIXML") && !text.Contains("<Objs"), "Output still contained progress records.");
 });
 
-Check("late game success keeps the install reservation through backup restoration", () =>
+Check("scan snapshots are invalid during a deployment and obsolete after it", () =>
 {
-    var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-    WindowsProcessExecution.Next = delayed.Task;
-    var waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-    var attempts = 0;
-    var fallback = false;
-    var restored = false;
-    var generation = BedrockAppxDeployment.Generation;
-    var completion = Task.Run(() => BedrockAppxDeployment.ExecuteInstallAsync(
-        dependency => waiting.SetResult(dependency), () =>
-        {
-            BedrockAppxDeployment.InstallWithFallback(() =>
-            {
-                attempts++;
-                BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
-            }, () => true, _ => fallback = true);
-            Require(BedrockAppxDeployment.IsBusy, "Guard released before restoring the backup.");
-            restored = true;
-            return Task.CompletedTask;
-        }));
-    try
+    Require(BedrockAppxDeployment.TrySnapshot(out var stamp), "Expected an idle registration.");
+    using (BedrockAppxDeployment.Reserve(expectedGeneration: stamp))
     {
-        Require(!waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(), "Misclassified game deployment.");
-        Require(!completion.IsCompleted && !restored && PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin() is null,
-            "Retry or deletion was allowed before deployment ended.");
+        Require(!BedrockAppxDeployment.TrySnapshot(out _) && !BedrockAppxDeployment.IsCurrent(stamp),
+            "A registration scan was accepted during deployment.");
     }
-    finally
-    {
-        delayed.TrySetResult(new(0, false, "", ""));
-    }
-    completion.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-    Require(attempts == 1 && !fallback && restored && !BedrockAppxDeployment.IsBusy, "Late success was lost.");
-    Require(generation != BedrockAppxDeployment.Generation &&
-            PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin(expectedGeneration: generation) is null,
-        "Old scan or delete confirmation was accepted after deployment.");
-});
-
-Check("notification failure cannot abandon a late deployment error", () =>
-{
-    var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-    var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    WindowsProcessExecution.Next = delayed.Task;
-    var attempts = 0;
-    var fallback = false;
-    var completion = Task.Run(() => BedrockAppxDeployment.ExecuteInstallAsync(_ =>
-    {
-        waiting.SetResult();
-        throw new InvalidOperationException("UI already closed");
-    }, () =>
-    {
-        BedrockAppxDeployment.InstallWithFallback(() =>
-        {
-            attempts++;
-            BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
-        }, () => true, _ => fallback = true);
-        return Task.CompletedTask;
-    }));
-    try
-    {
-        waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-        Require(!completion.IsCompleted && BedrockAppxDeployment.IsBusy, "Pending deployment was abandoned.");
-    }
-    finally
-    {
-        delayed.TrySetException(new TimeoutException("job still active"));
-    }
-    try
-    {
-        completion.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-        throw new Exception("The late deployment failure was discarded.");
-    }
-    catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
-    {
-        Require(ex.InnerException is TimeoutException && !fallback && attempts == 1,
-            "The UI failure masked the process result or triggered an uninstall.");
-    }
+    Require(!BedrockAppxDeployment.IsCurrent(stamp) && BedrockAppxDeployment.TrySnapshot(out var current) &&
+            current != stamp, "Old UI completion would overwrite a newer registration.");
 });
 
 Check("a failed termination never permits an uninstall fallback", () =>
@@ -348,6 +297,52 @@ Check("confirmed failure still permits exactly one preserving retry", () =>
 var sandbox = Directory.CreateTempSubdirectory("PclBedrockDiscovery-");
 try
 {
+    Check("late game success keeps the install reservation through backup restoration", () =>
+    {
+        var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        WindowsProcessExecution.Next = delayed.Task;
+        var waiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var fallback = false;
+        var backup = Path.Combine(sandbox.FullName, "store-backup");
+        var target = Path.Combine(sandbox.FullName, "restored");
+        var world = Path.Combine("LocalState", "games", "com.mojang", "minecraftWorlds", "one", "level.dat");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(backup, world))!);
+        File.WriteAllText(Path.Combine(backup, world), "fixture-world");
+        Directory.CreateDirectory(Path.Combine(backup, "RoamingState"));
+        File.WriteAllText(Path.Combine(backup, "RoamingState", "profile.txt"), "profile");
+        var generation = BedrockAppxDeployment.Generation;
+        var completion = Task.Run(() => BedrockAppxDeployment.ExecuteInstallAsync(
+            dependency => waiting.SetResult(dependency), () =>
+            {
+                BedrockAppxDeployment.InstallWithFallback(() =>
+                {
+                    attempts++;
+                    BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
+                }, () => true, _ => fallback = true, backup,
+                    () => Require(BedrockAppxDeployment.IsBusy, "Guard released before restoring the backup."), target);
+                return Task.CompletedTask;
+            }));
+        try
+        {
+            Require(!waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(), "Misclassified game deployment.");
+            Require(!completion.IsCompleted && !Directory.Exists(target) && PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin() is null,
+                "Retry or deletion was allowed before deployment ended.");
+        }
+        finally
+        {
+            delayed.TrySetResult(new(0, false, "", ""));
+        }
+        completion.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Require(attempts == 1 && !fallback && !BedrockAppxDeployment.IsBusy, "Late success was lost.");
+        Require(File.ReadAllText(Path.Combine(target, world)) == "fixture-world" &&
+                File.ReadAllText(Path.Combine(target, "RoamingState", "profile.txt")) == "profile",
+            "Store data was not restored after late success.");
+        Require(generation != BedrockAppxDeployment.Generation &&
+                PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin(expectedGeneration: generation) is null,
+            "Old scan or delete confirmation was accepted after deployment.");
+    });
+
     Check("pending dependency keeps its source until the deployment exits", () =>
     {
         var source = Path.Combine(sandbox.FullName, "staging.appx");
@@ -676,6 +671,51 @@ finally
 {
     sandbox.Delete(true);
 }
+
+// 无法确认进程退出会暂停本次会话的部署，故这项必须最后运行。
+Check("notification failure cannot abandon a late deployment error", () =>
+{
+    var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    WindowsProcessExecution.Next = delayed.Task;
+    var attempts = 0;
+    var fallback = false;
+    var completion = Task.Run(() => BedrockAppxDeployment.ExecuteInstallAsync(_ =>
+    {
+        waiting.SetResult();
+        throw new InvalidOperationException("UI already closed");
+    }, () =>
+    {
+        BedrockAppxDeployment.InstallWithFallback(() =>
+        {
+            attempts++;
+            BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
+        }, () => true, _ => fallback = true);
+        return Task.CompletedTask;
+    }));
+    try
+    {
+        waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Require(!completion.IsCompleted && BedrockAppxDeployment.IsBusy, "Pending deployment was abandoned.");
+    }
+    finally
+    {
+        delayed.TrySetException(new TimeoutException("job still active"));
+    }
+    try
+    {
+        completion.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        throw new Exception("The late deployment failure was discarded.");
+    }
+    catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
+    {
+        Require(PCL.Core.Utils.OS.BedrockDeploymentGuard.Unconfirmed &&
+                PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin() is null &&
+                !BedrockAppxDeployment.TrySnapshot(out _), "Termination failure released deployment protection.");
+        Require(ex.InnerException is TimeoutException && !fallback && attempts == 1,
+            "The UI failure masked the process result or triggered an uninstall.");
+    }
+});
 
 Console.WriteLine($"{tests - failures}/{tests} passed");
 return failures == 0 ? 0 : 1;

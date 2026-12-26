@@ -69,7 +69,7 @@ internal static class WindowsProcessExecution
 
     internal static Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
     {
-        if (timeout != Timeout.Infinite) throw new Exception("The deployment observer must survive the UI deadline.");
+        if (timeout <= 300000 || timeout > 900000) throw new Exception("Missing bounded deployment deadline.");
         if (Interlocked.Exchange(ref Next, null) is { } delayed) return delayed;
         try
         {

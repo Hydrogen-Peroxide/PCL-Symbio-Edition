@@ -20,11 +20,15 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     }
 
     internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
+    internal static string BusyMessage => Lang.Text(BedrockDeploymentGuard.Unconfirmed
+        ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
     internal static long Generation => BedrockDeploymentGuard.Generation;
+    internal static bool TrySnapshot(out long generation) => BedrockDeploymentGuard.TrySnapshot(out generation);
+    internal static bool IsCurrent(long generation) => BedrockDeploymentGuard.IsCurrent(generation);
 
     internal static BedrockDeploymentGuard Reserve(Action<bool>? onDelayed = null, long? expectedGeneration = null) =>
         BedrockDeploymentGuard.TryBegin(onDelayed, expectedGeneration) ??
-        throw new InvalidOperationException(Lang.Text("Bedrock.Launching.Busy"));
+        throw new InvalidOperationException(BusyMessage);
 
     internal static async Task ExecuteInstallAsync(Action<bool> onDelayed, Func<Task> install)
     {
@@ -32,7 +36,8 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         await install().ConfigureAwait(false);
     }
 
-    internal static void InstallWithFallback(Action install, Func<bool> canRetry, Action<Exception> prepareRetry)
+    internal static void InstallWithFallback(Action install, Func<bool> canRetry, Action<Exception> prepareRetry,
+        string? backupRoot = null, Action? beforeRestore = null, string? restoreTarget = null)
     {
         try
         {
@@ -44,8 +49,14 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             prepareRetry(ex);
             install();
         }
+
+        // 恢复失败不能进入安装重试，否则会再次卸载已部署成功的包。
+        if (backupRoot is null) return;
+        beforeRestore?.Invoke();
+        ModBedrockUwp.RestorePackageData(backupRoot, restoreTarget);
     }
 
+    private const string CompletedMarker = "PCL-APPX-COMPLETE";
     private const string ErrorPrefix = "PCL-APPX-ERROR:";
     internal bool Succeeded => Error is null;
 
@@ -55,6 +66,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         // Windows PowerShell 即使指定 Text 也可能把进度写成 CLIXML，且控制台代码页不一定和启动器一致。
         var command = "$ProgressPreference='SilentlyContinue'; try { " +
             $"Add-AppxPackage -{(register ? "Register" : "Path")} {literalPath} -ErrorAction Stop" +
+            "; [Console]::Out.WriteLine('" + CompletedMarker + "'); [Console]::Out.Flush()" +
             " } catch { [Console]::Out.WriteLine('" + ErrorPrefix +
             "' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_.ToString()))); exit 1 }";
         return "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " +
@@ -104,13 +116,13 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
 
     private static BedrockAppxDeployment Run(string path, bool register, bool dependency = false, TimeSpan? wait = null)
     {
-        // 终止 PowerShell 并不能取消 Windows 已接收的部署。保留命令句柄，等同步的 Add-AppxPackage 返回。
+        // 部署超过正常等待时间仍可能成功，另设上限避免 PowerShell 永久占用部署锁。
         var operation = WindowsProcessExecution.ExecuteAsync("powershell.exe", GetArguments(path, register),
-            System.Threading.Timeout.Infinite, null);
+            timeout: 15 * 60 * 1000, directory: null);
         ModBase.ProcessExecutionResult result;
         try
         {
-            // 只给界面提示设截止时间。后台仍等待原始任务，迟到的成功也必须恢复备份并继续正常流程。
+            // 界面提示不取消后台任务，迟到的成功也必须恢复备份并继续正常流程。
             using var deadline = new System.Threading.CancellationTokenSource();
             var delay = Task.Delay(wait ?? TimeSpan.FromMinutes(5), deadline.Token);
             if (Task.WhenAny(operation, delay).GetAwaiter().GetResult() == delay)
@@ -133,9 +145,16 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         }
         catch (TimeoutException ex)
         {
+            BedrockDeploymentGuard.MarkUnconfirmed();
             throw new DeploymentTimeoutException(dependency, ex);
         }
-        if (result.TimedOut) throw new DeploymentTimeoutException(dependency);
+        if (result.TimedOut)
+        {
+            // 只有同步部署已明确返回成功、仅宿主退出超时时，才能继续恢复备份。
+            if (result.StandardOutput.Trim().Equals(CompletedMarker, StringComparison.Ordinal)) return new(null, false);
+            BedrockDeploymentGuard.MarkUnconfirmed();
+            throw new DeploymentTimeoutException(dependency);
+        }
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);
