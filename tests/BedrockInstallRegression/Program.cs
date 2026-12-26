@@ -268,6 +268,47 @@ Check("late game success keeps the install reservation through backup restoratio
         "Old scan or delete confirmation was accepted after deployment.");
 });
 
+Check("notification failure cannot abandon a late deployment error", () =>
+{
+    var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    WindowsProcessExecution.Next = delayed.Task;
+    var attempts = 0;
+    var fallback = false;
+    var completion = Task.Run(() => BedrockAppxDeployment.ExecuteInstallAsync(_ =>
+    {
+        waiting.SetResult();
+        throw new InvalidOperationException("UI already closed");
+    }, () =>
+    {
+        BedrockAppxDeployment.InstallWithFallback(() =>
+        {
+            attempts++;
+            BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
+        }, () => true, _ => fallback = true);
+        return Task.CompletedTask;
+    }));
+    try
+    {
+        waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        Require(!completion.IsCompleted && BedrockAppxDeployment.IsBusy, "Pending deployment was abandoned.");
+    }
+    finally
+    {
+        delayed.TrySetException(new TimeoutException("job still active"));
+    }
+    try
+    {
+        completion.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        throw new Exception("The late deployment failure was discarded.");
+    }
+    catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
+    {
+        Require(ex.InnerException is TimeoutException && !fallback && attempts == 1,
+            "The UI failure masked the process result or triggered an uninstall.");
+    }
+});
+
 Check("a failed termination never permits an uninstall fallback", () =>
 {
     var attempts = 0;

@@ -114,9 +114,21 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             using var deadline = new System.Threading.CancellationTokenSource();
             var delay = Task.Delay(wait ?? TimeSpan.FromMinutes(5), deadline.Token);
             if (Task.WhenAny(operation, delay).GetAwaiter().GetResult() == delay)
-                BedrockDeploymentGuard.NotifyDelayed(dependency);
+            {
+                try
+                {
+                    BedrockDeploymentGuard.NotifyDelayed(dependency);
+                }
+                catch (Exception ex)
+                {
+                    // 界面关闭时通知可能失败，不能因此提前释放部署锁或进入卸载重试。
+                    ModBase.Log(ex, "[Bedrock] 更新部署等待提示失败", ModBase.LogLevel.Debug);
+                }
+            }
             else
+            {
                 deadline.Cancel();
+            }
             result = operation.GetAwaiter().GetResult();
         }
         catch (TimeoutException ex)
