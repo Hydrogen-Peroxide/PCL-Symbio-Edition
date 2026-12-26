@@ -482,17 +482,25 @@ public partial class ResourceManagerView : IRefreshable
     {
         try
         {
-            var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.ScanPath));
-            var itemsToShow = ModLocalComp.compResourceListLoader.output.Where(item =>
+            // 仅投影扫描返回整棵目录树，其他资源已由扫描器筛选，包括旧版 Forge 版本子目录中的模组。
+            var itemsToShow = ModLocalComp.compResourceListLoader.output;
+            if (request.compType == ModComp.CompType.Schematic)
             {
-                var path = item.IsFolder ? item.ActualPath : item.path;
-                return string.Equals(Directory.GetParent(path)?.FullName, folder, StringComparison.OrdinalIgnoreCase);
-            }).ToList();
+                var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.ScanPath));
+                itemsToShow = itemsToShow.Where(item =>
+                {
+                    var path = item.IsFolder ? item.ActualPath : item.path;
+                    return string.Equals(Directory.GetParent(path)?.FullName, folder, StringComparison.OrdinalIgnoreCase);
+                }).ToList();
+            }
 
             if (itemsToShow.Count == 0)
             {
                 PanList.Children.Clear();
                 modItems.Clear();
+                selectedMods.Clear();
+                CardSelect.IsHitTestVisible = false;
+                RefreshBars();
                 // 检查是否为投影文件类型且schematics文件夹不存在
                 if (currentCompType == ModComp.CompType.Schematic)
                 {
@@ -763,8 +771,11 @@ public partial class ResourceManagerView : IRefreshable
     /// </summary>
     public void RefreshBars()
     {
+        // 新扫描或选择变化后，旧的异步统计不能再把操作栏显示出来。
+        var revision = ++barsRevision;
         Dispatcher.BeginInvoke(new Func<Task>(async () =>
         {
+            if (revision != barsRevision) return;
             // -----------------
             // 顶部栏
             // -----------------
@@ -787,6 +798,7 @@ public partial class ResourceManagerView : IRefreshable
                     if (item.State == ModLocalComp.LocalCompFile.LocalFileStatus.Unavailable) unavalialeCount += 1;
                 }
             });
+            if (revision != barsRevision) return;
             // 显示
             BtnFilterAll.Text = IsSearching ? Lang.Text("Instance.Resource.Filter.SearchResult") : Lang.Text("Instance.Resource.Filter.AllWithCount", anyCount);
             BtnFilterCanUpdate.Text = Lang.Text("Instance.Resource.Filter.UpdatableWithCount", updateCount);
@@ -812,6 +824,7 @@ public partial class ResourceManagerView : IRefreshable
 
                 return m.Comp.Id;
             }).Where(g => g.Count() > 1 && g.First().Comp is not null).SelectMany(g => g).ToList());
+            if (revision != barsRevision) return;
             BtnFilterDuplicate.Text = Lang.Text("Instance.Resource.Filter.DuplicateWithCount", duplicateItems.Count);
             BtnFilterDuplicate.Visibility = Filter == FilterType.Duplicate || duplicateItems.Any()
                 ? Visibility.Visible
@@ -842,20 +855,18 @@ public partial class ResourceManagerView : IRefreshable
 
 
                 // 检查是否所有选中的资源都有有效的项目信息（即已完成联网更新）
+                var selectedEntries = itemSource.Where(item => selectedMods.Contains(item.RawPath)).ToArray();
                 await Task.Run(() =>
                 {
-                    foreach (var ModEntity in ModLocalComp.compResourceListLoader.output)
-                        if (selectedMods.Contains(ModEntity.RawPath))
-                        {
-                            if (ModEntity.CanUpdate) hasUpdate = true;
-                            if (ModEntity.State == ModLocalComp.LocalCompFile.LocalFileStatus.Fine)
-                                hasEnabled = true;
-                            else if (ModEntity.State == ModLocalComp.LocalCompFile.LocalFileStatus.Disabled)
-                                hasDisabled = true;
-                            if (ModEntity.Comp is null || string.IsNullOrEmpty(ModEntity.Comp.Id))
-                                canFavoriteAndShare = false;
-                        }
+                    foreach (var item in selectedEntries)
+                    {
+                        if (item.CanUpdate) hasUpdate = true;
+                        if (item.State == ModLocalComp.LocalCompFile.LocalFileStatus.Fine) hasEnabled = true;
+                        else if (item.State == ModLocalComp.LocalCompFile.LocalFileStatus.Disabled) hasDisabled = true;
+                        if (string.IsNullOrEmpty(item.Comp?.Id)) canFavoriteAndShare = false;
+                    }
                 });
+                if (revision != barsRevision) return;
 
                 BtnSelectDisable.IsEnabled = hasEnabled;
                 BtnSelectEnable.IsEnabled = hasDisabled;
@@ -888,6 +899,7 @@ public partial class ResourceManagerView : IRefreshable
         }));
     }
 
+    private int barsRevision;
     private int bottomBarShownCount;
 
     #endregion
@@ -2953,7 +2965,7 @@ public partial class ResourceManagerView : IRefreshable
     #region 搜索
 
     public bool IsSearching => !string.IsNullOrWhiteSpace(SearchBox.Text);
-    private List<ModLocalComp.LocalCompFile> searchResult;
+    private List<ModLocalComp.LocalCompFile> searchResult = [];
     private CancellationTokenSource _cancelToken;
 
     public void SearchRun(object sender, EventArgs e)
