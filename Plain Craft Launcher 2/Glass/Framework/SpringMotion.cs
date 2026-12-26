@@ -213,6 +213,9 @@ internal interface IMotionClock {
 
 /// <summary>No permanent static subscription: an idle or unloaded visual cannot keep the render loop alive.</summary>
 internal sealed class CompositionMotionClock : IMotionClock {
+    // WPF 的 Rendering 事件按 Dispatcher 分发。共享一个订阅，避免成批启停时反复复制委托列表。
+    [ThreadStatic] private static FramePump? _pump;
+    private int _slot;
     private Action<double>? _frame;
     private MotionFrameLimit _frameLimit;
     public double TimestampSeconds => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
@@ -223,18 +226,65 @@ internal sealed class CompositionMotionClock : IMotionClock {
         if (_frame is not null) throw new InvalidOperationException("A motion clock is already active.");
         _frame = frame;
         _frameLimit = default;
-        CompositionTarget.Rendering += OnRendering;
+        (_pump ??= new FramePump()).Add(this);
     }
 
     public void Stop() {
         if (_frame is null) return;
-        CompositionTarget.Rendering -= OnRendering;
         _frame = null;
+        _pump!.Remove(this);
     }
 
-    private void OnRendering(object? sender, EventArgs arguments) {
-        double now = TimestampSeconds;
-        if (!MotionPreferences.AllowsAnimation || _frameLimit.Advance(now))
-            _frame?.Invoke(now);
+    private sealed class FramePump {
+        private readonly List<CompositionMotionClock?> _clocks = [];
+        private int _active;
+        private bool _ticking;
+
+        internal void Add(CompositionMotionClock clock) {
+            if (_clocks.Count == 0) CompositionTarget.Rendering += OnRendering;
+            clock._slot = _clocks.Count;
+            _clocks.Add(clock);
+            _active++;
+        }
+
+        internal void Remove(CompositionMotionClock clock) {
+            _clocks[clock._slot] = null;
+            if (--_active == 0 && !_ticking) Compact();
+        }
+
+        private void OnRendering(object? sender, EventArgs arguments) {
+            if (_ticking) return;
+            _ticking = true;
+            try {
+                double now = (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
+                bool animate = MotionPreferences.AllowsAnimation;
+                // 回调可以停止自己、取消其他动效或追加动效。新加入者从下一帧开始。
+                int count = _clocks.Count;
+                for (int i = 0; i < count; i++) {
+                    var clock = _clocks[i];
+                    if (clock != null && (!animate || clock._frameLimit.Advance(now)))
+                        clock._frame?.Invoke(now);
+                }
+            } finally {
+                _ticking = false;
+                if (_active != _clocks.Count) Compact();
+            }
+        }
+
+        private void Compact() {
+            if (_active == 0) {
+                CompositionTarget.Rendering -= OnRendering;
+                _clocks.Clear();
+                return;
+            }
+
+            int write = 0;
+            for (int i = 0; i < _clocks.Count; i++) {
+                if (_clocks[i] is not { } clock) continue;
+                clock._slot = write;
+                _clocks[write++] = clock;
+            }
+            _clocks.RemoveRange(write, _clocks.Count - write);
+        }
     }
 }

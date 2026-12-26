@@ -96,9 +96,20 @@ internal static class SymbioMotion
     public static void Spring(FrameworkElement owner, string channel, Func<double> current, Action<double> apply,
         double target, SpringParameters? spring = null, bool immediate = false, Action? completed = null)
     {
-        var channels = Channels.GetOrCreateValue(owner);
-        if (!channels.TryGetValue(channel, out var motion))
+        if (!Channels.TryGetValue(owner, out var channels) || !channels.TryGetValue(channel, out var motion))
+        {
+            // 尚未挂载的控件只需要终态，不应为一次初始化留下时钟和可见性订阅。
+            if (immediate || !owner.IsLoaded || !owner.IsVisible || ModAnimation.AniExitsAnyControl() ||
+                !MotionPreferences.AllowsAnimation)
+            {
+                apply(target);
+                completed?.Invoke();
+                return;
+            }
+
+            channels ??= Channels.GetOrCreateValue(owner);
             channels[channel] = motion = new Channel();
+        }
         motion.Retarget(owner, current, apply, target, spring ?? Depth, immediate, completed);
     }
 
