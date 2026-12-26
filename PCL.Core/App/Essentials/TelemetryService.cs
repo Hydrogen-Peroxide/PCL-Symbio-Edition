@@ -20,7 +20,8 @@ namespace PCL.Core.App.Essentials;
 /// <summary>
 /// PCLSE 自己的匿名遥测入口。只接收主动上报的结构化事件，不自动转发日志正文。
 /// </summary>
-[LifecycleService(LifecycleState.Loading, Priority = 100)]
+// Loading 阶段先启动同步服务，再等待异步配置服务；跨阶段才能保证配置已就绪。
+[LifecycleService(LifecycleState.Loaded, Priority = 100)]
 public sealed partial class TelemetryService : GeneralService
 {
     // DSN 是客户端公开标识，认证令牌不会进入源码。
@@ -32,14 +33,13 @@ public sealed partial class TelemetryService : GeneralService
     private const long PerformanceTelemetryIntervalMs = 60_000;
     private static readonly object FileSync = new();
     private static long lastPerformanceTelemetryMs;
-    private static TelemetryService? instance;
+    private static volatile TelemetryService? instance;
 
     private readonly LifecycleContext context;
 
     private TelemetryService() : base("pclse-telemetry", "PCLSE 遥测", false)
     {
         context = ServiceContext;
-        instance = this;
     }
 
     [RegisterConfigEvent]
@@ -76,8 +76,8 @@ public sealed partial class TelemetryService : GeneralService
 
     public static void RecordSessionStarted(string shell)
     {
-        if (!Config.System.TelemetryUsage) return;
-        instance?.Enqueue("pclse.session.started", "session", new()
+        if (instance is not { } service || !Config.System.TelemetryUsage) return;
+        service.Enqueue("pclse.session.started", "session", new()
         {
             ["shell"] = shell == "legacy" ? "legacy" : "modern"
         });
@@ -85,9 +85,9 @@ public sealed partial class TelemetryService : GeneralService
 
     public static void RecordPerformance(double fps, double averageFrameMs, double maxFrameMs, int longFrames)
     {
-        if (!Config.System.TelemetryUsage || !TryBeginPerformanceTelemetry()) return;
+        if (instance is not { } service || !Config.System.TelemetryUsage || !TryBeginPerformanceTelemetry()) return;
         RecordPerformanceTransaction(fps, averageFrameMs, maxFrameMs, longFrames);
-        instance?.Enqueue("pclse.performance.summary", "performance", new()
+        service.Enqueue("pclse.performance.summary", "performance", new()
         {
             ["fps_bucket"] = Bucket(fps, [20, 30, 40, 50, 60]),
             ["average_ms_bucket"] = Bucket(averageFrameMs, [16, 25, 33, 50]),
@@ -98,8 +98,8 @@ public sealed partial class TelemetryService : GeneralService
 
     public static void RecordLaunchFinished(string edition, string loader, bool success, double? durationSeconds)
     {
-        if (!Config.System.TelemetryUsage) return;
-        instance?.Enqueue("pclse.game.launch_finished", "launch", new()
+        if (instance is not { } service || !Config.System.TelemetryUsage) return;
+        service.Enqueue("pclse.game.launch_finished", "launch", new()
         {
             ["edition"] = Normalize(edition, ["java", "bedrock"]),
             ["loader"] = Normalize(loader, ["vanilla", "forge", "neoforge", "fabric", "quilt", "other"]),
@@ -112,10 +112,10 @@ public sealed partial class TelemetryService : GeneralService
 
     public static void RecordError(Exception exception, string source, string? operation = null)
     {
-        if (!Config.System.TelemetryCrashes || exception is ThreadInterruptedException) return;
+        if (instance is not { } service || exception is ThreadInterruptedException) return;
         try
         {
-            if (instance is not null) instance.CaptureException(exception, source, operation);
+            if (Config.System.TelemetryCrashes) service.CaptureException(exception, source, operation);
         }
         catch
         {
@@ -125,7 +125,10 @@ public sealed partial class TelemetryService : GeneralService
 
     public override void Start()
     {
+        // 启动早期的错误也会进入 RecordError，配置未就绪时不能触碰任何配置组。
+        if (!ConfigService.IsInitialized) return;
         RefreshSdk();
+        instance = this;
     }
 
     private void RefreshSdk()
@@ -174,6 +177,7 @@ public sealed partial class TelemetryService : GeneralService
 
     public override void Stop()
     {
+        instance = null;
         if (IsConfigured)
         {
             SentrySdk.FlushAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();

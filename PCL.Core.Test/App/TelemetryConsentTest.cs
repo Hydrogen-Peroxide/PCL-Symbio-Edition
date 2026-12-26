@@ -1,5 +1,7 @@
+using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using PCL.Core.App.Essentials;
+using PCL.Core.App.IoC;
 
 namespace PCL.Core.Test.App;
 
@@ -7,6 +9,24 @@ namespace PCL.Core.Test.App;
 [TestCategory("OfflineCore")]
 public class TelemetryConsentTest
 {
+    [TestMethod]
+    public void TelemetryStartsAfterConfigurationFinishesLoading()
+    {
+        var services = LifecycleServiceTypes.GetAllServiceTypes();
+        Assert.IsTrue(Array.Exists(services[LifecycleState.Loaded], t => t == typeof(TelemetryService)));
+        Assert.IsFalse(Array.Exists(services[LifecycleState.Loading], t => t == typeof(TelemetryService)));
+    }
+
+    [TestMethod]
+    public void EarlyEventsDoNotReadUninitializedConfiguration()
+    {
+        TelemetryService.RecordError(new InvalidOperationException(), "startup");
+        TelemetryService.RecordSessionStarted("modern");
+        TelemetryService.RecordPerformance(60, 16, 17, 0);
+        TelemetryService.RecordLaunchFinished("java", "vanilla", true, null);
+        TelemetryService.Refresh();
+    }
+
     [TestMethod]
     public void DeclineOrNoSelectionLeavesBothOptionsOff()
     {
