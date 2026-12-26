@@ -34,6 +34,15 @@ void Require(bool condition, string message)
 var testId = args.Length == 2 ? Guid.ParseExact(args[1], "N") : Guid.NewGuid();
 var lockFile = Path.Combine(Path.GetTempPath(), $"PCLSE-Test-{testId:N}.lock");
 BedrockDeploymentGuard.LockPath = lockFile;
+if (OperatingSystem.IsWindows() && args.Length == 0)
+{
+    Check("current Windows boot identifier is available and stable", () =>
+    {
+        var boot = BedrockDeploymentGuard.ReadBootId();
+        Require(boot != Guid.Empty && boot == BedrockDeploymentGuard.ReadBootId(), "Boot identifier unavailable.");
+    });
+}
+BedrockDeploymentGuard.ReadBootId = () => testId;
 if (args.Length == 2)
 {
     if (args[0] == "abandon")
@@ -46,7 +55,8 @@ if (args.Length == 2)
     if (args[0] is "blocked" or "reboot")
     {
         var reboot = args[0] == "reboot";
-        BedrockDeploymentGuard.ReadBootTime = () => reboot ? DateTime.MaxValue.Ticks : DateTime.UnixEpoch.Ticks;
+        var boot = reboot ? Guid.NewGuid() : testId;
+        BedrockDeploymentGuard.ReadBootId = () => boot;
         return SpinWait.SpinUntil(() => reboot
             ? BedrockAppxDeployment.TrySnapshot(out _)
             : !BedrockAppxDeployment.TrySnapshot(out _) && BedrockDeploymentGuard.Unconfirmed,
@@ -160,10 +170,62 @@ foreach (var mode in new[] { "abandon", "missing-marker", "uninstall", "notifica
     Check($"unconfirmed deployment survives launcher exit and clears after reboot: {mode}", () =>
     {
         Require(RunHelper(mode) == 0, "Expected the deployment to stop without confirmation.");
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var legacy = File.Open(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                throw new Exception("Legacy launcher bypassed pending protection.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 旧版只试图打开读写句柄，不认识新标记。
+            }
+        }
         Require(RunHelper("blocked") == 0, "A new process ignored an unresolved deployment.");
         Require(RunHelper("reboot") == 0 && RunHelper("probe") == 0, "Verified reboot did not release the reservation.");
     });
 }
+
+Check("a pre-execution failure leaves no marker or retry", () =>
+{
+    foreach (var uninstall in new[] { false, true })
+    {
+        WindowsProcessExecution.FailStart = true;
+        var retry = false;
+        try
+        {
+            using var guard = BedrockAppxDeployment.Reserve();
+            BedrockAppxDeployment.InstallWithFallback(() =>
+            {
+                if (uninstall) ModBedrockUwp.UninstallPreservingData();
+                else BedrockAppxDeployment.Install("package.appx");
+            }, () => true, _ => retry = true);
+            throw new Exception("Missing PowerShell was accepted.");
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception)
+        {
+            Require(!retry, "Launcher attempted to uninstall after failing to start PowerShell.");
+        }
+        finally
+        {
+            WindowsProcessExecution.FailStart = false;
+        }
+        Require(RunHelper("probe") == 0 && new FileInfo(lockFile).Length == sizeof(long),
+            "Pre-execution failure left a deployment marker.");
+    }
+});
+
+Check("legacy timestamp survives clock rollback and is cleared by a different boot identifier", () =>
+{
+    using (var file = File.Open(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        file.Position = sizeof(long);
+        file.Write(BitConverter.GetBytes(DateTime.MaxValue.Ticks));
+    }
+    Require(RunHelper("blocked") == 0, "Unknown legacy state was accepted.");
+    Require(RunHelper("reboot") == 0 && RunHelper("probe") == 0, "Future timestamp blocked a new boot.");
+});
 
 Check("registration rescan waits for exclusive work to finish", () =>
 {
