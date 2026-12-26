@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Numerics;
 using System.Text.Json.Nodes;
+using PCL.Core.Logging;
 using PCL.Core.Utils;
 
 namespace PCL.Core.Minecraft.ResourceProject.Curseforge;
@@ -26,9 +27,22 @@ public static class CurseForgeFileRules
     public static IEnumerable<(JsonObject File, BigInteger Id)> FilesWithValidIds(JsonArray? files, string key = "id")
     {
         if (files is null) yield break;
-        foreach (var file in files.OfType<JsonObject>())
+        // 聚合异常条目，避免大型响应刷屏或将上游返回的原始内容写入日志。
+        var skipped = 0;
+        try
         {
-            if (TryParseId(file[key]?.ToString(), out var id)) yield return (file, id);
+            foreach (var node in files)
+            {
+                if (node is JsonObject file && file[key] is JsonValue raw && TryParseId(raw.ToString(), out var id))
+                    yield return (file, id);
+                else
+                    skipped++;
+            }
+        }
+        finally
+        {
+            if (skipped > 0)
+                LogWrapper.Warn("CurseForge", $"因 {key} 缺失或无效，已跳过 {skipped} 条文件记录。");
         }
     }
 
@@ -42,7 +56,7 @@ public static class CurseForgeFileRules
         if (!string.IsNullOrWhiteSpace(downloadUrl))
             return selectSources(downloadUrl.Replace(fileName, encodedName).Replace("+", "%20"));
 
-        // 与 PCL Living Fork #143 一致，CDN 以千为单位分组，末段不补零。
+        // 文件 ID 的位数会增长，固定从第四位切分会指向错误的 CDN 目录。
         var fileId = ParseId(id);
         var path = FormattableString.Invariant($"/files/{fileId / 1000}/{fileId % 1000}/{encodedName}");
         var edge = "https://edge.forgecdn.net" + path;

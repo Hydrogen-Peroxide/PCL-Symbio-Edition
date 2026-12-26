@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using PCL.Core.Minecraft.ResourceProject.Curseforge;
+using PCL.Core.Logging;
 
 namespace PCL.Core.Test.Minecraft.ResourceProject;
 
@@ -74,6 +75,35 @@ public class CurseForgeFileRulesTest
             new JsonObject { [key] = "4294967296" });
         var ids = CurseForgeFileRules.FilesWithValidIds(rows, key).Select(entry => entry.Id).ToArray();
         CollectionAssert.AreEqual(new BigInteger[] { 10026590, 4294967296 }, ids);
+    }
+
+    [TestMethod]
+    public void ReportsSkippedRowsOnceWithoutLoggingApiContent()
+    {
+        var warnings = new System.Collections.Generic.List<string>();
+        void Capture(LogLevel level, string message, string? module, Exception? error)
+        {
+            if (level == LogLevel.Warning && module == "CurseForge") warnings.Add(message);
+        }
+
+        LogWrapper.OnLog += Capture;
+        try
+        {
+            var rows = new JsonArray(null, new JsonObject { ["fileId"] = "invalid-payload" },
+                new JsonObject { ["fileId"] = 10026590 }, new JsonObject());
+            Assert.AreEqual(1, CurseForgeFileRules.FilesWithValidIds(rows, "fileId").Count());
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains(warnings[0], "fileId");
+            StringAssert.Contains(warnings[0], "3");
+            Assert.IsFalse(warnings[0].Contains("invalid-payload"));
+            warnings.Clear();
+            Assert.AreEqual(1, CurseForgeFileRules.FilesWithValidIds(new JsonArray(new JsonObject { ["id"] = 5 })).Count());
+            Assert.AreEqual(0, warnings.Count);
+        }
+        finally
+        {
+            LogWrapper.OnLog -= Capture;
+        }
     }
 
     [TestMethod]

@@ -997,6 +997,7 @@ public static class ModComp
         /// <summary>
         ///     保留旧调用方的 Int32 接口，完整文件列表请使用 <see cref="AllCurseForgeFileIds"/>。
         /// </summary>
+        [Obsolete("仅为旧调用方保留，无法表示超过 Int32 范围的 ID。请使用 AllCurseForgeFileIds。")]
         public readonly List<int> CurseForgeFileIds;
         [JsonIgnore] public IReadOnlyList<BigInteger> AllCurseForgeFileIds { get; }
 
