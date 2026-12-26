@@ -85,11 +85,15 @@ public static class GlassMaterial {
     public static void SetDeferWallpaperBlur(DependencyObject element, bool value) => element.SetValue(DeferWallpaperBlurProperty, value);
 
     private static void OnContextChanged(DependencyObject element, DependencyPropertyChangedEventArgs args) {
-        // WriteableBitmap updates reach existing image brushes on the render thread. Only a different frame buffer
-        // needs to rebuild the surface's sampling state.
+        if (element is not GlassSurface surface) return;
+        // 视频帧已通过画刷更新，无需让每个继承该属性的子控件重新查询帧缓存。
         if (args.Property == WallpaperSourceProperty && args.NewValue is ImageSource source &&
             ReferenceEquals(args.OldValue, source) && WallpaperBlurCache.IsVideoFrame(source)) return;
-        if (element is not GlassSurface surface) return;
+        if (args.Property == OpacityMultiplierProperty || args.Property == AlphaFallbackProperty)
+        {
+            surface.InvalidateMaterialPaint(includeBackdrop: false);
+            return;
+        }
         if (args.Property == FallbackBrushProperty || args.Property == FallbackColorProperty) {
             // Paint keeps a reference to the animated brush. Its frames never invalidate the blur sample.
             if (!Equals(args.OldValue, args.NewValue)) surface.InvalidateMaterialPaint(includeBackdrop: true);

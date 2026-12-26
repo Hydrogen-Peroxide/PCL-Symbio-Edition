@@ -47,6 +47,7 @@ public class GlassSurface : Border {
     private Effect? _watchedEffect;
     private ImageSource? _watchedImage;
     private bool _layoutSubscribed;
+    private Visual? _sharedAncestor;
     private readonly List<TransformWatch> _transformWatches = new();
     private readonly List<DependencyObject> _surfacePath = new(), _hostPath = new();
     private static readonly DependencyPropertyDescriptor? HostOpacity = DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, typeof(UIElement));
@@ -187,7 +188,7 @@ public class GlassSurface : Border {
         if (!ReferenceEquals(host, _watchedHost)) {
             UnwatchWallpaperHost(); _watchedHost = host;
             if (host is not null) {
-                HostOpacity?.AddValueChanged(host, HostPresentationChanged);
+                HostOpacity?.AddValueChanged(host, HostOpacityChanged);
                 HostEffect?.AddValueChanged(host, HostEffectPropertyChanged);
                 host.SizeChanged += HostSizeChanged;
             }
@@ -210,14 +211,14 @@ public class GlassSurface : Border {
     }
     private void UnwatchWallpaperHost() {
         if (_watchedHost is not null) {
-            HostOpacity?.RemoveValueChanged(_watchedHost, HostPresentationChanged);
+            HostOpacity?.RemoveValueChanged(_watchedHost, HostOpacityChanged);
             HostEffect?.RemoveValueChanged(_watchedHost, HostEffectPropertyChanged);
             _watchedHost.SizeChanged -= HostSizeChanged;
         }
         if (_watchedEffect is { IsFrozen: false }) _watchedEffect.Changed -= HostPresentationChanged;
         if (_watchedImage is { IsFrozen: false }) _watchedImage.Changed -= WallpaperSourceChanged;
         _watchedImage = null;
-        _watchedHost = null; _watchedEffect = null;
+        _watchedHost = null; _watchedEffect = null; _sharedAncestor = null;
         foreach (TransformWatch watch in _transformWatches) watch.Release();
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
     }
@@ -226,8 +227,10 @@ public class GlassSurface : Border {
     }
     private void HostSizeChanged(object sender, SizeChangedEventArgs args) {
         _material.PrepareWallpaper();
+        // 固定大小的卡片不会随宿主重新排版，等待新纹理时也要用当前视口重采样。
         _material.InvalidateWallpaper();
     }
+    private void HostOpacityChanged(object? sender, EventArgs args) => _material.InvalidateWallpaper();
     private void HostPresentationChanged(object? sender, EventArgs args) => InvalidateMaterial();
     private void WallpaperSourceChanged(object? sender, EventArgs args) {
         // The existing ImageBrush sees writes to the shared video texture without rebuilding its sample.
@@ -258,6 +261,7 @@ public class GlassSurface : Border {
         if (host is not null && SamePath(this, _surfacePath) && SamePath(host, _hostPath)) return;
         foreach (TransformWatch watch in _transformWatches) watch.Release();
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
+        _sharedAncestor = null;
         if (host is null) return;
         for (DependencyObject? node = this; node is not null; node = MaterialParent(node)) _surfacePath.Add(node);
         for (DependencyObject? node = host; node is not null; node = MaterialParent(node)) _hostPath.Add(node);
@@ -267,6 +271,7 @@ public class GlassSurface : Border {
             surface--;
             wallpaper--;
         }
+        if (surface < _surfacePath.Count) _sharedAncestor = _surfacePath[surface] as Visual;
         WatchPath(_surfacePath, surface);
         WatchPath(_hostPath, wallpaper);
     }
@@ -331,11 +336,39 @@ public class GlassSurface : Border {
         var host = WallpaperCoordinateHost;
         try {
             if (host.RenderSize.Width > 0 && host.RenderSize.Height > 0)
-                return host.TransformToVisual(target).TransformBounds(new Rect(-padding, -padding, host.RenderSize.Width + padding * 2, host.RenderSize.Height + padding * 2));
+            {
+                var bounds = new Rect(-padding, -padding, host.RenderSize.Width + padding * 2, host.RenderSize.Height + padding * 2);
+                // 滚动时每张可见卡片都会重新采样，复用订阅时找到的公共祖先，避免逐帧创建变换对象。
+                if (_sharedAncestor is { } ancestor && TryMap(host, ancestor, out var source) &&
+                    TryMap(target, ancestor, out var destination) && destination.HasInverse)
+                {
+                    destination.Invert();
+                    return Rect.Transform(bounds, source * destination);
+                }
+                return host.TransformToVisual(target).TransformBounds(bounds);
+            }
         } catch (InvalidOperationException) {
             // Disconnected designer trees use a local preview until the shared host is loaded.
         }
         return new Rect(RenderSize);
+    }
+
+    private static bool TryMap(Visual visual, Visual ancestor, out Matrix matrix)
+    {
+        matrix = Matrix.Identity;
+        // 只缓存路径关系，逐次读取实时偏移与变换。特殊效果、三维或已换父级的路径交给 WPF。
+        while (visual != ancestor)
+        {
+            if (VisualTreeHelper.GetParent(visual) is not Visual parent ||
+                VisualTreeHelper.GetEffect(visual) is not (null or BlurEffect or DropShadowEffect))
+                return false;
+            if (VisualTreeHelper.GetTransform(visual) is { } transform)
+                matrix.Append(transform.Value);
+            var offset = VisualTreeHelper.GetOffset(visual);
+            matrix.Translate(offset.X, offset.Y);
+            visual = parent;
+        }
+        return true;
     }
 
     private static bool IsZeroRadius(CornerRadius corners) =>
@@ -345,7 +378,7 @@ public class GlassSurface : Border {
         private readonly GlassSurface _owner;
         private readonly WallpaperPlane _wallpaper;
         private readonly FinishPlane _finish;
-        private DispatcherOperation? _prepare;
+        private PreparationBatch? _prepare;
         private (FrameworkElement Host, ImageSource Source, Size Size, double Radius, Stretch Stretch, DpiScale Dpi)? _prepared;
         private Size _outerSize;
         private Size _arrangedSize;
@@ -402,8 +435,7 @@ public class GlassSurface : Border {
             if (!_owner.IsVisible) return;
             // Keep sampling the last blurred frame while the wallpaper viewport is moving every frame.
             if (_prepared.HasValue && GlassMaterial.GetDeferWallpaperBlur(_owner)) {
-                if (_prepare?.Status == DispatcherOperationStatus.Pending) _prepare.Abort();
-                _prepare = null;
+                CancelPreparation();
                 return;
             }
             FrameworkElement host = _owner.WallpaperCoordinateHost;
@@ -411,10 +443,9 @@ public class GlassSurface : Border {
             double radius = _owner.EffectiveBlurRadius;
             Stretch stretch = _owner.ImageStretch;
             var key = (Host: host, Source: source, Size: host.RenderSize, Radius: radius, Stretch: stretch, Dpi: VisualTreeHelper.GetDpi(host));
-            if (_prepared is { } previous && previous.Equals(key)) return;
+            if (_prepared is { } previous && previous.Equals(key)) { CancelPreparation(); return; }
             if (WallpaperBlurCache.TryGet(host, source, stretch, radius, out WallpaperBlurCache.Frame cached)) {
-                if (_prepare?.Status == DispatcherOperationStatus.Pending) _prepare.Abort();
-                _prepare = null;
+                CancelPreparation();
                 _prepared = key;
                 if (!Equals(_wallpaper.Frame, cached)) {
                     _wallpaper.Frame = cached;
@@ -422,27 +453,101 @@ public class GlassSurface : Border {
                 }
                 return;
             }
-            if (_prepare?.Status == DispatcherOperationStatus.Pending) return;
-            // Never nest a RenderTargetBitmap.Render in a material's OnRender or a layout callback.
-            // Use DataBind (> Render) on initial preparation to avoid a 1-frame sharp->blurred flash,
-            // and coalesce resize rebuilds at Background while retaining the previous blurred frame.
+            // 调整窗口时沿用已有的模糊纹理，只更新采样位置；换图和首次进入仍在第一帧前准备。
             bool resizing = _prepared is { } prior && ReferenceEquals(prior.Host, host) &&
-                prior.Radius == key.Radius && prior.Stretch == key.Stretch && prior.Size != key.Size;
-            _prepare = Dispatcher.BeginInvoke(resizing ? DispatcherPriority.Background : DispatcherPriority.DataBind, new Action(() => {
-                _prepare = null;
-                if (!_owner.IsLoaded || !_owner.IsVisible || !_owner.PaintsWallpaper || !_owner.CanUseTransparency || _owner.WallpaperSource is not { } current) return;
-                FrameworkElement currentHost = _owner.WallpaperCoordinateHost;
-                if (currentHost.RenderSize.Width <= 0 || currentHost.RenderSize.Height <= 0) return;
-                double currentRadius = _owner.EffectiveBlurRadius;
-                Stretch currentStretch = _owner.ImageStretch;
-                _wallpaper.Frame = WallpaperBlurCache.GetOrCreate(currentHost, current, currentStretch, currentRadius);
-                _prepared = (currentHost, current, currentHost.RenderSize, currentRadius, currentStretch, VisualTreeHelper.GetDpi(currentHost));
-                _wallpaper.InvalidateVisual();
-            }));
+                ReferenceEquals(prior.Source, source) && prior.Radius == key.Radius &&
+                prior.Stretch == key.Stretch && prior.Size != key.Size;
+            var batch = PreparationBatch.For(host, resizing);
+            if (!ReferenceEquals(batch, _prepare))
+            {
+                CancelPreparation();
+                _prepare = batch;
+            }
+            batch.Queue(this, host.RenderSize);
         }
-        internal void ReleaseWallpaper() {
-            if (_prepare?.Status == DispatcherOperationStatus.Pending) _prepare.Abort();
-            _prepare = null; _prepared = null; _wallpaper.Release();
+
+        private void CancelPreparation()
+        {
+            _prepare?.Remove(this);
+            _prepare = null;
+        }
+
+        private void CompletePreparation()
+        {
+            _prepare = null;
+            if (!_owner.IsLoaded || !_owner.IsVisible || !_owner.PaintsWallpaper ||
+                !_owner.CanUseTransparency || _owner.WallpaperSource is not { } current) return;
+            var host = _owner.WallpaperCoordinateHost;
+            if (host.RenderSize.Width <= 0 || host.RenderSize.Height <= 0) return;
+            var radius = _owner.EffectiveBlurRadius;
+            var stretch = _owner.ImageStretch;
+            _wallpaper.Frame = WallpaperBlurCache.GetOrCreate(host, current, stretch, radius);
+            _prepared = (host, current, host.RenderSize, radius, stretch, VisualTreeHelper.GetDpi(host));
+            _wallpaper.InvalidateVisual();
+        }
+
+        internal void ReleaseWallpaper()
+        {
+            CancelPreparation();
+            _prepared = null;
+            _wallpaper.Release();
+        }
+
+        // 同一壁纸宿主上的卡片共享调度，避免滚动区里每张卡片都派发任务或重启计时器。
+        private sealed class PreparationBatch
+        {
+            private static readonly ConditionalWeakTable<FrameworkElement, PreparationBatch> Initial = new();
+            private static readonly ConditionalWeakTable<FrameworkElement, PreparationBatch> Resize = new();
+            private readonly HashSet<MaterialLayer> _pending = new();
+            private readonly DispatcherTimer? _timer;
+            private DispatcherOperation? _operation;
+            private Size _lastSize;
+
+            internal static PreparationBatch For(FrameworkElement host, bool resizing) => resizing
+                ? Resize.GetValue(host, static _ => new PreparationBatch(true))
+                : Initial.GetValue(host, static _ => new PreparationBatch(false));
+
+            private PreparationBatch(bool resizing)
+            {
+                if (!resizing) return;
+                _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(90) };
+                _timer.Tick += (_, _) => Flush();
+            }
+
+            internal void Queue(MaterialLayer layer, Size size)
+            {
+                _pending.Add(layer);
+                if (_timer is null)
+                {
+                    _operation ??= layer.Dispatcher.InvokeAsync(Flush, DispatcherPriority.DataBind);
+                    return;
+                }
+                if (_timer.IsEnabled && size == _lastSize) return;
+                _lastSize = size;
+                _timer.Stop();
+                _timer.Start();
+            }
+
+            internal void Remove(MaterialLayer layer)
+            {
+                if (!_pending.Remove(layer) || _pending.Count > 0) return;
+                _timer?.Stop();
+                _operation?.Abort();
+                _operation = null;
+            }
+
+            private void Flush()
+            {
+                _timer?.Stop();
+                _operation = null;
+                // 离屏绘制可能引发嵌套布局，处理期间允许其他卡片排队或卸载。
+                var batch = new MaterialLayer[_pending.Count];
+                _pending.CopyTo(batch);
+                _pending.Clear();
+                foreach (var layer in batch)
+                    if (ReferenceEquals(layer._prepare, this) && !_pending.Contains(layer))
+                        layer.CompletePreparation();
+            }
         }
 
         protected override Size MeasureOverride(Size availableSize) {

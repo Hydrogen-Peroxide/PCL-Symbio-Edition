@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PCL.Core.App.Essentials;
@@ -32,16 +33,36 @@ internal static class UiThreadProbe
 
     internal static bool IsRunning => started;
 
-    internal static void Start()
+    internal static void Attach(Window window)
+    {
+        // 切到经典界面时现代窗口仍留在同一调度器上，不能让它继续驱动渲染。
+        void SyncVisibility()
+        {
+            if (window.IsVisible && window.WindowState != WindowState.Minimized) Start();
+            else Stop();
+        }
+
+        window.IsVisibleChanged += (_, _) => SyncVisibility();
+        window.StateChanged += (_, _) => SyncVisibility();
+        window.Closed += (_, _) => Stop();
+        SyncVisibility();
+    }
+
+    private static void Start()
     {
         if (started) return;
+        // 隐藏前的半个采样周期和后台停留时间不能计入新窗口的帧率。
+        frames = longFrames = 0;
+        frameTotalMs = maxFrameMs = 0;
+        lastFrameTicks = 0;
+        windowStartTicks = Environment.TickCount64;
+        Interlocked.Exchange(ref queued, 0);
+        Interlocked.Exchange(ref peakQueued, 0);
         dispatcher = Dispatcher.CurrentDispatcher;
         dispatcher.Hooks.OperationPosted += OnOperationPosted;
         dispatcher.Hooks.OperationCompleted += OnOperationCompleted;
         CompositionTarget.Rendering += OnRendering;
 
-        windowStartTicks = Environment.TickCount64;
-        lastFrameTicks = 0;
         timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(5) };
         timer.Tick += (_, _) => Flush();
         timer.Start();
@@ -49,7 +70,7 @@ internal static class UiThreadProbe
         ModBase.Log("[Perf] UI 线程探针已启动（窗口 5s）", ModBase.LogLevel.Normal);
     }
 
-    internal static void Stop()
+    private static void Stop()
     {
         if (!started) return;
         started = false;
@@ -62,6 +83,7 @@ internal static class UiThreadProbe
         CompositionTarget.Rendering -= OnRendering;
         timer?.Stop();
         timer = null;
+        dispatcher = null;
     }
 
     private static void OnOperationPosted(object? sender, DispatcherHookEventArgs e)

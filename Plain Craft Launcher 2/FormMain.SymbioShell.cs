@@ -21,7 +21,6 @@ public partial class FormMain
     private ContentControl? customHomepageHost;
     private bool shellAccountPageOpen;
     private bool IsShellHome => (pageCurrent.page is PageType.Launch or PageType.Bedrock) && !shellAccountPageOpen;
-    private ImageSource? shellWallpaper;
     private SymbioShellState shellState = new();
 
     /// <summary>RefreshShell 的合并标记：1 表示本帧已排过一次刷新。</summary>
@@ -369,7 +368,7 @@ public partial class FormMain
             InstanceDescription = instance.Description,
             InstanceIcon = instance.Icon,
             CanLaunch = launch.CanLaunch,
-            LaunchText = isBedrock ? "启动基岩版" : launch.Text,
+            LaunchText = launch.Text,
             IsLaunching = launch.IsLaunching,
             CanCancelLaunch = launch.CanCancel,
             LaunchStatus = launch.Status,
@@ -403,16 +402,18 @@ public partial class FormMain
     {
         if (shell is not { } view) return;
         var launch = ResolveShellLaunch(shellState.IsBedrock);
+        if (launch.CanLaunch == shellState.CanLaunch && launch.IsLaunching == shellState.IsLaunching &&
+            launch.CanCancel == shellState.CanCancelLaunch && launch.Text == shellState.LaunchText &&
+            launch.Status == shellState.LaunchStatus && launch.Progress == shellState.LaunchProgress) return;
         var next = shellState with
         {
             CanLaunch = launch.CanLaunch,
-            LaunchText = shellState.IsBedrock ? "启动基岩版" : launch.Text,
+            LaunchText = launch.Text,
             IsLaunching = launch.IsLaunching,
             CanCancelLaunch = launch.CanCancel,
             LaunchStatus = launch.Status,
             LaunchProgress = launch.Progress
         };
-        if (next == shellState) return;
         shellState = next;
         view.SetState(shellState);
     }
@@ -469,7 +470,8 @@ public partial class FormMain
             ? brush.ImageSource
             : null;
         var isVideo = ImgBack.Visibility == Visibility.Visible && VideoBack.Source is not null;
-        ImgBack.Opacity = userWallpaper is null && isVideo ? Config.Preference.Background.WallpaperOpacity / 1000d : 0;
+        var videoOpacity = userWallpaper is null && isVideo ? Config.Preference.Background.WallpaperOpacity / 1000d : 0;
+        if (ImgBack.Opacity != videoOpacity) ImgBack.Opacity = videoOpacity;
 
         ImageSource? backdrop = userWallpaper;
         var opacity = userWallpaper is null ? 1 : Config.Preference.Background.WallpaperOpacity / 1000d;
@@ -478,7 +480,6 @@ public partial class FormMain
 
         // Frosted glass is the shell's base material (LF-style), not tied to PCL's old "advanced material" switch.
         // Windows "transparency effects off" and high contrast still fall back to solid surfaces inside GlassMaterial.
-        shellWallpaper = backdrop;
         view.SetBackdrop(backdrop, opacity, !Config.Preference.LowUsageMode);
     }
 
@@ -521,10 +522,16 @@ public partial class FormMain
         }
 
         var instance = ModInstanceList.McMcInstanceSelected;
-        var saved = States.Game.SelectedInstance;
-        if (instance is null && !string.IsNullOrWhiteSpace(saved) && !string.IsNullOrWhiteSpace(ModFolder.mcFolderSelected))
+        if (instance is null)
+        {
+            var saved = States.Game.SelectedInstance;
+            if (string.IsNullOrWhiteSpace(saved) || string.IsNullOrWhiteSpace(ModFolder.mcFolderSelected))
+                return (false, "选择实例", "还没有选中实例", null);
+
+            // 后台检查完成时会推送实例详情，期间只显示名称，避免重复读取同一个实例。
             instance = new McInstance(saved);
-        if (instance is null) return (false, "选择实例", "还没有选中实例", null);
+            if (!JavaLaunchSession.Ready) return (true, instance.Name, string.Empty, null);
+        }
         if (!instance.IsLoaded)
         {
             try

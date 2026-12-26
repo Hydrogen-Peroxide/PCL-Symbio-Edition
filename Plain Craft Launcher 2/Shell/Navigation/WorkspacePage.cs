@@ -173,31 +173,25 @@ public class WorkspacePage : AdornerDecorator
 
     private void TriggerEnterAnimation(params FrameworkElement[] elements)
     {
-        var realElements = elements.Where(e => e is not null).ToList();
-        foreach (var element in realElements)
+        var animated = new List<UIElement>();
+        foreach (var element in elements)
         {
-            element.Visibility = Visibility.Visible; // 页面均处于默认的隐藏状态
-            SymbioMotion.Reset(element); // stop an exit that may still be running and restore full opacity
+            if (element is null) continue;
+            element.Visibility = Visibility.Visible;
+            SymbioMotion.Reset(element);
             element.Opacity = 1d;
+            VisitControls(element, Prepare, includeCollapsed: true);
         }
 
-        var animated = new List<UIElement>();
-        foreach (var element in realElements)
+        void Prepare(FrameworkElement control, bool visible)
         {
-            foreach (var control in GetAllAnimControls(element, true))
-            {
-                // 还原被隐藏的卡片的消失动画
-                control.IsHitTestVisible = true;
-                control.Opacity = 1d;
-                if (control.RenderTransform is TranslateTransform)
-                    control.RenderTransform = null;
-            }
-
-            foreach (var control in GetAllAnimControls(element))
-                if (control is ProminentAction extraButton)
-                    extraButton.Show = true;
-                else
-                    animated.Add(control);
+            // 切回缓存页时，折叠项也要清除离场状态，但不能参与本次进场。
+            if (!control.IsHitTestVisible) control.IsHitTestVisible = true;
+            if (control.Opacity != 1d) control.Opacity = 1d;
+            if (control.RenderTransform is TranslateTransform) control.RenderTransform = null;
+            if (!visible) return;
+            if (control is ProminentAction extraButton) extraButton.Show = true;
+            else animated.Add(control);
         }
 
         SymbioMotion.Stagger(animated);
@@ -239,32 +233,30 @@ public class WorkspacePage : AdornerDecorator
     internal IEnumerable<FrameworkElement> GetAllAnimControls(FrameworkElement element, bool ignoreInvisibility = false)
     {
         var allControls = new List<FrameworkElement>();
-        _GetAllAnimControls(element, ref allControls, ignoreInvisibility);
-        return allControls.Except(disabledPageAnimControls);
+        VisitControls(element, (control, _) => allControls.Add(control), ignoreInvisibility);
+        return allControls;
     }
 
-    private void _GetAllAnimControls(FrameworkElement element, ref List<FrameworkElement> allControls,
-        bool ignoreInvisibility)
+    private void VisitControls(FrameworkElement element, Action<FrameworkElement, bool> visit,
+        bool includeCollapsed, bool visible = true)
     {
-        if (!ignoreInvisibility && element.Visibility == Visibility.Collapsed)
-            return;
-        if (element is WorkspaceCard || element is SymbioNotice || element is ProminentAction || element is TextBlock ||
-            element is SymbioButton || element is ShellStylePicker)
+        visible &= element.Visibility != Visibility.Collapsed;
+        if (!includeCollapsed && !visible) return;
+
+        if (element is WorkspaceCard or SymbioNotice or ProminentAction or TextBlock or SymbioButton or ShellStylePicker)
         {
-            allControls.Add(element);
+            if (!disabledPageAnimControls.Contains(element)) visit(element, visible);
         }
-        else if (element is ContentControl)
+        else if (element is ContentControl { Content: FrameworkElement content })
         {
-                var content = ((ContentControl)element).Content;
-                if (content is FrameworkElement)
-                    _GetAllAnimControls((FrameworkElement)content, ref allControls, ignoreInvisibility);
+            VisitControls(content, visit, includeCollapsed, visible);
         }
-        else if (element is Panel)
+        else if (element is Panel panel)
         {
-            foreach (var Element2 in ((Panel)element).Children)
-                if (Element2 is FrameworkElement)
-                    _GetAllAnimControls((FrameworkElement)Element2, ref allControls, ignoreInvisibility);
+            var children = panel.Children;
+            for (int i = 0; i < children.Count; i++)
+                if (children[i] is FrameworkElement child)
+                    VisitControls(child, visit, includeCollapsed, visible);
         }
     }
-
 }

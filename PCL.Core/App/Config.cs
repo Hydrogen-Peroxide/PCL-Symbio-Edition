@@ -212,9 +212,9 @@ public static partial class Config
 
         /// <summary>
         /// UI 线程性能探针：每 5 秒往日志写一行 [Perf] 统计（帧率/最长帧/卡帧数/Dispatcher 队列峰值）。
-        /// 默认开启以便收集基线；复测完成后可以关掉，关闭时零开销。
+        /// 持续订阅渲染回调会让静止窗口也保持逐帧唤醒，仅在需要采样时显式开启。
         /// </summary>
-        [ConfigItem<bool>("UiPerfProbe", true, ConfigSource.Local)]
+        [ConfigItem<bool>("UiPerfProbe", false, ConfigSource.Local)]
         public partial bool EnablePerfProbe { get; set; }
 
         /// <summary>

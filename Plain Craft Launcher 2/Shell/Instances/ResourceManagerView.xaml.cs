@@ -571,10 +571,10 @@ public partial class ResourceManagerView : IRefreshable
             // 显示结果
             ModBase.RunInUi(() =>
             {
-                Filter = FilterType.All;
+                SetSortMethod(SortMethod.CompName, sortNow: false);
                 SearchBox.Text = ""; // 这会触发结果刷新，所以需要在 ModItems 更新之后，详见 #3124 的视频
-                RefreshUI();
-                SetSortMethod(SortMethod.CompName);
+                if (Filter == FilterType.All) RefreshUI();
+                else Filter = FilterType.All;
             });
         }
         catch (Exception ex)
@@ -722,8 +722,18 @@ public partial class ResourceManagerView : IRefreshable
     {
         if (PanList is null)
             return;
-        var showingMods = (IsSearching ? searchResult : modItems.Values.Select(i => i.Entry))
-            .Where(m => CanPassFilter(m)).ToList();
+        var source = IsSearching ? searchResult : modItems.Values.Select(i => i.Entry);
+        // 同一次筛选只建立一次重复项索引，避免每行都重新遍历全部模组。
+        HashSet<string>? duplicates = null;
+        if (Filter == FilterType.Duplicate)
+        {
+            var seen = new HashSet<string>();
+            duplicates = new HashSet<string>();
+            foreach (var entry in source)
+                if (entry.Comp is { } project && !seen.Add(project.Id ?? ""))
+                    duplicates.Add(project.Id ?? "");
+        }
+        var showingMods = source.Where(m => CanPassFilter(m, duplicates)).ToList();
 
         // 对显示的资源进行排序，确保文件夹置顶
         if (showingMods.Any())
@@ -732,7 +742,8 @@ public partial class ResourceManagerView : IRefreshable
             showingMods.Sort((a, b) => sortMethod(a, b));
         }
 
-        // 重新列出列表
+        // 已经逐项访问当前结果，顺便保留可见的选择，避免为每个选中项再拼接整表路径。
+        var retainedSelection = new HashSet<string>();
         ModAnimation.AniBeginControl();
         if (showingMods.Any())
         {
@@ -740,18 +751,17 @@ public partial class ResourceManagerView : IRefreshable
             PanList.Children.Clear();
             foreach (var TargetMod in showingMods)
             {
-                if (!modItems.ContainsKey(TargetMod.RawPath))
-                    continue;
-                var item = modItems[TargetMod.RawPath];
-
-                // 确保元素没有父容器，避免重复添加异常
+                var path = TargetMod.RawPath;
+                if (!modItems.TryGetValue(path, out var item)) continue;
                 if (item.Parent is not null) ((Panel)item.Parent).Children.Remove(item);
 
-                ModStyle.MinecraftFormatter.SetColorfulTextLab(item.LabTitle.Text, item.LabTitle,
-                    ThemeService.IsDarkMode);
-                ModStyle.MinecraftFormatter.SetColorfulTextLab(item.LabInfo.Text, item.LabInfo,
-                    ThemeService.IsDarkMode);
-                item.Checked = selectedMods.Contains(TargetMod.RawPath); // 更新选中状态
+                // 新建行的标题与描述由异步刷新填充，空白占位不需要创建文本 Run。
+                if (!string.IsNullOrEmpty(item.LabTitle.Text))
+                    ModStyle.MinecraftFormatter.SetColorfulTextLab(item.LabTitle.Text, item.LabTitle, ThemeService.IsDarkMode);
+                if (!string.IsNullOrEmpty(item.LabInfo.Text))
+                    ModStyle.MinecraftFormatter.SetColorfulTextLab(item.LabInfo.Text, item.LabInfo, ThemeService.IsDarkMode);
+                item.Checked = selectedMods.Contains(path);
+                if (item.Checked) retainedSelection.Add(path);
                 PanList.Children.Add(item);
             }
         }
@@ -761,8 +771,7 @@ public partial class ResourceManagerView : IRefreshable
         }
 
         ModAnimation.AniEndControl();
-        selectedMods =
-            new HashSet<string>(selectedMods.Where(m => showingMods.Any(s => (s.RawPath ?? "") == (m ?? ""))));
+        selectedMods = retainedSelection;
         RefreshBars();
     }
 
@@ -1428,7 +1437,7 @@ public partial class ResourceManagerView : IRefreshable
         foreach (var Item in modItems.Values)
         {
             // #4992，Mod 从过滤器看可能不应在列表中，但因为刚切换状态所以依然保留在列表中，所以应该从列表 UI 判断，而非从过滤器判断
-            var shouldSelected = value && PanList.Children.Contains(Item);
+            var shouldSelected = value && ReferenceEquals(Item.Parent, PanList);
             Item.Checked = shouldSelected;
             if (shouldSelected)
                 selectedMods.Add(Item.Entry.RawPath);
@@ -1526,7 +1535,7 @@ public partial class ResourceManagerView : IRefreshable
     /// <summary>
     ///     检查该 Mod 项是否符合当前筛选的类别。
     /// </summary>
-    private bool CanPassFilter(ModLocalComp.LocalCompFile checkingMod)
+    private bool CanPassFilter(ModLocalComp.LocalCompFile checkingMod, HashSet<string>? duplicates)
     {
         switch (Filter)
         {
@@ -1552,12 +1561,7 @@ public partial class ResourceManagerView : IRefreshable
             }
             case FilterType.Duplicate:
             {
-                var itemSource = IsSearching
-                    ? searchResult
-                    : ModLocalComp.compResourceListLoader.output ?? new List<ModLocalComp.LocalCompFile>();
-                return itemSource is not null && itemSource.Where(m =>
-                    checkingMod.Comp is not null && m.Comp is not null &&
-                    (checkingMod.Comp.Id ?? "") == (m.Comp.Id ?? "")).Skip(1).Any();
+                return checkingMod.Comp is { } project && duplicates?.Contains(project.Id ?? "") == true;
             }
 
             default:
@@ -1570,9 +1574,8 @@ public partial class ResourceManagerView : IRefreshable
     // 点击筛选项触发的改变
     private void ChangeFilter(SymbioSegment sender, bool raiseByMouse)
     {
+        // Filter 的 setter 已按当前排序方式刷新，重复挂载会导致所有可见行再次加载。
         Filter = (FilterType)Convert.ToInt32(sender.Tag);
-        RefreshUI();
-        DoSort();
     }
 
     #endregion
@@ -1581,12 +1584,11 @@ public partial class ResourceManagerView : IRefreshable
 
     private SortMethod currentSortMethod = SortMethod.CompName;
 
-    private void SetSortMethod(SortMethod target)
+    private void SetSortMethod(SortMethod target, bool sortNow = true)
     {
         currentSortMethod = target;
         BtnSort.Text = Lang.Text("Instance.Resource.Sort.Text", GetSortName(target));
-        // RefreshUI()
-        DoSort();
+        if (sortNow) DoSort();
     }
 
     private enum SortMethod
@@ -1743,7 +1745,8 @@ public partial class ResourceManagerView : IRefreshable
                     // 如果都是文件，则按标签数量排序（标签多的在前）
                     if (!a.IsFolder && !b.IsFolder)
                     {
-                        // 安全检查，确保Comp不为空
+                        // 与手动排序保持一致，未获取到标签信息的文件排到末尾。
+                        if ((a.Comp is null) != (b.Comp is null)) return a.Comp is null ? 1 : -1;
                         var aTagCount = a.Comp?.Tags?.Count ?? 0;
                         var bTagCount = b.Comp?.Tags?.Count ?? 0;
                         return bTagCount.CompareTo(aTagCount);
@@ -2971,6 +2974,7 @@ public partial class ResourceManagerView : IRefreshable
     public void SearchRun(object sender, EventArgs e)
     {
         var curToken = new CancellationTokenSource();
+        var token = curToken.Token;
         var oldToken = Interlocked.Exchange(ref _cancelToken, curToken);
         oldToken?.Cancel();
         oldToken?.Dispose();
@@ -2980,19 +2984,20 @@ public partial class ResourceManagerView : IRefreshable
         {
             try
             {
-                var token = curToken.Token;
                 await Task.Delay(350, token);
                 if (token.IsCancellationRequested) return;
                 if (IsSearching)
                 {
                     var searchText = SearchBox.Text;
-                    searchResult = await Task.Run(() => GetSearchResult(searchText), token);
+                    var result = await Task.Run(() => GetSearchResult(searchText, token), token);
+                    if (token.IsCancellationRequested) return;
+                    searchResult = result;
                 }
 
                 if (token.IsCancellationRequested) return;
                 RefreshUI();
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
             }
             catch (Exception ex)
@@ -3002,12 +3007,13 @@ public partial class ResourceManagerView : IRefreshable
         }));
     }
 
-    private List<ModLocalComp.LocalCompFile> GetSearchResult(string query)
+    private List<ModLocalComp.LocalCompFile> GetSearchResult(string query, CancellationToken token)
     {
         // 构造请求
         var queryList = new List<ModBase.SearchEntry<ModLocalComp.LocalCompFile>>();
         foreach (var Entry in ModLocalComp.compResourceListLoader.output.AsReadOnly())
         {
+            token.ThrowIfCancellationRequested();
             var searchSource = new List<ModBase.SearchSource>();
             searchSource.Add(new ModBase.SearchSource(Entry.Name, 1d));
             searchSource.Add(new ModBase.SearchSource(Entry.FileName, 1d));

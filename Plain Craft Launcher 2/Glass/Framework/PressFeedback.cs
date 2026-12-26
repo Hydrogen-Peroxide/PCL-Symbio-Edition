@@ -32,7 +32,7 @@ public static class PressFeedback {
         private readonly Transform _previousTransform;
         private readonly TransformGroup _group;
         private readonly ScaleTransform _scale = new(1, 1);
-        private readonly SpringMotion _motion;
+        private SpringMotion? _motion;
         private bool _pointerDown;
 
         internal State(ButtonBase button) {
@@ -43,7 +43,6 @@ public static class PressFeedback {
             _group.Children.Add(_scale);
             button.SetCurrentValue(UIElement.RenderTransformProperty, _group);
             UpdateScaleOrigin();
-            _motion = new SpringMotion(button, 1, value => _scale.ScaleX = _scale.ScaleY = value, MotionTokens.Press);
             button.PreviewMouseLeftButtonDown += OnMouseDown;
             button.PreviewMouseLeftButtonUp += OnMouseUp;
             button.LostMouseCapture += OnLostCapture;
@@ -55,7 +54,7 @@ public static class PressFeedback {
         }
 
         public void Dispose() {
-            _motion.Dispose();
+            _motion?.Dispose();
             _button.PreviewMouseLeftButtonDown -= OnMouseDown;
             _button.PreviewMouseLeftButtonUp -= OnMouseUp;
             _button.LostMouseCapture -= OnLostCapture;
@@ -71,6 +70,8 @@ public static class PressFeedback {
         private void OnMouseDown(object sender, MouseButtonEventArgs arguments) {
             if (!_button.IsEnabled || arguments.ChangedButton != MouseButton.Left) return;
             _pointerDown = true;
+            // 列表中多数按钮不会被按下，不在页面构造时为每个按钮分配弹簧和事件处理器。
+            _motion ??= new SpringMotion(_button, 1, value => _scale.ScaleX = _scale.ScaleY = value, MotionTokens.Press);
             _motion.Retarget(MotionTokens.PressedScale);
         }
 
@@ -79,10 +80,10 @@ public static class PressFeedback {
         }
 
         private void OnLostCapture(object sender, MouseEventArgs arguments) => Release();
-        private void OnMouseLeave(object sender, MouseEventArgs arguments) => _motion.Retarget(1);
+        private void OnMouseLeave(object sender, MouseEventArgs arguments) => _motion?.Retarget(1);
         private void OnMouseEnter(object sender, MouseEventArgs arguments) {
             if (_pointerDown && _button.IsMouseCaptured && Mouse.LeftButton == MouseButtonState.Pressed)
-                _motion.Retarget(MotionTokens.PressedScale);
+                _motion?.Retarget(MotionTokens.PressedScale);
         }
         private void OnEnabledChanged(object sender, DependencyPropertyChangedEventArgs arguments) {
             if (!(bool)arguments.NewValue) Release();
@@ -93,7 +94,7 @@ public static class PressFeedback {
             _scale.CenterX = _button.ActualWidth * (.5 - _button.RenderTransformOrigin.X);
             _scale.CenterY = _button.ActualHeight * (.5 - _button.RenderTransformOrigin.Y);
         }
-        private void OnUnloaded(object sender, RoutedEventArgs arguments) { _pointerDown = false; _motion.Snap(1); }
-        private void Release() { _pointerDown = false; _motion.Retarget(1); }
+        private void OnUnloaded(object sender, RoutedEventArgs arguments) { _pointerDown = false; _motion?.Snap(1); }
+        private void Release() { _pointerDown = false; _motion?.Retarget(1); }
     }
 }

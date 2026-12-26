@@ -45,7 +45,6 @@ public partial class SymbioShell : UserControl
     private readonly GuideStep[] _guideSteps;
 
     private SymbioShellState _state = new();
-    private bool _stateApplied;
     private bool _labelPlaced;
     private Point _dockPointer;
     private Button? _hoveredDockButton;
@@ -399,8 +398,10 @@ public partial class SymbioShell : UserControl
 
     public void SetHostedPageHeader(UIElement? header)
     {
-        if (!ReferenceEquals(HostedPageHeader.Content, header)) HostedPageHeader.Content = header;
-        HostedPageHeader.Visibility = header is null ? Visibility.Collapsed : Visibility.Visible;
+        var visibility = header is null ? Visibility.Collapsed : Visibility.Visible;
+        if (ReferenceEquals(HostedPageHeader.Content, header) && HostedPageHeader.Visibility == visibility) return;
+        HostedPageHeader.Content = header;
+        HostedPageHeader.Visibility = visibility;
         UpdateSheetHeaderLayout();
     }
 
@@ -425,20 +426,31 @@ public partial class SymbioShell : UserControl
         ScheduleLayout();
     }
 
-    /// <summary>Supplies the image the stage shows and the acrylic surfaces sample.</summary>
+    private bool? _materialEnabled;
+    private Color? _fallbackColor;
+
     public void SetBackdrop(ImageSource? wallpaper, double opacity, bool materialEnabled)
     {
+        // 壁纸属性会由整个工作台继承，单独调透明度时也无需重新下发采样源。
+        opacity = Math.Clamp(opacity, 0, 1);
+        if (WallpaperImage.Opacity != opacity) WallpaperImage.Opacity = opacity;
+        if (_materialEnabled == materialEnabled && ReferenceEquals(WallpaperImage.Source, wallpaper)) return;
+
+        _materialEnabled = materialEnabled;
         WallpaperImage.Source = wallpaper;
-        WallpaperImage.Opacity = Math.Clamp(opacity, 0, 1);
         WallpaperImage.Visibility = wallpaper is null ? Visibility.Collapsed : Visibility.Visible;
         GlassMaterial.SetIsEnabled(ShellRoot, materialEnabled && wallpaper is not null);
         GlassMaterial.SetWallpaperSource(ShellRoot, materialEnabled ? wallpaper : null);
         GlassMaterial.SetWallpaperHost(ShellRoot, !materialEnabled || wallpaper is null ? null : WallpaperImage);
-        if (!materialEnabled) PCLLF.Wpf.Glass.WallpaperBlurCache.Release(WallpaperImage);
+        if (!materialEnabled) WallpaperBlurCache.Release(WallpaperImage);
     }
 
-    /// <summary>Acrylic fallback colour used when transparency is unavailable or turned off.</summary>
-    public void SetMaterialFallback(Color color) => GlassMaterial.SetFallbackColor(ShellRoot, color);
+    public void SetMaterialFallback(Color color)
+    {
+        if (_fallbackColor == color) return;
+        _fallbackColor = color;
+        GlassMaterial.SetFallbackColor(ShellRoot, color);
+    }
 
     #endregion
 
@@ -447,101 +459,127 @@ public partial class SymbioShell : UserControl
     public void SetState(SymbioShellState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        // 进度变化不影响账号、导航或侧栏布局，避免每次进度回调都重新布置整个窗口。
-        if (_stateApplied && state.IsLaunching && _state.IsLaunching &&
-            state == (_state with { LaunchStatus = state.LaunchStatus, LaunchProgress = state.LaunchProgress }))
-        {
-            _state = state;
-            UpdateLaunchProgress(state);
-            return;
-        }
         ApplyState(state, false);
     }
 
-    private void UpdateLaunchProgress(SymbioShellState state)
+    private void UpdateLaunchProgress(SymbioShellState state, SymbioShellState previous, bool initial)
     {
-        LaunchStatusText.Text = state.LaunchStatus;
-        LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
+        if (initial || previous.LaunchStatus != state.LaunchStatus) LaunchStatusText.Text = state.LaunchStatus;
+        if (initial || previous.IsLaunching != state.IsLaunching)
+            LaunchProgressPanel.Visibility = state.IsLaunching ? Visibility.Visible : Visibility.Collapsed;
+        if (initial || previous.IsLaunching != state.IsLaunching || previous.LaunchProgress.HasValue != state.LaunchProgress.HasValue)
+            LaunchProgressBar.IsIndeterminate = state.IsLaunching && state.LaunchProgress is null;
+        if (!initial && previous.LaunchProgress == state.LaunchProgress) return;
+
         LaunchProgressBar.Value = Math.Clamp(state.LaunchProgress ?? 0, 0, 1);
-        LaunchPercentText.Text = state.LaunchProgress is { } progress ? $"{Math.Round(progress * 100)}%" : string.Empty;
+        static double? Percent(double? progress) => progress.HasValue ? Math.Round(progress.Value * 100) : null;
+        var percent = Percent(state.LaunchProgress);
+        if (initial || percent != Percent(previous.LaunchProgress))
+            LaunchPercentText.Text = percent is { } value ? $"{value}%" : string.Empty;
     }
 
     private void ApplyState(SymbioShellState state, bool initial)
     {
         var previous = _state;
         _state = state;
-        var snap = initial || ShouldSnap || !_stateApplied;
+        var pageChanged = initial || previous.Destination != state.Destination;
+        var editionChanged = initial || previous.IsBedrock != state.IsBedrock;
+        var homeChanged = initial || previous.IsHome != state.IsHome;
+        var identityChanged = editionChanged || previous.AccountIdentity != state.AccountIdentity;
+        var snap = initial || ((homeChanged || identityChanged) && ShouldSnap);
 
-        if (initial || previous.IsHome != state.IsHome)
+        // 切换子页时不重置正在运行的进场动画，也不重建无关的动态资源引用。
+        if (homeChanged)
+        {
             _sheetMotion.Retarget(state.IsHome ? 0 : 1, snap);
-        ApplySheet(_sheetMotion.Value);
-
-        // 让启动卡片沿着所选版本的方向进场。
-        if (!initial && previous.IsBedrock != state.IsBedrock && !snap && state.IsHome)
-        {
-            _heroMotion.Snap(state.IsBedrock ? 1 : -1);
-            _heroMotion.Retarget(0);
+            ApplySheet(_sheetMotion.Value);
         }
-        SetForeground(JavaButton, state.IsBedrock ? "SyTextSecondary" : "SyText");
-        SetForeground(BedrockButton, state.IsBedrock ? "SyText" : "SyTextSecondary");
-        JavaText.FontWeight = state.IsBedrock ? FontWeights.Normal : FontWeights.SemiBold;
-        BedrockText.FontWeight = state.IsBedrock ? FontWeights.SemiBold : FontWeights.Normal;
-        EditionBadgeText.Text = state.IsBedrock ? "基岩版" : "Java 版";
-
-        // Account
-        var accountName = string.IsNullOrWhiteSpace(state.AccountName) ? "未登录" : state.AccountName;
-        AccountNameText.Text = accountName;
-        AccountDetailText.Text = state.AccountDetail;
-        AccountDetailText.Visibility = string.IsNullOrWhiteSpace(state.AccountDetail) ? Visibility.Collapsed : Visibility.Visible;
-        if (snap) _accountFlip.Snap(1);
-        else if (previous.AccountIdentity != state.AccountIdentity || previous.IsBedrock != state.IsBedrock)
+        if (editionChanged)
         {
-            _accountFlipFrom = AccountFaceScale.ScaleX;
-            _accountFlip.Snap(0);
-            _accountFlip.Retarget(1);
-        }
-        else ApplyAccountFace(_accountFlip.Value);
-        AutomationProperties.SetName(AccountChip, $"当前账号：{accountName}");
-        AccountChip.ToolTip = "切换账号";
-
-        // Launch card
-        InstanceNameText.Text = string.IsNullOrWhiteSpace(state.InstanceName) ? "选择实例" : state.InstanceName;
-        InstanceNameText.ToolTip = InstanceNameText.Text;
-        InstanceDescriptionText.Text = state.InstanceDescription;
-        InstanceDescriptionText.Visibility = string.IsNullOrWhiteSpace(state.InstanceDescription) ? Visibility.Collapsed : Visibility.Visible;
-        InstanceImage.Source = state.InstanceIcon ?? FallbackInstanceIcon();
-        InstanceSettingsButton.IsEnabled = state.HasInstance && !state.IsLaunching;
-        SelectInstanceButton.IsEnabled = !state.IsLaunching;
-
-        var canCancel = state.IsLaunching && state.CanCancelLaunch;
-        LaunchButton.IsEnabled = canCancel || (!state.IsLaunching && state.CanLaunch);
-        LaunchButtonText.Text = canCancel ? "取消启动"
-            : state.IsLaunching ? "正在启动"
-            : string.IsNullOrWhiteSpace(state.LaunchText) ? "启动游戏" : state.LaunchText;
-        LaunchIcon.Icon = canCancel ? "lucide/x" : "lucide/play";
-        AutomationProperties.SetName(LaunchButton, LaunchButtonText.Text);
-
-        LaunchProgressPanel.Visibility = state.IsLaunching ? Visibility.Visible : Visibility.Collapsed;
-        UpdateLaunchProgress(state);
-
-        // Page header and sidebar
-        BackButton.Visibility = state.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
-        PageTitleText.Text = state.PageTitle;
-        PageTitleText.Visibility = string.IsNullOrWhiteSpace(state.PageTitle) ? Visibility.Collapsed : Visibility.Visible;
-        var showSidebar = state.ShowSidebar && state.SidebarWidth > 1;
-        SidebarHost.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
-        SidebarHost.Width = showSidebar ? state.SidebarWidth : double.NaN;
-        UpdateSheetHeaderLayout();
-
-        // Dock
-        for (var i = 0; i < _dockButtons.Length; i++)
-        {
-            var selected = i == (int)state.Destination;
-            AutomationProperties.SetItemStatus(_dockButtons[i], selected ? "当前页面" : string.Empty);
+            if (!snap && state.IsHome)
+            {
+                _heroMotion.Snap(state.IsBedrock ? 1 : -1);
+                _heroMotion.Retarget(0);
+            }
+            SetForeground(JavaButton, state.IsBedrock ? "SyTextSecondary" : "SyText");
+            SetForeground(BedrockButton, state.IsBedrock ? "SyText" : "SyTextSecondary");
+            JavaText.FontWeight = state.IsBedrock ? FontWeights.Normal : FontWeights.SemiBold;
+            BedrockText.FontWeight = state.IsBedrock ? FontWeights.SemiBold : FontWeights.Normal;
+            EditionBadgeText.Text = state.IsBedrock ? "基岩版" : "Java 版";
         }
 
-        _stateApplied = true;
-        ScheduleLayout();
+        if (initial || previous.AccountName != state.AccountName || previous.AccountDetail != state.AccountDetail)
+        {
+            var accountName = string.IsNullOrWhiteSpace(state.AccountName) ? "未登录" : state.AccountName;
+            AccountNameText.Text = accountName;
+            AccountDetailText.Text = state.AccountDetail;
+            AccountDetailText.Visibility = string.IsNullOrWhiteSpace(state.AccountDetail) ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(AccountChip, $"当前账号：{accountName}");
+            AccountChip.ToolTip = "切换账号";
+        }
+        if (identityChanged)
+        {
+            if (snap) _accountFlip.Snap(1);
+            else
+            {
+                _accountFlipFrom = AccountFaceScale.ScaleX;
+                _accountFlip.Snap(0);
+                _accountFlip.Retarget(1);
+            }
+        }
+        else if (!ReferenceEquals(previous.AccountAvatar, state.AccountAvatar)) ApplyAccountFace(_accountFlip.Value);
+
+        if (initial || previous.InstanceName != state.InstanceName || previous.InstanceDescription != state.InstanceDescription)
+        {
+            InstanceNameText.Text = string.IsNullOrWhiteSpace(state.InstanceName) ? "选择实例" : state.InstanceName;
+            InstanceNameText.ToolTip = InstanceNameText.Text;
+            InstanceDescriptionText.Text = state.InstanceDescription;
+            InstanceDescriptionText.Visibility = string.IsNullOrWhiteSpace(state.InstanceDescription) ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (initial || !ReferenceEquals(previous.InstanceIcon, state.InstanceIcon))
+            InstanceImage.Source = state.InstanceIcon ?? FallbackInstanceIcon();
+        if (initial || previous.IsLaunching != state.IsLaunching || previous.HasInstance != state.HasInstance)
+        {
+            InstanceSettingsButton.IsEnabled = state.HasInstance && !state.IsLaunching;
+            SelectInstanceButton.IsEnabled = !state.IsLaunching;
+        }
+        if (initial || previous.IsLaunching != state.IsLaunching || previous.CanCancelLaunch != state.CanCancelLaunch ||
+            previous.CanLaunch != state.CanLaunch || previous.LaunchText != state.LaunchText)
+        {
+            var canCancel = state.IsLaunching && state.CanCancelLaunch;
+            LaunchButton.IsEnabled = canCancel || (!state.IsLaunching && state.CanLaunch);
+            LaunchButtonText.Text = canCancel ? "取消启动"
+                : state.IsLaunching ? "正在启动"
+                : string.IsNullOrWhiteSpace(state.LaunchText) ? "启动游戏" : state.LaunchText;
+            LaunchIcon.Icon = canCancel ? "lucide/x" : "lucide/play";
+            AutomationProperties.SetName(LaunchButton, LaunchButtonText.Text);
+        }
+        UpdateLaunchProgress(state, previous, initial);
+
+        if (initial || previous.CanGoBack != state.CanGoBack)
+            BackButton.Visibility = state.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
+        if (initial || previous.PageTitle != state.PageTitle)
+        {
+            PageTitleText.Text = state.PageTitle;
+            PageTitleText.Visibility = string.IsNullOrWhiteSpace(state.PageTitle) ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (pageChanged || previous.ShowSidebar != state.ShowSidebar || previous.SidebarWidth != state.SidebarWidth)
+        {
+            var showSidebar = state.ShowSidebar && state.SidebarWidth > 1;
+            SidebarHost.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
+            SidebarHost.Width = showSidebar ? state.SidebarWidth : double.NaN;
+            UpdateSheetHeaderLayout();
+        }
+
+        if (pageChanged)
+        {
+            for (var i = 0; i < _dockButtons.Length; i++)
+            {
+                var selected = i == (int)state.Destination;
+                AutomationProperties.SetItemStatus(_dockButtons[i], selected ? "当前页面" : string.Empty);
+            }
+        }
+        if (homeChanged || pageChanged || editionChanged) ScheduleLayout();
     }
 
     private ImageSource? FallbackInstanceIcon()
@@ -568,8 +606,10 @@ public partial class SymbioShell : UserControl
         AccountFaceScale.ScaleX = progress < .5 ? _accountFlipFrom * face : -face;
         AccountFaceLift.Y = -4 * Math.Sin(Math.PI * progress);
         if (progress < .5) return;
-        AccountAvatarImage.Source = _state.AccountAvatar;
-        AccountFallbackIcon.Visibility = _state.AccountAvatar is null ? Visibility.Visible : Visibility.Collapsed;
+        var avatar = _state.AccountAvatar;
+        if (!ReferenceEquals(AccountAvatarImage.Source, avatar)) AccountAvatarImage.Source = avatar;
+        var fallback = avatar is null ? Visibility.Visible : Visibility.Collapsed;
+        if (AccountFallbackIcon.Visibility != fallback) AccountFallbackIcon.Visibility = fallback;
     }
 
     private static void SetForeground(Control control, string resourceKey) =>

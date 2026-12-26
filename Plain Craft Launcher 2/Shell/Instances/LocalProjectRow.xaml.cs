@@ -430,12 +430,20 @@ public partial class LocalProjectRow
     }
 
     // Tag
+    private string[] _shownTags = [];
+    private bool _tagsDark;
+
     public List<string> Tags
     {
         set
         {
+            // 同一行的初始加载和项目元数据通知常携带相同标签，主题变更时仍需更新前景色。
+            var dark = ThemeManager.IsDarkMode;
+            if (_tagsDark == dark && value.SequenceEqual(_shownTags)) return;
+            _shownTags = value.ToArray();
+            _tagsDark = dark;
             PanTags.Children.Clear();
-            PanTags.Visibility = value.Any() ? Visibility.Visible : Visibility.Collapsed;
+            PanTags.Visibility = value.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var TagText in value)
             {
                 var newTag = new Border
@@ -450,7 +458,7 @@ public partial class LocalProjectRow
                 var tagTextBlock = new TextBlock
                 {
                     Text = TagText,
-                    Foreground = new SolidColorBrush(ThemeManager.IsDarkMode
+                    Foreground = new SolidColorBrush(dark
                         ? Color.FromArgb(88, 255, 255, 255)
                         : Color.FromArgb(88, 136, 136, 136)),
                     FontSize = 11d

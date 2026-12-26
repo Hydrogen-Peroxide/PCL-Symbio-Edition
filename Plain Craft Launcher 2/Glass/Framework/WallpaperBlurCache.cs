@@ -138,17 +138,24 @@ internal static class WallpaperBlurCache {
         raster.Render(visual);
 
         int stride = pixelWidth * 4;
-        byte[] buffer = new byte[stride * pixelHeight];
-        raster.CopyPixels(buffer, stride, 0);
+        // BitmapSource.Create 会复制像素，换壁纸或调整尺寸时可复用大块工作缓冲区。
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(stride * pixelHeight);
+        try
+        {
+            raster.CopyPixels(buffer, stride, 0);
+            double sigmaX = key.Radius / 3d * (pixelWidth / width);
+            double sigmaY = key.Radius / 3d * (pixelHeight / height);
+            BlurPbgra32(buffer, pixelWidth, pixelHeight, sigmaX, sigmaY);
 
-        double sigmaX = key.Radius / 3d * (pixelWidth / width);
-        double sigmaY = key.Radius / 3d * (pixelHeight / height);
-        BlurPbgra32(buffer, pixelWidth, pixelHeight, sigmaX, sigmaY);
-
-        BitmapSource bitmap = BitmapSource.Create(pixelWidth, pixelHeight, outputDpiX, outputDpiY, PixelFormats.Pbgra32, null, buffer, stride);
-        bitmap.Freeze();
-        Interlocked.Increment(ref _buildCount);
-        return new Frame(bitmap, padding);
+            BitmapSource bitmap = BitmapSource.Create(pixelWidth, pixelHeight, outputDpiX, outputDpiY, PixelFormats.Pbgra32, null, buffer, stride);
+            bitmap.Freeze();
+            Interlocked.Increment(ref _buildCount);
+            return new Frame(bitmap, padding);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     internal static unsafe void BlurPbgra32(byte[] pixels, int width, int height, double sigmaX, double sigmaY) {
