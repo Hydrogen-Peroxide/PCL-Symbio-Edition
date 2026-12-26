@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$PublishDir,
     [Parameter(Mandatory)][string]$Configuration,
     [Parameter(Mandatory)][string]$Platform,

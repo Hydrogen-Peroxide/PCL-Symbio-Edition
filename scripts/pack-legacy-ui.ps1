@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$PublishDir)
+﻿param([Parameter(Mandatory)][string]$PublishDir)
 $ErrorActionPreference = 'Stop'
 $PublishDir = (Resolve-Path -LiteralPath $PublishDir).Path
 $built = Join-Path $PublishDir 'Plain Craft Launcher 2.exe'
