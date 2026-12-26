@@ -14,13 +14,12 @@ public partial class ShellStylePicker : UserControl
     public ShellStylePicker()
     {
         InitializeComponent();
+        SizeChanged += (_, e) => Options.Columns = e.NewSize.Width < 640 ? 1 : 2;
         Loaded += (_, _) =>
         {
-            var currentOption = IsLegacyCurrent ? LegacyOption : ModernOption;
-            var currentBadge = IsLegacyCurrent ? LegacyBadge : ModernBadge;
-            currentBadge.Visibility = Visibility.Visible;
-            currentOption.SetResourceReference(Control.BorderBrushProperty, "ShellStyleSelectedStroke");
-            currentOption.SetResourceReference(AutomationProperties.ItemStatusProperty, "Setup.Ui.Style.Current");
+            var current = IsLegacyCurrent ? LegacyOption : ModernOption;
+            current.SetResourceReference(BorderBrushProperty, "SyAccentFill");
+            current.SetResourceReference(AutomationProperties.ItemStatusProperty, "Setup.Ui.Style.Current");
         };
     }
 

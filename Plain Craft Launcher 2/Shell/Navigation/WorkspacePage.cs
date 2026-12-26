@@ -249,7 +249,7 @@ public class WorkspacePage : AdornerDecorator
         if (!ignoreInvisibility && element.Visibility == Visibility.Collapsed)
             return;
         if (element is WorkspaceCard || element is SymbioNotice || element is ProminentAction || element is TextBlock ||
-            element is SymbioButton)
+            element is SymbioButton || element is ShellStylePicker)
         {
             allControls.Add(element);
         }
