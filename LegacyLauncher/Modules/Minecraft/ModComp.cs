@@ -995,7 +995,7 @@ public static class ModComp
     public class CompProject
     {
         /// <summary>
-        ///     CurseForge 文件列表的数字 ID。Modrinth 工程的此项无效。
+        ///     保留旧调用方的 Int32 接口，完整文件列表请使用 <see cref="AllCurseForgeFileIds"/>。
         /// </summary>
         public readonly List<int> CurseForgeFileIds;
         [JsonIgnore] public IReadOnlyList<BigInteger> AllCurseForgeFileIds { get; }
@@ -1208,9 +1208,9 @@ public static class ModComp
             // FileIndexes / VanillaMajorVersions / ModLoaders
             var files = new List<KeyValuePair<BigInteger, List<string>>>(); // FileId, GameVersions
 
-            foreach (var file in (data["latestFiles"] as JsonArray) ?? [])
+            foreach (var (file, fileId) in CurseForgeFileRules.FilesWithValidIds(data["latestFiles"] as JsonArray))
             {
-                var newFile = new CompFile((JsonObject)file, result.Type);
+                var newFile = new CompFile(file, result.Type);
                 if (!newFile.Available)
                     continue;
 
@@ -1220,15 +1220,14 @@ public static class ModComp
                 if (!gameVersions.Any(McInstanceInfo.IsFormatFit))
                     continue;
 
-                files.Add(new KeyValuePair<BigInteger, List<string>>(CurseForgeFileRules.ParseId(newFile.Id), gameVersions));
+                files.Add(new KeyValuePair<BigInteger, List<string>>(fileId, gameVersions));
             }
 
-            files.AddRange(
-                from File in (data["latestFilesIndexes"] as JsonArray) ?? []
-                let GameVersion = File["gameVersion"]?.ToString() ?? ""
-                where McInstanceInfo.IsFormatFit(GameVersion)
-                select new KeyValuePair<BigInteger, List<string>>(CurseForgeFileRules.ParseId(File["fileId"]?.ToString()), [GameVersion])
-            );
+            foreach (var (index, fileId) in CurseForgeFileRules.FilesWithValidIds(data["latestFilesIndexes"] as JsonArray, "fileId"))
+            {
+                var version = index["gameVersion"]?.ToString() ?? "";
+                if (McInstanceInfo.IsFormatFit(version)) files.Add(new(fileId, [version]));
+            }
 
             result.CurseForgeFileIds = files
                 .Select(f => f.Key)
@@ -3539,7 +3538,10 @@ public static class ModComp
                     ModDownload.DlModRequest<JsonArray>($"https://api.modrinth.com/v2/project/{projectId}/version?include_changelog=false");
             }
 
-            compFilesCache[projectId] = resultJsonArray.Select(a => new CompFile((JsonObject)a, targetProject.Type))
+            var files = fromCurseForge
+                ? CurseForgeFileRules.FilesWithValidIds(resultJsonArray).Select(item => item.File)
+                : resultJsonArray.Cast<JsonObject>();
+            compFilesCache[projectId] = files.Select(file => new CompFile(file, targetProject.Type))
                 .Where(a => a.Available).GroupBy(a => a.Id).Select(g => g.First())
                 .ToList(); // 使用 GroupBy 实现更高效的 Distinct
         }

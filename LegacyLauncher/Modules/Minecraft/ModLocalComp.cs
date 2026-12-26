@@ -2856,7 +2856,8 @@ public static class ModLocalComp
                     if (modLoaders.Count != 1) continue;
                     string newestVersion = null;
                     var newestFileIds = new List<BigInteger>();
-                    foreach (var indexEntry in (JsonArray)projectJson["latestFilesIndexes"])
+                    foreach (var (indexEntry, indexId) in CurseForgeFileRules.FilesWithValidIds(
+                                 projectJson["latestFilesIndexes"] as JsonArray, "fileId"))
                     {
                         // 加载器唯一且匹配
                         if (compType != CompType.DataPack &&
@@ -2864,7 +2865,7 @@ public static class ModLocalComp
                              (int)modLoaders.Single() != indexEntry["modLoader"].ToObject<int>()))
                             continue;
 
-                        var indexVersion = indexEntry["gameVersion"].ToString();
+                        var indexVersion = indexEntry["gameVersion"]?.ToString();
                         if (indexVersion != mcInstance) continue; // MC 版本匹配
                         // latestFilesIndexes 按时间从新到老排序，只保留最新的 MC 版本
                         if (newestVersion is not null &&
@@ -2877,7 +2878,7 @@ public static class ModLocalComp
                             newestFileIds.Clear();
                         }
 
-                        newestFileIds.Add(CurseForgeFileRules.ParseId(indexEntry["fileId"]?.ToString()));
+                        newestFileIds.Add(indexId);
                     }
 
                     foreach (var fileId in newestFileIds)
@@ -2899,13 +2900,12 @@ public static class ModLocalComp
                     $"{{\"fileIds\": [{string.Join(",", updateFileIds.Keys)}]}}", "application/json")))["data"];
 
                 var updateFiles = new Dictionary<LocalCompFile, CompFile>();
-                foreach (var fileJson in curseForgeFiles)
+                foreach (var (fileJson, fileId) in CurseForgeFileRules.FilesWithValidIds(curseForgeFiles))
                 {
-                    // 自动更新只使用平台明确提供下载地址的文件。
+                    // 推算出的备用路径不能证明平台允许自动更新。
                     if (!CurseForgeFileRules.HasPlatformDownload(fileJson)) continue;
-                    var fileId = CurseForgeFileRules.ParseId(fileJson["id"]?.ToString());
                     if (!updateFileIds.TryGetValue(fileId, out var entries)) continue;
-                    var updateFile = new CompFile((JsonObject)fileJson, CompType.Mod);
+                    var updateFile = new CompFile(fileJson, CompType.Mod);
                     if (!updateFile.Available) continue;
                     foreach (var Entry in entries)
                     {

@@ -12,12 +12,24 @@ namespace PCL.Core.Minecraft.ResourceProject.Curseforge;
 public static class CurseForgeFileRules
 {
     // 整合包可以用字符串指定文件 ID，先限制长度和字符集再参与批量请求。
-    public static BigInteger ParseId(string? id)
+    private static bool TryParseId(string? id, out BigInteger value)
     {
-        if (string.IsNullOrEmpty(id) || id.Length > 64 || id.Any(c => !char.IsAsciiDigit(c)))
-            throw new FormatException("CurseForge 文件 ID 必须为 1 至 64 位十进制数字。");
+        value = default;
+        return id is { Length: > 0 and <= 64 } && id.All(char.IsAsciiDigit) &&
+               BigInteger.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    }
 
-        return BigInteger.Parse(id, NumberStyles.None, CultureInfo.InvariantCulture);
+    public static BigInteger ParseId(string? id) =>
+        TryParseId(id, out var value) ? value : throw new FormatException("CurseForge 文件 ID 必须为 1 至 64 位十进制数字。");
+
+    // 平台返回的索引允许跳过坏数据，整合包清单仍须严格校验，避免静默漏装。
+    public static IEnumerable<(JsonObject File, BigInteger Id)> FilesWithValidIds(JsonArray? files, string key = "id")
+    {
+        if (files is null) yield break;
+        foreach (var file in files.OfType<JsonObject>())
+        {
+            if (TryParseId(file[key]?.ToString(), out var id)) yield return (file, id);
+        }
     }
 
     public static bool HasPlatformDownload(JsonNode file) =>
@@ -35,10 +47,10 @@ public static class CurseForgeFileRules
         var path = FormattableString.Invariant($"/files/{fileId / 1000}/{fileId % 1000}/{encodedName}");
         var edge = "https://edge.forgecdn.net" + path;
         var urls = selectSources(edge);
-        // 部分文件在 edge 返回 404，保留用户选择的镜像优先级并提供另一条官方线路。
-        var index = urls.IndexOf(edge);
-        if (index >= 0) urls.Insert(index, "https://mediafilez.forgecdn.net" + path);
-        return urls.Distinct().ToList();
+        // 部分文件在 edge 返回 404，额外线路仅在用户配置的源均失败后尝试。
+        return urls.Contains(edge)
+            ? urls.Append("https://mediafilez.forgecdn.net" + path).Distinct().ToList()
+            : urls.Distinct().ToList();
     }
 
     public static List<BigInteger> ReadCachedIds(JsonObject project) =>

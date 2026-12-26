@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using PCL.Core.Minecraft.ResourceProject.Curseforge;
@@ -27,8 +28,8 @@ public class CurseForgeFileRulesTest
             var urls = CurseForgeFileRules.DownloadUrls(id, "a + b.jar", url, edge => [edge, edge]);
             CollectionAssert.AreEqual(new[]
             {
-                $"https://mediafilez.forgecdn.net/files/{path}/a%20%2B%20b.jar",
-                $"https://edge.forgecdn.net/files/{path}/a%20%2B%20b.jar"
+                $"https://edge.forgecdn.net/files/{path}/a%20%2B%20b.jar",
+                $"https://mediafilez.forgecdn.net/files/{path}/a%20%2B%20b.jar"
             }, urls);
         }
     }
@@ -37,9 +38,13 @@ public class CurseForgeFileRulesTest
     public void PreservesMirrorPriorityAndExplicitUrl()
     {
         const string name = "SubtleEffects-forge-1.20.1-1.15.3.jar";
-        var urls = CurseForgeFileRules.DownloadUrls("10026590", name, null,
-            edge => [edge.Replace("edge.forgecdn.net", "mod.mcimirror.top"), edge]);
-        Assert.AreEqual("https://mod.mcimirror.top/files/10026/590/" + name, urls[0]);
+        const string mirror = "https://mod.mcimirror.top/files/10026/590/" + name;
+        const string edge = "https://edge.forgecdn.net/files/10026/590/" + name;
+        const string fallback = "https://mediafilez.forgecdn.net/files/10026/590/" + name;
+        CollectionAssert.AreEqual(new[] { mirror, edge, fallback },
+            CurseForgeFileRules.DownloadUrls("10026590", name, null, url => [mirror, mirror, url]));
+        CollectionAssert.AreEqual(new[] { edge, mirror, fallback },
+            CurseForgeFileRules.DownloadUrls("10026590", name, null, url => [url, mirror, url]));
 
         const string supplied = "https://example.invalid/author/test.jar";
         var explicitUrls = CurseForgeFileRules.DownloadUrls("10026590", "test.jar", supplied, url => [url]);
@@ -60,6 +65,18 @@ public class CurseForgeFileRulesTest
     }
 
     [TestMethod]
+    [DataRow("fileId")]
+    [DataRow("id")]
+    public void InvalidApiEntriesDoNotHideValidFiles(string key)
+    {
+        var rows = new JsonArray(new JsonObject { [key] = 10026590 }, null, new JsonObject(),
+            new JsonObject { [key] = "bad" }, new JsonObject { [key] = new string('9', 65) },
+            new JsonObject { [key] = "4294967296" });
+        var ids = CurseForgeFileRules.FilesWithValidIds(rows, key).Select(entry => entry.Id).ToArray();
+        CollectionAssert.AreEqual(new BigInteger[] { 10026590, 4294967296 }, ids);
+    }
+
+    [TestMethod]
     public void RejectsMalformedAndOversizedIds()
     {
         var limit = new string('9', 64);
@@ -74,9 +91,10 @@ public class CurseForgeFileRulesTest
         var project = JsonNode.Parse("""{"CurseForgeFileIds":[10026590]}""")!.AsObject();
         var ids = CurseForgeFileRules.ReadCachedIds(project);
         Assert.AreEqual(new BigInteger(10026590), ids[0]);
+        ids.Add(9876543);
         ids.Add(CurseForgeFileRules.ParseId(new string('9', 64)));
         CurseForgeFileRules.WriteCachedIds(project, ids);
-        Assert.AreEqual("[10026590]", project["CurseForgeFileIds"]!.ToJsonString());
+        Assert.AreEqual("[10026590,9876543]", project["CurseForgeFileIds"]!.ToJsonString());
         CollectionAssert.AreEqual(ids, CurseForgeFileRules.ReadCachedIds(JsonNode.Parse(project.ToJsonString())!.AsObject()));
         CurseForgeFileRules.WriteCachedIds(project, [10026590]);
         Assert.IsFalse(project.ContainsKey("CurseForgeFileIdsV2"));
