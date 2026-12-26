@@ -305,17 +305,16 @@ public partial class PageBedrockRight
 
     private int _detectionGeneration;
 
-    private async Task WaitForDeploymentAsync(BedrockAppxDeployment.DeploymentTimeoutException timeout)
+    private void ShowDelayedDeployment(bool dependency)
     {
         ModBase.RunInUi(() =>
         {
-            if (!timeout.IsDependency) InvalidateRegistration();
+            if (!dependency && !_isGdkPortable) InvalidateRegistration();
             BtnLaunch.IsEnabled = false;
             LabStatus.Text = Lang.Text("Bedrock.Install.DeploymentPending");
-            LabDetail.Text = timeout.Message;
-            ModBase.Log("[Bedrock] " + timeout.Message, ModBase.LogLevel.Hint, userSummary: timeout.Message);
+            LabDetail.Text = Lang.Text("Bedrock.Install.DeploymentWaiting");
+            ModBase.Log("[Bedrock] " + LabDetail.Text, ModBase.LogLevel.Hint, userSummary: LabDetail.Text);
         });
-        await BedrockAppxDeployment.ObserveAsync(timeout).ConfigureAwait(false);
     }
 
     private void InvalidateRegistration()
@@ -332,6 +331,7 @@ public partial class PageBedrockRight
         if (BedrockAppxDeployment.IsBusy || _detecting) return;
         _detecting = true;
         var generation = _detectionGeneration;
+        var deploymentGeneration = BedrockAppxDeployment.Generation;
 
         // 检测需要调用 PowerShell 并遍历目录，放到后台线程执行，避免界面卡住导致按钮看起来点不动
         _ = Task.Run(() =>
@@ -347,6 +347,11 @@ public partial class PageBedrockRight
                 if (generation != _detectionGeneration) return;
                 _detecting = false;
                 if (BedrockAppxDeployment.IsBusy) return;
+                if (deploymentGeneration != BedrockAppxDeployment.Generation)
+                {
+                    DetectBedrockInstallation();
+                    return;
+                }
                 ApplyInstallationState(bedrockPath, bedrockVersion, signatureKind);
             });
         });
@@ -873,6 +878,7 @@ public partial class PageBedrockRight
     public async void LaunchBedrock()
     {
         if (_launching || BedrockAppxDeployment.IsBusy) return;
+        var launchGeneration = BedrockAppxDeployment.Generation;
         if (string.IsNullOrEmpty(BedrockInstallPath))
         {
             DetectBedrockInstallation();
@@ -900,6 +906,7 @@ public partial class PageBedrockRight
             IDisposable? deployment = null;
             try
             {
+                if (!portable) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
                 if (portable)
                 {
@@ -969,7 +976,7 @@ public partial class PageBedrockRight
                     var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
                     var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
-                    if (register) deployment = BedrockAppxDeployment.Reserve();
+                    if (register) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                     string? registeredAppId = null;
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
                     if (register && TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId))
@@ -1047,7 +1054,7 @@ public partial class PageBedrockRight
             {
                 if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
                 {
-                    await WaitForDeploymentAsync(timeout);
+                    if (!timeout.IsDependency) ModBase.RunInUi(InvalidateRegistration);
                     deployment?.Dispose();
                     EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
                     ModBase.RunInUi(DetectBedrockInstallation);
@@ -1744,14 +1751,13 @@ public partial class PageBedrockRight
         LabDetail.Text = Lang.Text("Bedrock.Status.SwitchingDetail", versionId);
         BtnLaunch.IsEnabled = false;
 
-        Task.Run(async () =>
+        Task.Run(() =>
         {
             string? installedPath = null;
             Exception? error = null;
-            IDisposable? deployment = null;
             try
             {
-                deployment = BedrockAppxDeployment.Reserve();
+                using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
@@ -1836,12 +1842,6 @@ public partial class PageBedrockRight
             catch (Exception ex)
             {
                 error = ex;
-                if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
-                    await WaitForDeploymentAsync(timeout);
-            }
-            finally
-            {
-                deployment?.Dispose();
             }
 
             ModBase.RunInUi(() =>
@@ -1851,6 +1851,7 @@ public partial class PageBedrockRight
 
                 if (error is not null)
                 {
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) InvalidateRegistration();
                     ModBase.Log(error, $"切换到基岩版 {versionId} 失败",
                         ModBase.LogLevel.Feedback,
                         userSummary: Lang.Text("Bedrock.Launch.Error"));
@@ -2215,6 +2216,13 @@ public partial class PageBedrockRight
         if (sender is not MyIconButton btn || btn.Tag is not string versionId)
             return;
 
+        var generation = BedrockAppxDeployment.Generation;
+        if (BedrockAppxDeployment.IsBusy)
+        {
+            var message = Lang.Text("Bedrock.Launching.Busy");
+            ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
+            return;
+        }
         var packageDir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
         var extractDir = ModBedrockUwp.GetVersionDirectory(
             Path.Combine(BedrockVersionsDir, "extracted"), versionId);
@@ -2233,6 +2241,8 @@ public partial class PageBedrockRight
         {
             try
             {
+                // 确认框打开期间可能已切换版本，不能根据旧状态卸载现在注册的包。
+                using var deployment = BedrockAppxDeployment.Reserve(expectedGeneration: generation);
                 if (ModBedrockIsolation.IsAnyGameRunning())
                     throw new InvalidOperationException(Lang.Text("Bedrock.Local.RunningHint"));
 
@@ -2877,11 +2887,9 @@ public partial class PageBedrockRight
         Task.Run(async () =>
         {
             string? dataBackup = null;
-            IDisposable? deployment = null;
             var dependencyTimeout = false;
-            try
+            async Task InstallAsync()
             {
-                deployment = BedrockAppxDeployment.Reserve();
                 ModBase.Log($"[Bedrock] 开始安装: {filePath}", ModBase.LogLevel.Normal);
 
                 ModBase.RunInUi(() =>
@@ -2960,13 +2968,14 @@ public partial class PageBedrockRight
                     BtnLaunch.Text = Lang.Text("Bedrock.Action.Launch");
                 });
             }
+
+            try
+            {
+                await BedrockAppxDeployment.ExecuteInstallAsync(ShowDelayedDeployment, InstallAsync);
+            }
             catch (Exception ex)
             {
-                if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
-                {
-                    dependencyTimeout = timeout.IsDependency;
-                    await WaitForDeploymentAsync(timeout);
-                }
+                dependencyTimeout = ex is BedrockAppxDeployment.DeploymentTimeoutException { IsDependency: true };
                 var summary = Lang.Text("Bedrock.Install.FailedSummary", versionId, ex.Message);
                 if (dataBackup is not null)
                 {
@@ -2980,6 +2989,7 @@ public partial class PageBedrockRight
                 ModBase.RunInUi(() =>
                 {
                     var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
+                    if (timedOut && !dependencyTimeout) InvalidateRegistration();
                     if (timedOut) BtnLaunch.IsEnabled = true;
                     LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
                     LabDetail.Text = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
@@ -2987,7 +2997,6 @@ public partial class PageBedrockRight
             }
             finally
             {
-                deployment?.Dispose();
                 _installingVersions.Remove(versionId);
                 ModBase.RunInUi(() =>
                 {

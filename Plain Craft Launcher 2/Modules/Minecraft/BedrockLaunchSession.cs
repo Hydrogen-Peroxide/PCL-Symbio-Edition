@@ -203,17 +203,16 @@ internal sealed class BedrockLaunchSession
     internal IReadOnlyList<string> RegisteredLibraries { get; private set; } = [];
     private int _detectionGeneration;
 
-    private async Task WaitForDeploymentAsync(BedrockAppxDeployment.DeploymentTimeoutException timeout)
+    private void ShowDelayedDeployment(bool dependency)
     {
         ModBase.RunInUi(() =>
         {
-            if (!timeout.IsDependency) InvalidateRegistration();
+            if (!dependency && !_isGdkPortable) InvalidateRegistration();
             Enabled = false;
             Status = Lang.Text("Bedrock.Install.DeploymentPending");
-            Detail = timeout.Message;
-            ModBase.Log("[Bedrock] " + timeout.Message, ModBase.LogLevel.Hint, userSummary: timeout.Message);
+            Detail = Lang.Text("Bedrock.Install.DeploymentWaiting");
+            ModBase.Log("[Bedrock] " + Detail, ModBase.LogLevel.Hint, userSummary: Detail);
         });
-        await BedrockAppxDeployment.ObserveAsync(timeout).ConfigureAwait(false);
     }
 
     private void InvalidateRegistration()
@@ -231,6 +230,7 @@ internal sealed class BedrockLaunchSession
         if (BedrockAppxDeployment.IsBusy || _detecting || _launching || _switchingVersion) return;
         _detecting = true;
         var generation = _detectionGeneration;
+        var deploymentGeneration = BedrockAppxDeployment.Generation;
 
         var versions = BedrockVersionsDir;
         _ = Task.Run(() =>
@@ -261,6 +261,11 @@ internal sealed class BedrockLaunchSession
                 if (generation != _detectionGeneration) return;
                 _detecting = false;
                 if (BedrockAppxDeployment.IsBusy) return;
+                if (deploymentGeneration != BedrockAppxDeployment.Generation)
+                {
+                    DetectBedrockInstallation();
+                    return;
+                }
                 if (_launching || _switchingVersion || installingVersions.Count != 0) return;
                 if (!ModBedrockFolders.SamePath(versions, BedrockVersionsDir))
                 {
@@ -440,6 +445,7 @@ internal sealed class BedrockLaunchSession
     public async void LaunchBedrock()
     {
         if (_launching || BedrockAppxDeployment.IsBusy) return;
+        var launchGeneration = BedrockAppxDeployment.Generation;
         if (string.IsNullOrEmpty(BedrockInstallPath))
         {
             DetectBedrockInstallation();
@@ -468,6 +474,7 @@ internal sealed class BedrockLaunchSession
             IDisposable? deployment = null;
             try
             {
+                if (!portable) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
                 if (portable)
                 {
@@ -555,7 +562,7 @@ internal sealed class BedrockLaunchSession
                     var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
                     var register = !hasPreload && loader != ModBedrockLoader.LeviLamina;
-                    if (register) deployment = BedrockAppxDeployment.Reserve();
+                    if (register) deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
                     string? registeredAppId = null;
                     var registeredProcess = register
@@ -650,7 +657,7 @@ internal sealed class BedrockLaunchSession
             {
                 if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
                 {
-                    await WaitForDeploymentAsync(timeout);
+                    if (!timeout.IsDependency) ModBase.RunInUi(InvalidateRegistration);
                     deployment?.Dispose();
                     EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
                     ModBase.RunInUi(DetectBedrockInstallation);
@@ -939,14 +946,13 @@ internal sealed class BedrockLaunchSession
         Detail = Lang.Text("Bedrock.Status.SwitchingDetail", versionId);
         Enabled = false;
 
-        Task.Run(async () =>
+        Task.Run(() =>
         {
             string? installedPath = null;
             Exception? error = null;
-            IDisposable? deployment = null;
             try
             {
-                deployment = BedrockAppxDeployment.Reserve();
+                using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
@@ -1019,12 +1025,6 @@ internal sealed class BedrockLaunchSession
             catch (Exception ex)
             {
                 error = ex;
-                if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
-                    await WaitForDeploymentAsync(timeout);
-            }
-            finally
-            {
-                deployment?.Dispose();
             }
 
             ModBase.RunInUi(() =>
@@ -1034,6 +1034,7 @@ internal sealed class BedrockLaunchSession
 
                 if (error is not null)
                 {
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) InvalidateRegistration();
                     ModBase.Log(error, $"切换到基岩版 {versionId} 失败",
                         ModBase.LogLevel.Feedback,
                         userSummary: Lang.Text("Bedrock.Launch.Error"));
@@ -1267,11 +1268,9 @@ internal sealed class BedrockLaunchSession
         Task.Run(async () =>
         {
             string? dataBackup = null;
-            IDisposable? deployment = null;
             var dependencyTimeout = false;
-            try
+            async Task InstallAsync()
             {
-                deployment = BedrockAppxDeployment.Reserve();
                 ModBase.Log($"[Bedrock] 开始安装: {filePath}", ModBase.LogLevel.Normal);
 
                 ModBase.RunInUi(() =>
@@ -1350,13 +1349,14 @@ internal sealed class BedrockLaunchSession
                     LaunchText = Lang.Text("Bedrock.Action.Launch");
                 });
             }
+
+            try
+            {
+                await BedrockAppxDeployment.ExecuteInstallAsync(ShowDelayedDeployment, InstallAsync);
+            }
             catch (Exception ex)
             {
-                if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
-                {
-                    dependencyTimeout = timeout.IsDependency;
-                    await WaitForDeploymentAsync(timeout);
-                }
+                dependencyTimeout = ex is BedrockAppxDeployment.DeploymentTimeoutException { IsDependency: true };
                 var summary = Lang.Text("Bedrock.Install.FailedSummary", versionId, ex.Message);
                 if (dataBackup is not null)
                 {
@@ -1370,6 +1370,7 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() =>
                 {
                     var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
+                    if (timedOut && !dependencyTimeout) InvalidateRegistration();
                     if (timedOut) Enabled = true;
                     Status = Lang.Text("Bedrock.Install.Failed");
                     Detail = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
@@ -1377,7 +1378,6 @@ internal sealed class BedrockLaunchSession
             }
             finally
             {
-                deployment?.Dispose();
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(versionId);

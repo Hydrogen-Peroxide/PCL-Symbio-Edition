@@ -13,30 +13,23 @@ namespace PCL;
 
 internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionInstalled)
 {
-    internal sealed class DeploymentTimeoutException(bool dependency, Task<ModBase.ProcessExecutionResult>? pending = null,
-        Exception? cause = null) : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause)
+    internal sealed class DeploymentTimeoutException(bool dependency, Exception? cause = null)
+        : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause)
     {
         internal bool IsDependency { get; } = dependency;
-        internal Task<ModBase.ProcessExecutionResult>? Pending { get; } = pending;
     }
 
     internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
+    internal static long Generation => BedrockDeploymentGuard.Generation;
 
-    internal static BedrockDeploymentGuard Reserve() =>
-        BedrockDeploymentGuard.TryBegin() ?? throw new InvalidOperationException(Lang.Text("Bedrock.Launching.Busy"));
+    internal static BedrockDeploymentGuard Reserve(Action<bool>? onDelayed = null, long? expectedGeneration = null) =>
+        BedrockDeploymentGuard.TryBegin(onDelayed, expectedGeneration) ??
+        throw new InvalidOperationException(Lang.Text("Bedrock.Launching.Busy"));
 
-    internal static async Task ObserveAsync(DeploymentTimeoutException timeout)
+    internal static async Task ExecuteInstallAsync(Action<bool> onDelayed, Func<Task> install)
     {
-        if (timeout.Pending is null) return;
-        try
-        {
-            var result = await timeout.Pending.ConfigureAwait(false);
-            ModBase.Log($"[Bedrock] 超时的部署命令已退出，退出码 {result.ExitCode}", ModBase.LogLevel.Normal);
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log(ex, "[Bedrock] 等待超时部署结束时发生异常", ModBase.LogLevel.Normal);
-        }
+        using var guard = Reserve(onDelayed);
+        await install().ConfigureAwait(false);
     }
 
     internal static void InstallWithFallback(Action install, Func<bool> canRetry, Action<Exception> prepareRetry)
@@ -85,28 +78,15 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             if (Run(path, register: false, dependency: true, wait: wait).Error is { } message)
                 throw new InvalidOperationException(message);
         }
-        catch (DeploymentTimeoutException timeout)
+        catch (DeploymentTimeoutException)
         {
-            // 仅当同步部署命令实际结束后才可删除它仍在读取的临时文件。
+            // 无法确认外部进程退出时，不能删除系统可能仍在使用的文件。
             keepPackage = true;
-            if (timeout.Pending is { } pending) _ = CleanupAfterExitAsync(pending, path);
             throw;
         }
         finally
         {
             if (!keepPackage) Cleanup(path);
-        }
-    }
-
-    private static async Task CleanupAfterExitAsync(Task<ModBase.ProcessExecutionResult> pending, string path)
-    {
-        try
-        {
-            if (!(await pending.ConfigureAwait(false)).TimedOut) Cleanup(path);
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log(ex, "[Bedrock] 无法确认依赖部署是否结束，保留安装包", ModBase.LogLevel.Debug);
         }
     }
 
@@ -130,11 +110,18 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         ModBase.ProcessExecutionResult result;
         try
         {
-            result = operation.WaitAsync(wait ?? TimeSpan.FromMinutes(5)).GetAwaiter().GetResult();
+            // 只给界面提示设截止时间。后台仍等待原始任务，迟到的成功也必须恢复备份并继续正常流程。
+            using var deadline = new System.Threading.CancellationTokenSource();
+            var delay = Task.Delay(wait ?? TimeSpan.FromMinutes(5), deadline.Token);
+            if (Task.WhenAny(operation, delay).GetAwaiter().GetResult() == delay)
+                BedrockDeploymentGuard.NotifyDelayed(dependency);
+            else
+                deadline.Cancel();
+            result = operation.GetAwaiter().GetResult();
         }
         catch (TimeoutException ex)
         {
-            throw new DeploymentTimeoutException(dependency, operation.IsFaulted ? null : operation, ex);
+            throw new DeploymentTimeoutException(dependency, ex);
         }
         if (result.TimedOut) throw new DeploymentTimeoutException(dependency);
         if (result.Succeeded) return new(null, false);
