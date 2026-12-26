@@ -45,10 +45,7 @@ public static class ModBedrockUwp
     /// </summary>
     public static string GetAppxInstallArguments(string path, bool register = false)
     {
-        var literalPath = "'" + path.Replace("'", "''") + "'";
-        var command = $"Add-AppxPackage -{(register ? "Register" : "Path")} {literalPath} -ErrorAction Stop 2>&1";
-        return "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " +
-               Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+        return BedrockAppxDeployment.GetArguments(path, register);
     }
 
     #region 版本号
@@ -959,14 +956,12 @@ public static class ModBedrockUwp
                 tempPath = Path.Combine(Path.GetTempPath(), $"{name}_{Guid.NewGuid():N}.appx");
                 await DownloadDependencyAsync(name, minVersion, tempPath).ConfigureAwait(false);
 
-                _ = ModBase.ShellAndGetOutputChecked("powershell.exe",
-                    GetAppxInstallArguments(tempPath),
-                    timeout: 300000);
+                BedrockAppxDeployment.Install(tempPath);
 
                 ModBase.Log($"[Bedrock] 依赖 {name} 安装完成", ModBase.LogLevel.Normal);
 
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not BedrockAppxDeployment.DeploymentTimeoutException)
             {
                 ModBase.Log($"[Bedrock] 安装依赖 {name} 失败: {ex.Message}", ModBase.LogLevel.Normal);
             }

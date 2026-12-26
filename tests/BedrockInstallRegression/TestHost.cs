@@ -7,6 +7,7 @@ public static class ModBase
 {
     public enum LogLevel { Normal, Debug }
     internal static readonly Queue<string> Responses = new();
+    internal static readonly Queue<ProcessExecutionResult> Deployments = new();
     internal static readonly List<string> Commands = [];
 
     public static void Log(string message, LogLevel level = LogLevel.Normal) { }
@@ -39,6 +40,8 @@ public static class ModBase
         string? workingDirectory = null)
     {
         Commands.Add(arguments);
+        if (fileName == "powershell.exe" && arguments.Contains("-EncodedCommand ") && Deployments.TryDequeue(out var deployment))
+            return deployment;
         if (fileName != "powershell.exe" || Responses.Count == 0)
             throw new InvalidOperationException("Unexpected shell command: " + arguments);
         return new ProcessExecutionResult(0, false, Responses.Dequeue(), "");

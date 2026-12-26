@@ -1,6 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 
+namespace PCL.Core.App.Localization
+{
+    internal static class Lang
+    {
+        public static string Text(string key, params object[] args) => key + " " + string.Join(" ", args);
+    }
+}
+
 namespace PCL.Network.Loaders
 {
     public sealed class LoaderDownload;
