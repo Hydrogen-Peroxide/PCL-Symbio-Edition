@@ -187,6 +187,98 @@ foreach (var mode in new[] { "abandon", "missing-marker", "uninstall", "notifica
     });
 }
 
+Check("unavailable boot ID has a distinct retry path and preserves the public signature", () =>
+{
+    Require(typeof(BedrockDeploymentGuard).GetMethod("BeginPackageChange")!.ReturnType == typeof(void),
+        "Existing compiled launchers require void BeginPackageChange().");
+    var original = BedrockDeploymentGuard.ReadBootId;
+    var commands = ModBase.Commands.Count;
+    try
+    {
+        BedrockDeploymentGuard.ReadBootId = () => Guid.Empty;
+        using var held = BedrockAppxDeployment.Reserve();
+        BedrockAppxDeployment.Install("game.appx");
+        throw new Exception("An unknown boot ID was accepted.");
+    }
+    catch (InvalidOperationException ex)
+    {
+        Require(ex.Message.Contains("BootIdUnavailable") && ModBase.Commands.Count == commands, "Misleading boot error.");
+    }
+    finally
+    {
+        BedrockDeploymentGuard.ReadBootId = original;
+    }
+    using var retry = BedrockAppxDeployment.Reserve();
+    BedrockDeploymentGuard.BeginPackageChange();
+    BedrockDeploymentGuard.EndPackageChange();
+    Require(!BedrockDeploymentGuard.BootIdUnavailable, "A transient boot failure remained latched.");
+});
+
+Check("marker protection failure rolls back before PowerShell starts", () =>
+{
+    var original = BedrockDeploymentGuard.SetProtection;
+    var commands = ModBase.Commands.Count;
+    try
+    {
+        BedrockDeploymentGuard.SetProtection = (file, protect) =>
+        {
+            original(file, protect);
+            if (protect) throw new UnauthorizedAccessException("injected protection failure");
+        };
+        using var held = BedrockAppxDeployment.Reserve();
+        BedrockAppxDeployment.Install("game.appx");
+        throw new Exception("Unprotected deployment was accepted.");
+    }
+    catch (InvalidOperationException ex) when (ex.InnerException is UnauthorizedAccessException)
+    {
+        Require(ModBase.Commands.Count == commands, "PowerShell started despite failed protection.");
+    }
+    finally
+    {
+        BedrockDeploymentGuard.SetProtection = original;
+    }
+    Require(new FileInfo(lockFile).Length == sizeof(long) && RunHelper("probe") == 0, "Rollback left a stale marker.");
+});
+
+foreach (var failStart in new[] { false, true })
+{
+    Check($"cleanup failure cannot change deployment result or trigger retry: start failure={failStart}", () =>
+    {
+        var original = BedrockDeploymentGuard.SetProtection;
+        var retries = 0;
+        var attemptedCleanup = false;
+        try
+        {
+            BedrockDeploymentGuard.SetProtection = (file, protect) =>
+            {
+                if (!protect)
+                {
+                    attemptedCleanup = true;
+                    throw new IOException("injected cleanup failure");
+                }
+                original(file, true);
+            };
+            WindowsProcessExecution.FailStart = failStart;
+            if (!failStart) ModBase.Deployments.Enqueue((false, new(0, false, "", "")));
+            using var held = BedrockAppxDeployment.Reserve();
+            BedrockAppxDeployment.InstallWithFallback(() => BedrockAppxDeployment.Install("game.appx"),
+                () => true, _ => retries++);
+            Require(!failStart, "The original startup error was lost.");
+        }
+        catch (InvalidOperationException ex) when (failStart && ex.InnerException is System.ComponentModel.Win32Exception)
+        {
+            Require(ex.Message.Contains("DeploymentStartFailed"), "Unexpected error type.");
+        }
+        finally
+        {
+            WindowsProcessExecution.FailStart = false;
+            BedrockDeploymentGuard.SetProtection = original;
+        }
+        Require(attemptedCleanup && retries == 0 && RunHelper("probe") == 0 && ModBase.Deployments.Count == 0,
+            "A cleanup error caused an uninstall, retry, or stale lock.");
+    });
+}
+
 Check("a pre-execution failure leaves no marker or retry", () =>
 {
     foreach (var uninstall in new[] { false, true })

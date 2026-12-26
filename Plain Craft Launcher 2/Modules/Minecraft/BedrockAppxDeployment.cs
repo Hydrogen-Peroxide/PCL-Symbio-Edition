@@ -20,8 +20,10 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     }
 
     internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
-    internal static string BusyMessage => Lang.Text(BedrockDeploymentGuard.Unconfirmed
-        ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
+    internal static string BusyMessage => BedrockDeploymentGuard.BootIdUnavailable
+        ? Lang.Text("Bedrock.Install.BootIdUnavailable")
+        : Lang.Text(BedrockDeploymentGuard.Unconfirmed
+            ? "Bedrock.Install.DeploymentTimeout" : "Bedrock.Launching.Busy");
     internal static bool TrySnapshot(out long generation) => BedrockDeploymentGuard.TrySnapshot(out generation);
     internal static bool IsCurrent(long generation) => BedrockDeploymentGuard.IsCurrent(generation);
 
@@ -32,7 +34,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     internal static async Task<bool> WaitForIdleAsync()
     {
         // 锁可能由另一进程持有，单靠本进程的完成事件无法得知何时可以重新扫描。
-        while (!BedrockDeploymentGuard.Unconfirmed)
+        while (!BedrockDeploymentGuard.Unconfirmed && !BedrockDeploymentGuard.BootIdUnavailable)
         {
             await Task.Delay(1000).ConfigureAwait(false);
             if (TrySnapshot(out _)) return true;
@@ -84,13 +86,15 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     }
 
     private sealed class DeploymentStartException(Exception? cause = null)
-        : InvalidOperationException(Lang.Text("Bedrock.Install.DeploymentStartFailed"), cause);
+        : InvalidOperationException(Lang.Text(cause is null
+            ? "Bedrock.Install.BootIdUnavailable"
+            : "Bedrock.Install.DeploymentStartFailed"), cause);
 
     private static Task<ModBase.ProcessExecutionResult> StartCommand(string arguments, int timeout)
     {
         try
         {
-            if (!BedrockDeploymentGuard.BeginPackageChange()) throw new DeploymentStartException();
+            if (!BedrockDeploymentGuard.TryBeginPackageChange()) throw new DeploymentStartException();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

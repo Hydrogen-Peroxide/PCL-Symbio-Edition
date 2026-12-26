@@ -2065,6 +2065,7 @@ public partial class PageBedrockRight
     {
         Task.Run(() =>
         {
+            Action? completed = null;
             try
             {
                 string extractDir;
@@ -2093,7 +2094,7 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Normal,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractSuccessSummary", versionId));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     if (!BedrockAppxDeployment.IsCurrent(generation))
                     {
@@ -2121,7 +2122,7 @@ public partial class PageBedrockRight
                     BtnLaunch.Text = Lang.Text("Bedrock.Action.Launch");
                     RefreshLocalVersions();
                     ModMain.frmBedrockLeft?.RefreshStatus();
-                });
+                };
             }
             catch (Exception ex)
             {
@@ -2129,19 +2130,21 @@ public partial class PageBedrockRight
                     ModBase.LogLevel.Feedback,
                     userSummary: Lang.Text("Bedrock.Gdk.ExtractFailed", versionId, ex.Message));
 
-                ModBase.RunInUi(() =>
+                completed = () =>
                 {
                     LabStatus.Text = Lang.Text("Bedrock.Install.Failed");
                     LabDetail.Text = Lang.Text("Bedrock.Install.FailedHint", filePath);
                     if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Install.Failed"), ex.Message);
-                });
+                };
             }
             finally
             {
                 ModBase.RunInUi(() =>
                 {
                     _installingVersions.Remove(versionId);
+                    // 连续启动必须在自己的安装任务移除后执行，其他任务仍参与按钮状态判断。
                     RefreshLaunchAvailability();
+                    completed?.Invoke();
                     RefreshLocalVersions();
                 });
             }

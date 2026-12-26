@@ -129,6 +129,7 @@
     <sys:String x:Key="Bedrock.Install.DeploymentFailed">基岩版安装包部署失败（退出码 {0}）。&#xA;{1}</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentPending">正在等待 Windows 完成安装包部署…</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentWaiting">Windows 仍在部署安装包，完成后启动器会自动继续。</sys:String>
+    <sys:String x:Key="Bedrock.Install.BootIdUnavailable">无法读取本次 Windows 启动标识，暂时不能确认部署状态。请重试。若仍失败，请重启 Windows 并检查系统更新。</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentStartFailed">无法开始基岩版部署。请检查 PowerShell 和启动器对本地数据目录的写入权限。</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentTimeout">等待基岩版部署超时，无法确认 Windows 是否仍在使用安装包。已暂停本次会话的相关操作。请重启 Windows 后检查安装状态再重试。</sys:String>
     <sys:String x:Key="Bedrock.Install.Failed">安装失败</sys:String>

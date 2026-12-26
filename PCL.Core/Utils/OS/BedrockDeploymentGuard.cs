@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using PCL.Core.App.Localization;
 
 namespace PCL.Core.Utils.OS;
 
@@ -10,6 +11,8 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
     private static readonly object Sync = new();
     private static BedrockDeploymentGuard? _active;
     private static volatile bool _unconfirmed;
+    private static volatile bool _bootIdUnavailable;
+    internal static Action<FileStream, bool> SetProtection { get; set; } = SetFileProtection;
     internal static Func<Guid> ReadBootId { get; set; } = ReadWindowsBootId;
     private readonly FileStream _file;
     private readonly Action<bool>? _onDelayed;
@@ -28,14 +31,29 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
     public long Generation { get; }
     public static bool IsBusy => !TrySnapshot(out _);
     public static bool Unconfirmed => _unconfirmed;
+    public static bool BootIdUnavailable => _bootIdUnavailable;
 
-    // 进程异常退出也会释放独占句柄。调用系统之前先落盘，避免另一个启动器误认为部署已结束。
-    public static bool BeginPackageChange()
+    // 保留早期启动器已编译的 void 签名。
+    public static void BeginPackageChange()
+    {
+        if (!TryBeginPackageChange()) throw new InvalidOperationException(Lang.Text("Bedrock.Install.BootIdUnavailable"));
+    }
+
+    public static bool TryBeginPackageChange()
     {
         lock (Sync)
         {
             if (_active is null) return true;
-            return WritePending(_active._file);
+            try
+            {
+                return WritePending(_active._file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 还没有创建 PowerShell，不能把写保护失败当成仍在部署。
+                TryClearPending(_active._file);
+                throw;
+            }
         }
     }
 
@@ -44,7 +62,20 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
         lock (Sync)
         {
             if (_active is null || _unconfirmed) return;
-            ClearPending(_active._file);
+            TryClearPending(_active._file);
+        }
+    }
+
+    private static void TryClearPending(FileStream file)
+    {
+        try
+        {
+            ClearPending(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 清理失败不能遮盖命令的真实结果，更不能因此触发卸载重试。
+            System.Diagnostics.Trace.TraceWarning($"[Bedrock] 清理部署记录失败：{ex.Message}");
         }
     }
 
@@ -73,34 +104,61 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
     {
         const int SystemBootEnvironmentInformation = 90;
         if (!OperatingSystem.IsWindows()) return Guid.Empty;
-        return NtQuerySystemInformation(SystemBootEnvironmentInformation, out var info, Marshal.SizeOf<BootEnvironment>(),
-            out var length) == 0 && length >= 16 ? info.Identifier : Guid.Empty;
+        try
+        {
+            return NtQuerySystemInformation(SystemBootEnvironmentInformation, out var info, Marshal.SizeOf<BootEnvironment>(),
+                out var length) == 0 && length >= 16 ? info.Identifier : Guid.Empty;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return Guid.Empty;
+        }
+    }
+
+    private static Guid GetBootId()
+    {
+        var boot = ReadBootId();
+        _bootIdUnavailable = boot == Guid.Empty;
+        return boot;
     }
 
     private static bool WritePending(FileStream file)
     {
-        var boot = ReadBootId();
+        var boot = GetBootId();
         if (boot == Guid.Empty) return false;
         file.Position = sizeof(long);
         file.Write(boot.ToByteArray());
         file.Flush(true);
         // 早期版本只检查读写独占句柄，依靠只读属性阻止它们覆盖未确认的部署记录。
-        if (OperatingSystem.IsWindows())
-            File.SetAttributes(file.SafeFileHandle, File.GetAttributes(file.SafeFileHandle) | FileAttributes.ReadOnly);
+        SetProtection(file, true);
         return true;
+    }
+
+    private static void SetFileProtection(FileStream file, bool protect)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        if (protect)
+        {
+            File.SetAttributes(file.SafeFileHandle, File.GetAttributes(file.SafeFileHandle) | FileAttributes.ReadOnly);
+        }
+        else
+        {
+            // 恢复时持有的只读句柄没有写属性权限，保持独占并通过路径解除保护。
+            File.SetAttributes(LockPath, File.GetAttributes(LockPath) & ~FileAttributes.ReadOnly);
+        }
     }
 
     private static void ClearPending(FileStream file)
     {
-        if (OperatingSystem.IsWindows())
-            File.SetAttributes(file.SafeFileHandle, File.GetAttributes(file.SafeFileHandle) & ~FileAttributes.ReadOnly);
+        // 先删除已完成的记录；即使解除只读失败，下一次打开也能识别并恢复。
         file.SetLength(sizeof(long));
         file.Flush(true);
+        SetProtection(file, false);
     }
 
     private static bool HasRebooted(FileStream file)
     {
-        var current = ReadBootId();
+        var current = GetBootId();
         if (current == Guid.Empty || file.Length != sizeof(long) + 16) return false;
         file.Position = sizeof(long);
         Span<byte> bytes = stackalloc byte[16];
@@ -120,13 +178,12 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
                 (File.GetAttributes(LockPath) & FileAttributes.ReadOnly) != 0)
             {
                 using var held = File.Open(LockPath, FileMode.Open, FileAccess.Read, FileShare.None);
-                if (!HasRebooted(held))
+                if (held.Length != sizeof(long) && !HasRebooted(held))
                 {
-                    _unconfirmed = true;
+                    _unconfirmed = !_bootIdUnavailable;
                     return null;
                 }
-                // 确认重启以后才能解除旧程序的写保护。重新取得写句柄后还要再次核对文件内容。
-                File.SetAttributes(LockPath, File.GetAttributes(held.SafeFileHandle) & ~FileAttributes.ReadOnly);
+                SetProtection(held, false);
             }
             file = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             if (file.Length > sizeof(long))
@@ -134,8 +191,8 @@ public sealed partial class BedrockDeploymentGuard : IDisposable
                 if (!HasRebooted(file))
                 {
                     // 旧记录只有时间戳，无法可靠推断是否经历过重启。先以本次启动为界保留保护。
-                    if (file.Length == 2 * sizeof(long) && ReadBootId() != Guid.Empty) WritePending(file);
-                    _unconfirmed = true;
+                    if (file.Length == 2 * sizeof(long) && !_bootIdUnavailable) WritePending(file);
+                    _unconfirmed = !_bootIdUnavailable;
                     return null;
                 }
                 ClearPending(file);
