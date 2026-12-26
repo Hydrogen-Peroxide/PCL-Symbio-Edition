@@ -48,6 +48,23 @@ public class StartupLocalizationTest
     }
 
     [TestMethod]
+    [DataRow("""{"password":"private value \"private tail\"","code":401}""")]
+    [DataRow("""{"accessToken": "private token","refresh_token":"private refresh"}""")]
+    [DataRow("api_key=privateKey")]
+    [DataRow("X-API-Key: privateKey")]
+    [DataRow("apiSecret='private value'")]
+    [DataRow("Authorization: Basic privateData")]
+    [DataRow("https://example.invalid/?token=privateToken")]
+    public void CredentialsAreHiddenInBothSummaryAndDetails(string input)
+    {
+        var body = LogService.ComposeFatalMessage($"Summary {input}", new Exception($"Details {input}"));
+        Assert.IsFalse(body.Contains("private"));
+        StringAssert.Contains(body, "Summary");
+        StringAssert.Contains(body, "Details");
+        StringAssert.Contains(body, "[redacted]");
+    }
+
+    [TestMethod]
     public void FatalDialogHandlesMissingSummaryAndException()
     {
         var body = LogService.ComposeFatalMessage("", null);
