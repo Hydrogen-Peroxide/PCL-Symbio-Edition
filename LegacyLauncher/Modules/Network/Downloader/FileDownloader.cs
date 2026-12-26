@@ -8,6 +8,9 @@ namespace PCL.Network;
 
 public static class FileDownloader
 {
+    // Downloader 会把扩展名转为小写，区分大小写的文件系统上必须用同一名称清理和收尾。
+    private static readonly string TemporaryExtension = ModNet.netDownloadEnd.ToLowerInvariant();
+
     public static async Task DownloadAsync(string url, string localPath, bool useBrowserUserAgent = false,
         string customUserAgent = "", CancellationToken cancellationToken = default,
         bool enableParallelChunks = true, DownloadFile? trackedFile = null)
@@ -119,7 +122,7 @@ public static class FileDownloader
             MaximumBytesPerSecond = ModNet.NetTaskSpeedLimitHigh > 0 ? ModNet.NetTaskSpeedLimitHigh : 0,
             MaxTryAgainOnFailure = 2,
             BlockTimeout = 60000,
-            DownloadFileExtension = ModNet.netDownloadEnd,
+            DownloadFileExtension = TemporaryExtension,
             EnableAutoResumeDownload = false,
             CustomHttpClientFactory = () => client,
             MinimumChunkSize = useConfiguredChunks ? 1024 * 1024L : 0,
@@ -180,7 +183,7 @@ public static class FileDownloader
         {
             await downloader.DownloadFileTaskAsync(url, localPath, cancellationToken).ConfigureAwait(false);
             await tcs.Task.ConfigureAwait(false);
-            var tempPath = localPath + ModNet.netDownloadEnd;
+            var tempPath = localPath + TemporaryExtension;
             if (!File.Exists(localPath) && File.Exists(tempPath))
             {
                 for (var retry = 0; retry < 5; retry++)
@@ -222,7 +225,7 @@ public static class FileDownloader
 
     private static void CleanupTempFiles(string localPath)
     {
-        var tempPath = localPath + ModNet.netDownloadEnd;
+        var tempPath = localPath + TemporaryExtension;
         TryDeleteFile(localPath);
         TryDeleteFile(tempPath);
     }
