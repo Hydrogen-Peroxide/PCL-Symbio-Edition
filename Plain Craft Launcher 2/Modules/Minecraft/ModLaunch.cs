@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
+using PCL.Core.Minecraft.IdentityModel;
 using PCL.Core.Minecraft;
 using PCL.Core.Minecraft.Launch.Utils;
 using PCL.Core.Utils;
@@ -491,6 +492,7 @@ public static class ModLaunch
         ///     是否已经存在该验证信息，用于判断是否为新增档案。
         /// </summary>
         public bool IsExist = false;
+        internal ModProfile.McProfile? SourceProfile;
 
         /// <summary>
         ///     登录密码。
@@ -526,6 +528,7 @@ public static class ModLaunch
         ///     缓存的 OAuth RefreshToken。若没有则为空字符串。
         /// </summary>
         public string OAuthRefreshToken = "";
+        internal ModProfile.McProfile? SourceProfile;
 
         public string ProfileJson = "";
         public string UserName = "";
@@ -678,7 +681,6 @@ public static class ModLaunch
     {
         var input = data.input;
         var logUsername = input.UserName;
-        var isNewProfile = true;
 
         ModProfile.ProfileLog($"验证方式：正版（{(string.IsNullOrEmpty(logUsername) ? "尚未登录" : logUsername)}）");
         data.Progress = 0.05d;
@@ -688,16 +690,7 @@ public static class ModLaunch
             mcLoginMsRefreshTime > 0L &&
             TimeUtils.GetTimeTick() - mcLoginMsRefreshTime < 1000 * 60 * 10)
         {
-            data.output = new McLoginResult
-            {
-                AccessToken = input.AccessToken,
-                Name = input.UserName,
-                Uuid = input.Uuid,
-                Type = "Microsoft",
-                ClientToken = input.Uuid,
-                ProfileJson = input.ProfileJson
-            };
-
+            data.output = ModProfile.CachedMicrosoftLogin(input.SourceProfile);
             mcLoginMsRefreshTime = TimeUtils.GetTimeTick();
             ModProfile.ProfileLog("正版验证完成");
             return;
@@ -707,19 +700,7 @@ public static class ModLaunch
 
         // 尝试获取 OAuthToken
         var oauthTokens = GetOAuthTokens(data, input, out var skipAuth);
-        if (skipAuth)
-        {
-            data.Progress = 0.99d;
-            var profile = ModProfile.selectedProfile;
-            data.output = new McLoginResult
-            {
-                AccessToken = profile.AccessToken,
-                Name = profile.Username,
-                Uuid = profile.Uuid,
-                Type = "Microsoft"
-            };
-            return;
-        }
+        if (skipAuth) goto SkipLogin;
 
         var oauthAccessToken = oauthTokens[0];
         var oauthRefreshToken = oauthTokens[1];
@@ -763,51 +744,15 @@ public static class ModLaunch
 
         data.Progress = 0.98d;
 
-        // 检查是否已有相同档案
-        foreach (var profile in ModProfile.profileList)
-            if (profile.Type == McLoginType.Ms &&
-                string.Equals(profile.Username, result[1], StringComparison.Ordinal) &&
-                string.Equals(profile.Uuid, result[0], StringComparison.Ordinal))
-            {
-                isNewProfile = false;
-                if (ModProfile.isCreatingProfile)
-                {
-                    var index = ModProfile.profileList.IndexOf(profile);
-                    ModProfile.profileList[index].Username = result[1];
-                    ModProfile.profileList[index].AccessToken = accessToken;
-                    ModProfile.profileList[index].RefreshToken = oauthRefreshToken;
-                    HintService.Hint(Lang.Text("Minecraft.Launch.Login.Microsoft.ProfileAlreadyAdded"));
-                    goto SkipLogin;
-                }
-            }
-
-        // 输出登录结果
-        if (isNewProfile)
+        ThrowIfAborted(data);
+        ModProfile.CommitMicrosoftProfile(new MicrosoftLoginResult
         {
-            var newProfile = new ModProfile.McProfile
-            {
-                Type = McLoginType.Ms,
-                Uuid = result[0],
-                Username = result[1],
-                AccessToken = accessToken,
-                RefreshToken = oauthRefreshToken,
-                Expires = 1743779140286L,
-                Desc = "",
-                RawJson = result[2]
-            };
-            ModProfile.profileList.Add(newProfile);
-            ModProfile.selectedProfile = newProfile;
-            ModProfile.isCreatingProfile = false;
-        }
-        else
-        {
-            var index = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-            ModProfile.profileList[index].Username = result[1];
-            ModProfile.profileList[index].AccessToken = accessToken;
-            ModProfile.profileList[index].RefreshToken = oauthRefreshToken;
-        }
-
-        ModProfile.SaveProfile();
+            Uuid = result[0],
+            Name = result[1],
+            AccessToken = accessToken,
+            RefreshToken = oauthRefreshToken,
+            RawJson = result[2]
+        }, select: input.SourceProfile is null, expected: input.SourceProfile);
 
         data.output = new McLoginResult
         {
@@ -819,9 +764,14 @@ public static class ModLaunch
             ProfileJson = result[2]
         };
 
-        SkipLogin:
         mcLoginMsRefreshTime = TimeUtils.GetTimeTick();
         ModProfile.ProfileLog("正版验证完成");
+        return;
+
+        SkipLogin:
+        ThrowIfAborted(data);
+        data.output = ModProfile.CachedMicrosoftLogin(input.SourceProfile);
+        data.Progress = 0.99d;
     }
 
     /// <summary>
@@ -1167,7 +1117,7 @@ public static class ModLaunch
                 });
                 if (isIgnore)
                 {
-                    return new[] { ModProfile.selectedProfile.AccessToken, "Ignore" };
+                    return new[] { "", "Ignore" };
                     return default;
                 }
 
@@ -1374,7 +1324,7 @@ public static class ModLaunch
             });
             if (isIgnore)
             {
-                return new[] { ModProfile.selectedProfile.Uuid, ModProfile.selectedProfile.Username, "Ignore" };
+                return new[] { "", "", "Ignore" };
                 return default;
             }
 
@@ -1401,7 +1351,7 @@ public static class ModLaunch
         data.Progress = 0.05d;
 
         // Yggdrasil Connect 档案（网页登录）没有密码，先用 refresh_token 静默续期
-        var connectProfile = ModProfile.selectedProfile;
+        var connectProfile = input.SourceProfile;
         if (!input.ForceReselectProfile && !ModProfile.isCreatingProfile &&
             connectProfile is not null && !string.IsNullOrWhiteSpace(connectProfile.Discovery) &&
             !string.IsNullOrWhiteSpace(connectProfile.RefreshToken))
@@ -1418,13 +1368,17 @@ public static class ModLaunch
                     connectProfile.Username, connectProfile.Uuid).GetAwaiter().GetResult();
                 if (renewed is not null)
                 {
-                    connectProfile.AccessToken = renewed.AccessToken;
-                    connectProfile.RefreshToken = renewed.RefreshToken;
-                    connectProfile.ClientToken = renewed.Uuid;
-                    connectProfile.Username = renewed.UserName;
-                    connectProfile.Uuid = renewed.Uuid;
-                    connectProfile.Expires = renewed.Expires;
-                    ModProfile.SaveProfile();
+                    lock (ModProfile.ProfileGate)
+                    {
+                        var profile = ModProfile.RequireAuthProfile(connectProfile);
+                        profile.AccessToken = renewed.AccessToken;
+                        profile.RefreshToken = renewed.RefreshToken;
+                        profile.ClientToken = renewed.Uuid;
+                        profile.Username = renewed.UserName;
+                        profile.Uuid = renewed.Uuid;
+                        profile.Expires = renewed.Expires;
+                        ModProfile.SaveProfile();
+                    }
                     data.output.AccessToken = renewed.AccessToken;
                     data.output.ClientToken = renewed.Uuid;
                     data.output.Uuid = renewed.Uuid;
@@ -1439,7 +1393,7 @@ public static class ModLaunch
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
             {
                 ModProfile.ProfileLog("Yggdrasil Connect 续期失败：" + ex);
             }
@@ -1450,7 +1404,7 @@ public static class ModLaunch
         }
 
         // 尝试验证登录（如果不需要重新选择档案且不是创建档案）
-        if (!input.ForceReselectProfile && !ModProfile.isCreatingProfile)
+        if (input.IsExist && !input.ForceReselectProfile && !ModProfile.isCreatingProfile)
         {
             try
             {
@@ -1466,7 +1420,7 @@ public static class ModLaunch
             catch (HttpResponseException ex){
                 ModProfile.ProfileLog($"验证登录失败: {ex}");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
             {
                 _HandleException(ex, "验证登录失败", "Minecraft.Launch.Login.Auth.ValidationFailed.WithDetail");
             }
@@ -1482,7 +1436,7 @@ public static class ModLaunch
                 data.Progress = 0.95d;
                 return; // 刷新成功，直接返回
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
             {
                 ModProfile.ProfileLog(Lang.Text("Minecraft.Launch.Login.Auth.RefreshFailed") + ": " + ex);
                 ModMain.MyMsgBox(
@@ -1504,7 +1458,7 @@ public static class ModLaunch
         {
             _HandleLoginHttpException(ex);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
         {
             _HandleException(ex, "第三方登录失败", "Minecraft.Launch.Login.Auth.LoginFailed.WithDetail");
         }
@@ -1523,7 +1477,7 @@ public static class ModLaunch
                 data.Progress = 0.95d;
                 return;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
             {
                 ModProfile.ProfileLog(Lang.Text("Minecraft.Launch.Login.Auth.RefreshFailed") + ": " + ex);
                 ModMain.MyMsgBox(
@@ -1607,18 +1561,11 @@ public static class ModLaunch
     private static void McLoginRequestValidate(ref ModLoader.LoaderTask<McLoginServer, McLoginResult> data)
     {
         ModProfile.ProfileLog("验证登录开始（Validate, Authlib");
-        // 提前缓存信息，否则如果在登录请求过程中退出登录，设置项目会被清空，导致输出存在空值
-        var accessToken = "";
-        var clientToken = "";
-        var uuid = "";
-        var name = "";
-        if (ModProfile.selectedProfile is not null)
-        {
-            accessToken = ModProfile.selectedProfile.AccessToken;
-            clientToken = ModProfile.selectedProfile.ClientToken;
-            uuid = ModProfile.selectedProfile.Uuid;
-            name = ModProfile.selectedProfile.Username;
-        }
+        var source = data.input.SourceProfile ?? throw new ModProfile.ProfileChangedException();
+        var accessToken = source.AccessToken;
+        var clientToken = source.ClientToken;
+        var uuid = source.Uuid;
+        var name = source.Username;
 
         // 发送登录请求
         var requestData = new JsonObject { ["accessToken"] = accessToken, ["clientToken"] = clientToken };
@@ -1630,6 +1577,10 @@ public static class ModLaunch
                 Headers = new Dictionary<string, string> { { "Accept-Language", "zh-CN" } },
                 ContentType = "application/json"
             }); // 没有返回值的
+        lock (ModProfile.ProfileGate)
+        {
+            ModProfile.RequireAuthProfile(source);
+        }
         // 将登录结果输出
         data.output.AccessToken = accessToken;
         data.output.ClientToken = clientToken;
@@ -1646,11 +1597,12 @@ public static class ModLaunch
         try
         {
 
+            var source = data.input.SourceProfile ?? throw new ModProfile.ProfileChangedException();
             var refreshInfo = new JsonObject();
             var selectProfile = new JsonObject
-                { { "name", ModProfile.selectedProfile.Username }, { "id", ModProfile.selectedProfile.Uuid } };
+                { { "name", source.Username }, { "id", source.Uuid } };
             refreshInfo.Add("selectedProfile", selectProfile);
-            refreshInfo.Add("accessToken", ModProfile.selectedProfile.AccessToken);
+            refreshInfo.Add("accessToken", source.AccessToken);
             refreshInfo.Add("requestUser", true);
             ModProfile.ProfileLog("刷新登录开始（Refresh, Authlib");
             var loginJson = (JsonObject)ModBase.GetJson(Requester.Fetch(data.input.BaseUrl + "/refresh",
@@ -1665,20 +1617,22 @@ public static class ModLaunch
             ));
             // 将登录结果输出
             if (loginJson["selectedProfile"] is null)
-                throw new Exception(Lang.Text("Minecraft.Launch.Login.Auth.InvalidProfile", ModProfile.selectedProfile.Username));
+                throw new Exception(Lang.Text("Minecraft.Launch.Login.Auth.InvalidProfile", source.Username));
             data.output.AccessToken = loginJson["accessToken"].ToString();
             data.output.ClientToken = loginJson["clientToken"].ToString();
             data.output.Uuid = loginJson["selectedProfile"]["id"].ToString();
             data.output.Name = loginJson["selectedProfile"]["name"].ToString();
             data.output.Type = "Auth";
             // 保存缓存
-            var profileIndex = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-            ModProfile.profileList[profileIndex].Username = data.output.Name;
-            ModProfile.profileList[profileIndex].AccessToken = data.output.AccessToken;
-            ModProfile.profileList[profileIndex].ClientToken = data.output.ClientToken;
-            ModProfile.profileList[profileIndex].Uuid = data.output.Uuid;
-            ModProfile.profileList[profileIndex].Name = data.input.UserName;
-            ModProfile.profileList[profileIndex].Password = data.input.Password;
+            lock (ModProfile.ProfileGate)
+            {
+                var profile = ModProfile.RequireAuthProfile(source);
+                profile.Username = data.output.Name;
+                profile.AccessToken = data.output.AccessToken;
+                profile.ClientToken = data.output.ClientToken;
+                profile.Uuid = data.output.Uuid;
+                ModProfile.SaveProfile();
+            }
             ModProfile.ProfileLog("刷新登录成功（Refresh, Authlib）");
         }
         catch (HttpResponseException ex)
@@ -1782,12 +1736,17 @@ public static class ModLaunch
             // 保存缓存
             if (data.input.IsExist)
             {
-                var profileIndex = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-                ModProfile.profileList[profileIndex].Username = data.output.Name;
-                ModProfile.profileList[profileIndex].Uuid = data.output.Uuid;
-                ModProfile.profileList[profileIndex].ServerName = serverName;
-                ModProfile.profileList[profileIndex].AccessToken = data.output.AccessToken;
-                ModProfile.profileList[profileIndex].ClientToken = data.output.ClientToken;
+                lock (ModProfile.ProfileGate)
+                {
+                    var profile = ModProfile.RequireAuthProfile(data.input.SourceProfile);
+                    profile.Username = data.output.Name;
+                    profile.Uuid = data.output.Uuid;
+                    profile.ServerName = serverName;
+                    profile.AccessToken = data.output.AccessToken;
+                    profile.ClientToken = data.output.ClientToken;
+                    data.input.SourceProfile = profile.Copy();
+                    ModProfile.SaveProfile();
+                }
             }
             else
             {
@@ -1805,12 +1764,11 @@ public static class ModLaunch
                     Expires = 1743779140286L,
                     Desc = ""
                 };
-                ModProfile.profileList.Add(newProfile);
-                ModProfile.selectedProfile = newProfile;
+                data.input.SourceProfile = newProfile.Copy();
+                ModProfile.AddProfile(newProfile);
                 ModProfile.isCreatingProfile = false;
             }
 
-            ModProfile.SaveProfile();
             ModProfile.ProfileLog("登录成功（Login, Authlib）");
             return needRefresh;
         }
@@ -1821,7 +1779,7 @@ public static class ModLaunch
             ex.Dispose();
             return false;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ModProfile.ProfileChangedException)
         {
             
             ModProfile.ProfileLog($"第三方验证失败: {ex}");

@@ -41,11 +41,7 @@ internal static class ProfileSkins
                 var bitmap = new MyBitmap(address);
                 using var head = ModSkinAvatar.Generate(bitmap.pic, 56);
                 head.Save(Path.Combine(folder, id + ".png"), ImageFormat.Png);
-                if (profile.SkinHeadId != id)
-                {
-                    profile.SkinHeadId = id;
-                    ModProfile.SaveProfile();
-                }
+                ModProfile.SaveAvatar(profile, id);
                 AvatarChanged?.Invoke();
             }
             catch (Exception ex) { ModBase.Log(ex, "生成账号头像失败", ModBase.LogLevel.Debug); }

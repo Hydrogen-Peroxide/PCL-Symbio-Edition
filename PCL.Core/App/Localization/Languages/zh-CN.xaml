@@ -2022,6 +2022,7 @@
     <sys:String x:Key="Launch.Account.Back">«  返回</sys:String>
     <sys:String x:Key="Launch.Account.Error.SwitchPage">切换登录分页失败（{0}）</sys:String>
     <sys:String x:Key="Launch.Account.Login">登录</sys:String>
+    <sys:String x:Key="Launch.Account.LoginProfileChanged">登录期间账号已变更，请重新选择账号并重试。</sys:String>
     <sys:String x:Key="Launch.Account.LoginCancelled">已取消登录！</sys:String>
     <sys:String x:Key="Launch.Account.Type.Microsoft">正版验证</sys:String>
     <sys:String x:Key="Launch.Account.Type.Offline">离线验证</sys:String>
@@ -2074,6 +2075,8 @@
 
     <!-- Launch.Account.Microsoft -->
 
+    <sys:String x:Key="Launch.Account.Microsoft.DefaultPlayer">Minecraft Player</sys:String>
+    <sys:String x:Key="Launch.Account.Microsoft.Error.AuthorizationInterrupted">授权响应中断，无法确认设备码是否已使用。请重新登录并使用新的设备码。</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.Error.OperationFailed">Microsoft 登录操作失败。请查看错误详情。</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.Error.Unknown">未知错误！</sys:String>
     <sys:String x:Key="Launch.Account.Microsoft.LoginFailed.Message">正版登录验证失败，请考虑在 [设置 → 其他] 中关闭 [在正版登录时验证 SSL 证书]，然后再试。&#xA;&#xA;原始错误信息：</sys:String>
