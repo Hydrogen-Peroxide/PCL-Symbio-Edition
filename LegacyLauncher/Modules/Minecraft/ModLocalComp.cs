@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using fNbt;
 using PCL.Core.App;
+using PCL.Core.Minecraft.ResourceProject.Curseforge;
+using System.Numerics;
 using PCL.Core.App.Localization;
 using PCL.Core.Minecraft;
 using PCL.Core.Utils;
@@ -16,7 +18,8 @@ namespace PCL;
 
 public static class ModLocalComp
 {
-    private const int localModCacheVersion = 7;
+    // 旧缓存中可能包含按固定四位切分的 CurseForge 下载地址。
+    private const int localModCacheVersion = 8;
 
     private static readonly Lazy<HashCache> _hashCache = new(() =>
         new HashCache(ModBase.pathTemp + @"Cache\HashCache.db"));
@@ -2826,8 +2829,8 @@ public static class ModLocalComp
                     "https://api.curseforge.com/v1/mods", "POST",
                     $"{{\"modIds\": [{string.Join(",", curseForgeMapping.Keys)}]}}", "application/json")))["data"];
 
-                var updateFileIds = new Dictionary<int, List<LocalCompFile>>(); // FileId -> 本地 Mod 文件列表
-                var fileIdToProjectSlug = new Dictionary<int, string>();
+                var updateFileIds = new Dictionary<BigInteger, List<LocalCompFile>>(); // FileId -> 本地 Mod 文件列表
+                var fileIdToProjectSlug = new Dictionary<BigInteger, string>();
                 foreach (var projectJson in curseForgeProject)
                 {
                     if (projectJson["isAvailable"] is not null && !projectJson["isAvailable"].ToObject<bool>())
@@ -2852,7 +2855,7 @@ public static class ModLocalComp
                     // 仅在加载器唯一时查找可能有更新的文件
                     if (modLoaders.Count != 1) continue;
                     string newestVersion = null;
-                    var newestFileIds = new List<int>();
+                    var newestFileIds = new List<BigInteger>();
                     foreach (var indexEntry in (JsonArray)projectJson["latestFilesIndexes"])
                     {
                         // 加载器唯一且匹配
@@ -2874,7 +2877,7 @@ public static class ModLocalComp
                             newestFileIds.Clear();
                         }
 
-                        newestFileIds.Add(indexEntry["fileId"].ToObject<int>());
+                        newestFileIds.Add(CurseForgeFileRules.ParseId(indexEntry["fileId"]?.ToString()));
                     }
 
                     foreach (var fileId in newestFileIds)
@@ -2898,11 +2901,13 @@ public static class ModLocalComp
                 var updateFiles = new Dictionary<LocalCompFile, CompFile>();
                 foreach (var fileJson in curseForgeFiles)
                 {
+                    // 自动更新只使用平台明确提供下载地址的文件。
+                    if (!CurseForgeFileRules.HasPlatformDownload(fileJson)) continue;
+                    var fileId = CurseForgeFileRules.ParseId(fileJson["id"]?.ToString());
+                    if (!updateFileIds.TryGetValue(fileId, out var entries)) continue;
                     var updateFile = new CompFile((JsonObject)fileJson, CompType.Mod);
                     if (!updateFile.Available) continue;
-                    if (!int.TryParse(updateFile.Id, out var fileId) || !updateFileIds.ContainsKey(fileId))
-                        continue;
-                    foreach (var Entry in updateFileIds[fileId])
+                    foreach (var Entry in entries)
                     {
                         if (updateFiles.ContainsKey(Entry) && updateFiles[Entry].ReleaseDate >= updateFile.ReleaseDate)
                             continue;
@@ -2922,7 +2927,7 @@ public static class ModLocalComp
                         Entry.compFile.Hash == updateFile.Hash) continue;
 
                     var changelogUrl =
-                        $"https://www.curseforge.com/minecraft/mc-mods/{fileIdToProjectSlug[int.Parse(updateFile.Id)]}/files/{updateFile.Id}";
+                        $"https://www.curseforge.com/minecraft/mc-mods/{fileIdToProjectSlug[CurseForgeFileRules.ParseId(updateFile.Id)]}/files/{updateFile.Id}";
 
                     // 设置更新日志与更新文件
                     if (Entry.UpdateFile is not null && updateFile.Hash == Entry.UpdateFile.Hash)

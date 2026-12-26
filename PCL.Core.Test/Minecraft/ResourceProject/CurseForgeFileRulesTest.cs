@@ -1,0 +1,84 @@
+using System;
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCL.Core.Minecraft.ResourceProject.Curseforge;
+
+namespace PCL.Core.Test.Minecraft.ResourceProject;
+
+[TestClass]
+[TestCategory("OfflineCore")]
+public class CurseForgeFileRulesTest
+{
+    [TestMethod]
+    [DataRow("9999999", "9999/999")]
+    [DataRow("10000000", "10000/0")]
+    [DataRow("10000007", "10000/7")]
+    [DataRow("10026590", "10026/590")]
+    [DataRow("10406712", "10406/712")]
+    [DataRow("123456789", "123456/789")]
+    [DataRow("9999999999", "9999999/999")]
+    [DataRow("12345678901234567001", "12345678901234567/1")]
+    public void FallbackGroupsByThousands(string id, string path)
+    {
+        foreach (var url in new string?[] { null, "", "  \t" })
+        {
+            var urls = CurseForgeFileRules.DownloadUrls(id, "a + b.jar", url, edge => [edge, edge]);
+            CollectionAssert.AreEqual(new[]
+            {
+                $"https://mediafilez.forgecdn.net/files/{path}/a%20%2B%20b.jar",
+                $"https://edge.forgecdn.net/files/{path}/a%20%2B%20b.jar"
+            }, urls);
+        }
+    }
+
+    [TestMethod]
+    public void PreservesMirrorPriorityAndExplicitUrl()
+    {
+        const string name = "SubtleEffects-forge-1.20.1-1.15.3.jar";
+        var urls = CurseForgeFileRules.DownloadUrls("10026590", name, null,
+            edge => [edge.Replace("edge.forgecdn.net", "mod.mcimirror.top"), edge]);
+        Assert.AreEqual("https://mod.mcimirror.top/files/10026/590/" + name, urls[0]);
+
+        const string supplied = "https://example.invalid/author/test.jar";
+        var explicitUrls = CurseForgeFileRules.DownloadUrls("10026590", "test.jar", supplied, url => [url]);
+        CollectionAssert.AreEqual(new[] { supplied }, explicitUrls);
+    }
+
+    [TestMethod]
+    public void AutomaticDownloadsRequireAvailableFileAndPlatformUrl()
+    {
+        var file = new JsonObject { ["id"] = 10026590 };
+        Assert.IsFalse(CurseForgeFileRules.HasPlatformDownload(file));
+        file["downloadUrl"] = "  ";
+        Assert.IsFalse(CurseForgeFileRules.HasPlatformDownload(file));
+        file["downloadUrl"] = "https://example.invalid/test.jar";
+        Assert.IsTrue(CurseForgeFileRules.HasPlatformDownload(file));
+        file["isAvailable"] = false;
+        Assert.IsFalse(CurseForgeFileRules.HasPlatformDownload(file));
+    }
+
+    [TestMethod]
+    public void RejectsMalformedAndOversizedIds()
+    {
+        var limit = new string('9', 64);
+        Assert.AreEqual(limit, CurseForgeFileRules.ParseId(limit).ToString(CultureInfo.InvariantCulture));
+        foreach (var id in new[] { null, "", "1/2", "1,2", "-1", "1e2", " 1", "１２", limit + "0", new string('0', 10000) })
+            Assert.ThrowsExactly<FormatException>(() => CurseForgeFileRules.ParseId(id));
+    }
+
+    [TestMethod]
+    public void CacheKeepsOldReadersCompatibleWithoutLosingLargeIds()
+    {
+        var project = JsonNode.Parse("""{"CurseForgeFileIds":[10026590]}""")!.AsObject();
+        var ids = CurseForgeFileRules.ReadCachedIds(project);
+        Assert.AreEqual(new BigInteger(10026590), ids[0]);
+        ids.Add(CurseForgeFileRules.ParseId(new string('9', 64)));
+        CurseForgeFileRules.WriteCachedIds(project, ids);
+        Assert.AreEqual("[10026590]", project["CurseForgeFileIds"]!.ToJsonString());
+        CollectionAssert.AreEqual(ids, CurseForgeFileRules.ReadCachedIds(JsonNode.Parse(project.ToJsonString())!.AsObject()));
+        CurseForgeFileRules.WriteCachedIds(project, [10026590]);
+        Assert.IsFalse(project.ContainsKey("CurseForgeFileIdsV2"));
+    }
+}
