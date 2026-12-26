@@ -369,6 +369,7 @@
 
     <!-- Config -->
 
+    <sys:String x:Key="Config.Error.AccessFailed.Message">Could not access the launcher configuration (operation: {0}).</sys:String>
     <sys:String x:Key="Config.Error.InvalidFormat.RecoveryMessage">Configuration initialization failed during the {0} stage.&#xA;&#xA;The configuration file at {1} contains invalid data and was backed up to {2}.&#xA;To help prevent the problem from happening again, PCL SE tried to restore a previous version when one was available. If you changed the configuration file manually, fix the problem and replace the current file.&#xA;&#xA;If you are not sure what happened, you can ignore this message for now. After restarting PCL SE, the affected settings may return to their defaults, but normal use should not be affected.</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.DebugMessage">Configuration initialization failed during the {0} stage.&#xA;&#xA;The configuration system could not be initialized. Fix the problem and restart PCL SE.</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Message">The configuration system failed during the {0} stage.</sys:String>

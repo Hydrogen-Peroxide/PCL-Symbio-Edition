@@ -101,12 +101,8 @@ public class LogService : ILifecycleLogService
             // fatal message box
             case ActionLevel.MsgBoxFatal:
             {
-                var message = Lang.Text(
-                    "SystemDialog.Fatal.Message.WithFeedbackGuidance",
-                    _ComposeUserError(plain, ex));
-
                 MessageBox.Show(
-                    message,
+                    ComposeFatalMessage(plain, ex),
                     Lang.Text("SystemDialog.Fatal.Title"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -116,6 +112,16 @@ public class LogService : ILifecycleLogService
         }
     }
 
+
+    internal static string ComposeFatalMessage(string plain, Exception? exception)
+    {
+        // 日志中已保留异常堆栈，弹窗可能被截图分享，只展示经过脱敏的原因。
+        var summary = string.IsNullOrWhiteSpace(plain)
+            ? Lang.Text("SystemDialog.Error.Unexpected.Message")
+            : ExceptionDetails.GetUserSummary(plain);
+        var reason = exception is null ? null : ExceptionDetails.GetUserReason(exception);
+        return Lang.Text("SystemDialog.Fatal.Message.WithFeedbackGuidance", ExceptionDetails.Compose(summary, reason));
+    }
 
     private static string _ComposeUserError(string plain, Exception? exception)
     {

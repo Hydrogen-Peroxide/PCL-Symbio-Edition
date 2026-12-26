@@ -30,7 +30,7 @@ public static partial class ExceptionDetails
             var message = current.Message?.Trim();
             if (string.IsNullOrWhiteSpace(message) || string.Equals(message, "$$", StringComparison.Ordinal))
                 continue;
-            message = _TruncateForUser(_RedactSensitiveText(message));
+            message = GetUserSummary(message);
             if (seenMessages.Add(message))
                 messages.Add(message);
         }
@@ -38,6 +38,8 @@ public static partial class ExceptionDetails
         var result = string.Join(Environment.NewLine, messages);
         return _TruncateForUser(result, MaxCombinedMessageLength);
     }
+
+    internal static string GetUserSummary(string text) => _TruncateForUser(_RedactSensitiveText(text));
 
     private static string _TruncateForUser(string text, int? maxLength = null)
     {
@@ -65,9 +67,10 @@ public static partial class ExceptionDetails
     private static string _RedactSensitiveText(string text)
     {
         // 在保留失败原因可见的前提下，避免在普通用户界面中直接暴露明显的凭据信息。
+        // 先处理完整的 Bearer，避免键值规则只遮住认证方案而留下令牌。
+        text = _BearerTokenPattern().Replace(text, "Bearer [redacted]");
         text = _KeyValueCredentialPattern().Replace(text, "$1[redacted]");
         text = _QueryStringCredentialPattern().Replace(text, "$1[redacted]");
-        text = _BearerTokenPattern().Replace(text, "Bearer [redacted]");
         return text;
     }
 

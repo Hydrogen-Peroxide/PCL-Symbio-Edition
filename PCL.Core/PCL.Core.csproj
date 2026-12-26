@@ -107,6 +107,7 @@
     </ItemGroup>
     <ItemGroup>
         <AdditionalFiles Include="App\IoC\LifecycleState.cs" />
+        <AdditionalFiles Include="App\Localization\Languages\zh-CN.xaml;App\Localization\Languages\en-US.xaml" />
         <ProjectReference Include="..\PCL.Core.SourceGenerators\PCL.Core.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 </Project>

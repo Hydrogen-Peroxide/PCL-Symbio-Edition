@@ -91,8 +91,12 @@ public static class Lang
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        if (Application.Current?.TryFindResource(key) is string text) return text;
         if (_LifecycleSafeFindResource(key) is string fallbackText) return fallbackText;
+
+        // 日志和配置服务早于语言服务启动。错误模板丢失占位符会把原始异常一起吞掉。
+        if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" &&
+            StartupText.English(key) is { } english) return english;
+        if (StartupText.Chinese(key) is { } chinese) return chinese;
 
 #if DEBUG
         return $"!{key}!";
@@ -276,6 +280,7 @@ public static class Lang
     {
         try
         {
+            if (Application.Current?.TryFindResource(key) is string text) return text;
             return Lifecycle.CurrentApplication.TryFindResource(key);
         }
         catch (InvalidOperationException)

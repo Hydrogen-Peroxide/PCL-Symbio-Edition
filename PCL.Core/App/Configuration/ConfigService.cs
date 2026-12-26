@@ -289,8 +289,8 @@ public sealed partial class ConfigService
         }
         catch (Exception ex)
         {
-            var currentSection = _isConfigItemsInitialized ? "OBSERVER" :
-                _isProvidersInitialized ? "CONFIG_ITEM" : "PROVIDER";
+            var currentSection = !_isConfigItemsInitialized ? "CONFIG_ITEM" :
+                !_isProvidersInitialized ? "PROVIDER" : "OBSERVER";
             string msg;
 #if DEBUG
             msg = Lang.Text("Config.Error.LoadFailed.DebugMessage", currentSection);

@@ -369,6 +369,7 @@
 
     <!-- Config -->
 
+    <sys:String x:Key="Config.Error.AccessFailed.Message">无法访问启动器配置（操作：{0}）。</sys:String>
     <sys:String x:Key="Config.Error.InvalidFormat.RecoveryMessage">配置初始化失败，当前位于 {0} 阶段。&#xA;&#xA;配置文件 {1} 的内容出现问题，已备份到 {2}。&#xA;为尽可能防止重复故障，若存在上一版本，PCL SE 已尝试将配置恢复至上一版本。若曾手动更改过配置文件，请修复问题并替换当前的配置文件。&#xA;&#xA;如果你不知道发生了什么，可以先无视。重新打开启动器后，相关配置项可能会恢复为默认值，但通常不影响正常使用。</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.DebugMessage">配置初始化失败，当前位于 {0} 阶段。&#xA;&#xA;配置系统无法完成初始化。请修复问题后重启 PCL SE。</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Message">配置系统在 {0} 阶段发生错误。</sys:String>
