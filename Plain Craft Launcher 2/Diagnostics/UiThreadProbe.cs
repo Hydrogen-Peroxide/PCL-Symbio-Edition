@@ -1,6 +1,7 @@
 using System;
 using System.Windows.Media;
 using System.Windows.Threading;
+using PCL.Core.App.Essentials;
 
 namespace PCL;
 
@@ -124,5 +125,6 @@ internal static class UiThreadProbe
             $"[Perf] {seconds:F1}s | 帧 {windowFrames} ({fps:F1} FPS) | 平均 {average:F1}ms | 最长 {windowMaxFrameMs:F1}ms | " +
             $"卡帧(>{LongFrameMs:F0}ms) {windowLongFrames} | Dispatcher 峰值队列 {windowPeakQueued}，当前 {queueNow}",
             ModBase.LogLevel.Normal);
+        TelemetryService.RecordPerformance(fps, average, windowMaxFrameMs, windowLongFrames);
     }
 }

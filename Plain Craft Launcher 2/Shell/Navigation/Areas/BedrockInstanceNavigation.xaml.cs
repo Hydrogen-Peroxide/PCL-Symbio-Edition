@@ -13,14 +13,17 @@ public partial class BedrockInstanceNavigation : IRefreshable
     private BedrockInstanceActionsView? _pageActions;
     private BedrockLoaderSettingsView? _pageLoader;
     private BedrockInstanceFilesView? _pageFiles;
+    private BedrockAddonsView? _pageAddons;
+    private BedrockModsView? _pageDllMods;
     private BedrockStatisticsView? _pageStats;
+    private BedrockInstanceExportView? _pageExport;
 
     public BedrockInstanceNavigation()
     {
         InitializeComponent();
-        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemLoader, ItemLogs, ItemMod, ItemWorld, ItemScreenshot, ItemServer, ItemActions, ItemStats })
+        foreach (var entry in new[] { ItemOverall, ItemSetup, ItemLoader, ItemLogs, ItemMod, ItemAddons, ItemDllMods, ItemWorld, ItemScreenshot, ItemServer, ItemActions, ItemStats, ItemExport })
             entry.Chosen += PageCheck;
-        foreach (var entry in new[] { ItemOverall, ItemMod, ItemWorld, ItemScreenshot, ItemServer, ItemStats })
+        foreach (var entry in new[] { ItemOverall, ItemMod, ItemAddons, ItemDllMods, ItemWorld, ItemScreenshot, ItemServer, ItemStats })
             entry.ActionRequested += RefreshButton_Click;
     }
 
@@ -46,6 +49,12 @@ public partial class BedrockInstanceNavigation : IRefreshable
             case FormMain.PageSubType.BedrockLoader:
                 _pageLoader?.RefreshData();
                 break;
+            case FormMain.PageSubType.BedrockAddons:
+                _pageAddons?.RefreshData();
+                break;
+            case FormMain.PageSubType.BedrockDllMods:
+                _pageDllMods?.RefreshData();
+                break;
             case FormMain.PageSubType.BedrockMods:
             case FormMain.PageSubType.BedrockScreenshots:
             case FormMain.PageSubType.BedrockServers:
@@ -53,6 +62,9 @@ public partial class BedrockInstanceNavigation : IRefreshable
                 break;
             case FormMain.PageSubType.BedrockStats:
                 _pageStats?.Refresh();
+                break;
+            case FormMain.PageSubType.BedrockExport:
+                _pageExport?.RefreshData();
                 break;
         }
     }
@@ -123,6 +135,16 @@ public partial class BedrockInstanceNavigation : IRefreshable
                 _pageFiles.Mode = 0;
                 return _pageFiles;
             }
+            case FormMain.PageSubType.BedrockAddons:
+            {
+                _pageAddons ??= new BedrockAddonsView();
+                return _pageAddons;
+            }
+            case FormMain.PageSubType.BedrockDllMods:
+            {
+                _pageDllMods ??= new BedrockModsView();
+                return _pageDllMods;
+            }
             case FormMain.PageSubType.BedrockScreenshots:
             {
                 _pageFiles ??= new BedrockInstanceFilesView();
@@ -139,6 +161,11 @@ public partial class BedrockInstanceNavigation : IRefreshable
             {
                 _pageStats ??= new BedrockStatisticsView();
                 return _pageStats;
+            }
+            case FormMain.PageSubType.BedrockExport:
+            {
+                _pageExport ??= new BedrockInstanceExportView();
+                return _pageExport;
             }
 
             default:

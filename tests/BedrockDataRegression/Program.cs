@@ -26,6 +26,7 @@ if (selectedSuite is "all" or "data")
     IsolationTests.Run(suite);
     LaunchLeaseTests.Run(suite);
     InstallTransactionTests.Run(suite);
+    BedrockModsTests.Run(suite);
 }
 if (selectedSuite is "all" or "registration") PackageRegistrationTests.Run(suite);
 return suite.Finish();

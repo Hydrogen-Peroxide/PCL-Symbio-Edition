@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text;
 using System.Windows;
 using PCL.Core.App;
+using PCL.Core.App.Essentials;
 using PCL.Core.App.Localization;
 using PCL.Core.Minecraft;
 using PCL.Core.Minecraft.Launch.Utils;
@@ -268,6 +269,9 @@ public static class ModLaunch
 
     private static void McLaunchState(ModLoader.LoaderTask<McLaunchOptions, object> loader)
     {
+        if (loader.State is ModBase.LoadState.Finished or ModBase.LoadState.Failed or ModBase.LoadState.Aborted)
+            TelemetryService.RecordLaunchFinished("java", GetTelemetryLoader(), loader.State == ModBase.LoadState.Finished,
+                null);
         switch (mcLaunchLoader.State)
         {
             case ModBase.LoadState.Finished:
@@ -285,6 +289,17 @@ public static class ModLaunch
                 break;
             }
         }
+    }
+
+    private static string GetTelemetryLoader()
+    {
+        var info = ModInstanceList.McMcInstanceSelected?.Info;
+        if (info is null) return "unknown";
+        if (info.HasNeoForge) return "neoforge";
+        if (info.HasForge) return "forge";
+        if (info.HasFabric) return "fabric";
+        if (info.HasQuilt) return "quilt";
+        return info.HasForgelike || info.HasLegacyFabric ? "other" : "vanilla";
     }
 
     /// <summary>

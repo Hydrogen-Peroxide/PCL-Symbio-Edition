@@ -7,6 +7,7 @@ using System.Windows.Input;
 using PCL.Core.App;
 using PCL.Core.App.Configuration;
 using PCL.Core.App.IoC;
+using PCL.Core.App.Essentials;
 using PCL.Core.UI;
 using PCL.Core.App.Localization;
 using PCL.Core.Utils.OS;
@@ -28,6 +29,9 @@ public partial class LauncherSettingsView
         Loaded += (_, _) =>
         {
             CheckShowLaunchLog.Checked = States.UI.ShowLaunchLog;
+            CheckTelemetryCrashes.Checked = Config.System.TelemetryCrashes;
+            CheckTelemetryUsage.Checked = Config.System.TelemetryUsage;
+            HintTelemetryNotConfigured.Visibility = TelemetryService.IsConfigured ? Visibility.Collapsed : Visibility.Visible;
         };
     }
 
@@ -96,6 +100,20 @@ public partial class LauncherSettingsView
         var sender = (SymbioCheck)senderRaw;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.Checked);
+    }
+
+    private void TelemetryChange(object senderRaw, bool user) => CheckBoxChange(senderRaw, user);
+
+    private void OpenTelemetryData_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(TelemetryService.LocalQueuePath)!);
+        ModBase.OpenExplorer(TelemetryService.LocalQueuePath);
+    }
+
+    private void ClearTelemetryData_Click(object sender, RoutedEventArgs e)
+    {
+        TelemetryService.ClearLocalData();
+        HintService.Hint(Lang.Text("Setup.Misc.Telemetry.ClearData.Success"), HintType.Success);
     }
 
     private void SliderChange(object senderRaw, bool user)

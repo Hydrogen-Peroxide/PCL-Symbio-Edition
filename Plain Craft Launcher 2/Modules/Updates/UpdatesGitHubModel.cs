@@ -53,8 +53,10 @@ public class UpdatesGitHubModel : IUpdateSource
                     var release = releases
                         .Where(item => !item.Draft && SemVer.TryParse(NormalizeTag(item.TagName), out _))
                         .Where(item => channel == UpdateChannel.beta ||
-                            (!item.Prerelease && string.IsNullOrEmpty(SemVer.Parse(NormalizeTag(item.TagName)).Prerelease)))
-                        .OrderByDescending(item => SemVer.Parse(NormalizeTag(item.TagName)))
+                            (!item.Prerelease &&
+                             (string.IsNullOrEmpty(SemVer.Parse(NormalizeTag(item.TagName)).Prerelease) ||
+                              UpdateVersionComparer.IsStableHotfix(SemVer.Parse(NormalizeTag(item.TagName))))))
+                        .OrderByDescending(item => SemVer.Parse(NormalizeTag(item.TagName)), UpdateVersionComparer.Instance)
                         .FirstOrDefault();
                     if (release is null) _releases.Remove(channel);
                     else _releases[channel] = release;
@@ -101,7 +103,7 @@ public class UpdatesGitHubModel : IUpdateSource
             return true;
         try
         {
-            return currentVersion >= SemVer.Parse(NormalizeTag(release.TagName));
+            return !UpdateVersionComparer.IsNewer(SemVer.Parse(NormalizeTag(release.TagName)), currentVersion);
         }
         catch (Exception ex)
         {

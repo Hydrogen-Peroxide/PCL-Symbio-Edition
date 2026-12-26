@@ -1,0 +1,28 @@
+<local:WorkspacePage x:Class="PCL.BedrockModsView"
+                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:local="clr-namespace:PCL" PanScroll="{Binding ElementName=PanBack}">
+    <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" x:Name="PanBack"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="25,10">
+            <local:WorkspaceCard x:Name="CardMods" Margin="0,15"
+                                 Title="{DynamicResource Bedrock.Instance.Mods.Title}">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="{DynamicResource Bedrock.Instance.Mods.Hint}" FontSize="11.5"
+                               TextWrapping="Wrap" Opacity="0.6" Margin="0,0,0,12" />
+                    <WrapPanel Margin="0,-5,-20,7">
+                        <local:SymbioButton x:Name="BtnRefresh" Height="35" MinWidth="140" Padding="13,0"
+                                            Margin="0,5,20,0"
+                                            Text="{DynamicResource Common.Action.Refresh}" />
+                        <local:SymbioButton x:Name="BtnOpen" Height="35" MinWidth="140" Padding="13,0"
+                                            Margin="0,5,20,0"
+                                            Text="{DynamicResource Common.Action.OpenFolder}" />
+                    </WrapPanel>
+                    <TextBlock x:Name="LabPath" FontSize="11.5" Opacity="0.5" Margin="0,2,0,12"
+                               TextTrimming="CharacterEllipsis" />
+                    <StackPanel x:Name="PanList" />
+                </StackPanel>
+            </local:WorkspaceCard>
+        </StackPanel>
+    </ScrollViewer>
+</local:WorkspacePage>

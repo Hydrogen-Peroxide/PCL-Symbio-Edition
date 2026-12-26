@@ -47,7 +47,8 @@ public sealed class SymbioSelect : ComboBox
     private void NotifyText(object sender, RoutedEventArgs e)
     {
         if (!IsEditable || e is not TextChangedEventArgs changed) return;
-        TextChanged?.Invoke(sender, changed);
+        // 对外保持事件源为组合框，避免页面事件把内部文本框误当成组合框。
+        TextChanged?.Invoke(this, changed);
     }
 
     protected override void OnSelectionChanged(SelectionChangedEventArgs e)

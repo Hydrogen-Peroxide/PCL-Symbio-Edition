@@ -11,6 +11,8 @@
             <local:NavigationEntry x:Name="ItemSetup" Label="{DynamicResource Bedrock.Instance.Left.Setup}" Icon="lucide/settings" Tag="1" Height="36" VerticalAlignment="Top" />
             <local:NavigationEntry x:Name="ItemLoader" Label="{DynamicResource Bedrock.Instance.LoaderTitle}" Icon="lucide/package" Tag="31" Height="36" VerticalAlignment="Top" />
             <local:NavigationEntry x:Name="ItemMod" Label="{DynamicResource Instance.Left.Mod}" Icon="lucide/puzzle" Tag="32" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="32" />
+            <local:NavigationEntry x:Name="ItemAddons" Label="{DynamicResource Bedrock.Instance.Addons.Title}" Icon="lucide/package-open" Tag="36" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="36" />
+            <local:NavigationEntry x:Name="ItemDllMods" Label="{DynamicResource Bedrock.Instance.Mods.Title}" Icon="lucide/cpu" Tag="37" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="37" />
             <local:NavigationEntry x:Name="ItemLogs" Label="{DynamicResource Instance.Logs.Title}" Icon="lucide/scroll-text" Tag="14" Height="36" VerticalAlignment="Top" />
             <TextBlock Text="{DynamicResource Bedrock.Instance.Left.Resources}" Margin="13,6,5,4" Opacity="0.6"
                        FontSize="12" />
@@ -21,6 +23,7 @@
                        FontSize="12" />
             <local:NavigationEntry x:Name="ItemActions" Label="{DynamicResource Bedrock.Instance.Left.Actions}" Icon="lucide/wrench" Tag="30" Height="36" VerticalAlignment="Top" />
             <local:NavigationEntry x:Name="ItemStats" Label="{DynamicResource Bedrock.Instance.Left.Stats}" Icon="lucide/layers" Tag="35" Height="36" VerticalAlignment="Top" ActionIcon="lucide/refresh-cw" ActionHint="{DynamicResource Common.Action.Refresh}" ActionTag="35" />
+            <local:NavigationEntry x:Name="ItemExport" Label="{DynamicResource Bedrock.InstanceExport.Title}" Icon="lucide/package" Tag="38" Height="36" VerticalAlignment="Top" />
         </StackPanel>
     </ScrollViewer>
 </local:WorkspaceSidebar>

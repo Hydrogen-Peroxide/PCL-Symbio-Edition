@@ -20,6 +20,7 @@ using System.Xaml;
 using System.Xml.Linq;
 using Microsoft.VisualBasic;
 using PCL.Core.App;
+using PCL.Core.App.Essentials;
 using PCL.Core.App.Localization;
 using PCL.Core.IO;
 using PCL.Core.Logging;
@@ -3467,6 +3468,9 @@ public static class ModBase
         if (ex is ThreadInterruptedException)
             return;
 
+        if (level is LogLevel.Feedback or LogLevel.Critical)
+            TelemetryService.RecordError(ex, "ui", desc);
+
         // 输出日志
         if (new[] { LogLevel.Msgbox, LogLevel.Hint }.Contains(level))
             LogWrapper.Warn(ex, desc);
@@ -3549,31 +3553,41 @@ public static class ModBase
         if (isCritical)
             isCriticalErrorTriggered = true;
 
-        if (CanFeedback(false))
+        void ShowPrompt()
         {
-            var message = Lang.Text("Setup.Feedback.ErrorPrompt.Submit.Message", userMessage);
-            var shouldSend = isCritical
-                ? Interaction.MsgBox(
-                    message,
-                    (MsgBoxStyle)((int)MsgBoxStyle.Critical + (int)MsgBoxStyle.YesNo),
-                    title) == MsgBoxResult.Yes
-                : ModMain.MyMsgBox(
-                    message,
-                    title,
-                    Lang.Text("Setup.Feedback.ErrorPrompt.Submit.Action"),
-                    Lang.Text("Common.Action.Cancel"),
-                    isWarn: true) == 1;
+            if (CanFeedback(false))
+            {
+                var message = Lang.Text("Setup.Feedback.ErrorPrompt.Submit.Message", userMessage);
+                var shouldSend = isCritical
+                    ? Interaction.MsgBox(
+                        message,
+                        (MsgBoxStyle)((int)MsgBoxStyle.Critical + (int)MsgBoxStyle.YesNo),
+                        title) == MsgBoxResult.Yes
+                    : ModMain.MyMsgBox(
+                        message,
+                        title,
+                        Lang.Text("Setup.Feedback.ErrorPrompt.Submit.Action"),
+                        Lang.Text("Common.Action.Cancel"),
+                        isWarn: true) == 1;
 
-            if (shouldSend)
-                Feedback(false, true);
-            return;
+                if (shouldSend)
+                    Feedback(false, true);
+                return;
+            }
+
+            var updateMessage = Lang.Text("Setup.Feedback.ErrorPrompt.Update.Message", userMessage);
+            if (isCritical)
+                Interaction.MsgBox(updateMessage, MsgBoxStyle.Critical, title);
+            else
+                ModMain.MyMsgBox(updateMessage, title, isWarn: true);
         }
 
-        var updateMessage = Lang.Text("Setup.Feedback.ErrorPrompt.Update.Message", userMessage);
-        if (isCritical)
-            Interaction.MsgBox(updateMessage, MsgBoxStyle.Critical, title);
+        // WPF 布局或渲染回调中不能同步 PushFrame，否则错误处理会再次抛异常。
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || !dispatcher.CheckAccess())
+            ShowPrompt();
         else
-            ModMain.MyMsgBox(updateMessage, title, isWarn: true);
+            dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShowPrompt);
     }
 
     public static string Base64Decode(string text)

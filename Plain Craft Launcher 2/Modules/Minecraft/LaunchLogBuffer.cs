@@ -59,4 +59,12 @@ internal sealed class LaunchLogBuffer
             return new Snapshot(session.Generation, session.Lines.Where(row => row.Number > after).ToArray());
         }
     }
+
+    internal string[] ReadCurrentLines()
+    {
+        lock (_gate)
+        {
+            return _current?.Lines.Select(line => line.Text).ToArray() ?? [];
+        }
+    }
 }

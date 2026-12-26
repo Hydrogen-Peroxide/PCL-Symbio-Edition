@@ -210,6 +210,9 @@
                                                               Title="{DynamicResource Bedrock.Shortcuts.BackupWorlds}"
                                                               SvgIcon="lucide/download" Click="BackupWorlds_Click" />
                                             <local:SelectionRow Height="34" Type="Clickable"
+                                                              Title="{DynamicResource Bedrock.Shortcuts.RestoreWorlds}"
+                                                              SvgIcon="lucide/upload" Click="RestoreWorlds_Click" />
+                                            <local:SelectionRow Height="34" Type="Clickable"
                                                               Title="{DynamicResource Bedrock.Shortcuts.OpenScreenshots}"
                                                               SvgIcon="lucide/image" Click="OpenScreenshotFolder_Click" />
                                         </StackPanel>

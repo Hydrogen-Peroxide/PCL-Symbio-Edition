@@ -14,8 +14,11 @@ internal static class BedrockDownload
     }
 
     public static Task DownloadArchiveAsync(string url, string path, CancellationToken token)
+        => DownloadArchiveAsync([url], path, token);
+
+    public static Task DownloadArchiveAsync(IEnumerable<string> urls, string path, CancellationToken token)
     {
-        var file = CreatePackage([url], path, null);
+        var file = CreatePackage(urls, path, null);
         return FileDownloader.DownloadAsync(file.Urls, path, cancellationToken: token, trackedFile: file);
     }
 

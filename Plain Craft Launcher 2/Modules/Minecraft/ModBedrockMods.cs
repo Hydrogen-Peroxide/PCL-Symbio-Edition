@@ -24,6 +24,12 @@ public static class ModBedrockMods
     /// <summary>等待单个注入线程结束的上限。BLoader 首次初始化较慢，给足余量。</summary>
     private const uint InjectionTimeoutMs = 60000;
 
+    public sealed class BedrockModInjectionException(string modPath, string message)
+        : InvalidOperationException(message)
+    {
+        public string ModPath { get; } = modPath;
+    }
+
     public static string GetModsDirectory(string gameDirectory)
     {
         return Path.Combine(gameDirectory, ModsFolderName);
@@ -94,6 +100,8 @@ public static class ModBedrockMods
         }
         catch (Exception ex)
         {
+            if (ex is BedrockModInjectionException injectionException)
+                BedrockLaunchDiagnostics.RecordFailure(injectionException.ModPath, ex.Message);
             if (xuserSession is not null)
             {
                 ModBase.Log(ex, "基岩版 Xbox 会话注入失败，已阻止无登录会话启动", ModBase.LogLevel.Hint,
@@ -104,6 +112,40 @@ public static class ModBedrockMods
                 userSummary: "注入基岩版 DLL 模组失败，本次未加载模组");
             return StartDirect(exePath, workingDirectory, arguments);
         }
+    }
+
+    /// <summary>
+    ///     对已存在的 Minecraft 进程做延迟附加。
+    ///     BLoader 的 DllMain 已按“进程主体开始运行后注入”设计，包激活先拿到包身份再注入，
+    ///     可以同时保留 Xbox 会话与 FileOpenPicker 等系统功能。
+    /// </summary>
+    public static Process AttachToExistingProcess(Process process, IReadOnlyList<string> mods,
+        BLoaderXUserBridge.Session? xuserSession = null)
+    {
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            throw new PlatformNotSupportedException("基岩版 DLL 附加需要 x64 启动器。");
+        if (xuserSession is not null && mods.Count == 0)
+            throw new InvalidOperationException("基岩版登录会话缺少 BLoader.dll。");
+
+        try
+        {
+            if (xuserSession is not null)
+                BLoaderXUserBridge.BeginForSuspendedProcess(process.Id, xuserSession);
+
+            var remoteLoadLibrary = WaitForRemoteLoadLibrary(process.Id, 5000);
+            if (remoteLoadLibrary == IntPtr.Zero)
+                throw new InvalidOperationException("无法定位目标进程中的 LoadLibraryW。");
+
+            foreach (var mod in mods)
+                InjectModule(process.Handle, remoteLoadLibrary, mod);
+        }
+        catch (BedrockModInjectionException ex)
+        {
+            BedrockLaunchDiagnostics.RecordFailure(ex.ModPath, ex.Message);
+            throw;
+        }
+
+        return process;
     }
 
     private static Process StartDirect(string exePath, string workingDirectory, string? arguments)
@@ -218,7 +260,8 @@ public static class ModBedrockMods
                 handle => CloseHandle(handle),
                 () => VirtualFreeEx(processHandle, remotePath, 0, MemRelease));
             if (exitCode == 0)
-                throw new InvalidOperationException($"模组加载失败（DllMain 返回 FALSE 或缺少依赖）: {fileName}");
+                throw new BedrockModInjectionException(dllPath,
+                    $"模组加载失败（DllMain 返回 FALSE 或缺少依赖）: {fileName}");
             ModBase.Log($"[Bedrock] 已注入模组: {fileName}", ModBase.LogLevel.Normal);
         }
         finally

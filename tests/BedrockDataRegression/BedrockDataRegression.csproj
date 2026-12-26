@@ -6,10 +6,17 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.Text.Json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Compile production logic directly, without the launcher, Secrets or process-detecting wrappers. -->
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockFileSystem.cs" Link="Production/BedrockFileSystem.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockIsolationManager.cs" Link="Production/BedrockIsolationManager.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockInstallTransaction.cs" Link="Production/BedrockInstallTransaction.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockPackageRegistration.cs" Link="Production/BedrockPackageRegistration.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockManagedMods.cs" Link="Production/ModBedrockManagedMods.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockWorldSnapshots.cs" Link="Production/ModBedrockWorldSnapshots.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockAddons.cs" Link="Production/ModBedrockAddons.cs" />
   </ItemGroup>
+  <!-- Stubs/*.cs 由 SDK 默认 Compile 项自动包含，提供基岩版模块所需的最小桩。 -->
 </Project>

@@ -25,6 +25,16 @@ public static partial class Config
         [ConfigItem<bool>("SystemDisableHardwareAcceleration", false)] public partial bool DisableHardwareAcceleration { get; set; }
 
         /// <summary>
+        /// 是否发送匿名崩溃和错误诊断。该设置默认关闭，且不读取 CE 的历史遥测开关。
+        /// </summary>
+        [ConfigItem<bool>("PclseTelemetryCrashes", false, ConfigSource.Local)] public partial bool TelemetryCrashes { get; set; }
+
+        /// <summary>
+        /// 是否发送匿名启动器使用统计。与崩溃诊断分开授权，默认关闭。
+        /// </summary>
+        [ConfigItem<bool>("PclseTelemetryUsage", false, ConfigSource.Local)] public partial bool TelemetryUsage { get; set; }
+
+        /// <summary>
         /// 实时日志最大行数。
         /// </summary>
         [ConfigItem<int>("SystemMaxLog", 13)] public partial int MaxGameLog { get; set; }

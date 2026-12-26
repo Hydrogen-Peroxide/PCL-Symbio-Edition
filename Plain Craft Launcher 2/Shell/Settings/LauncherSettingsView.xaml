@@ -35,6 +35,27 @@
                                 Description="{DynamicResource Setup.Misc.System.LaunchLog.ToolTip}">
                 <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckShowLaunchLog" Change="CheckShowLaunchLog_Change" />
             </local:SettingsCard>
+            <TextBlock Style="{StaticResource SySectionHeader}" Text="{DynamicResource Setup.Misc.Telemetry.Title}" />
+            <local:SettingsCard Icon="lucide/activity" Header="{DynamicResource Setup.Misc.Telemetry.Crashes}"
+                                Description="{DynamicResource Setup.Misc.Telemetry.Crashes.ToolTip}">
+                <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckTelemetryCrashes"
+                                   Tag="PclseTelemetryCrashes" Change="TelemetryChange" />
+            </local:SettingsCard>
+            <local:SettingsCard Icon="lucide/chart-no-axes-column" Header="{DynamicResource Setup.Misc.Telemetry.Usage}"
+                                Description="{DynamicResource Setup.Misc.Telemetry.Usage.ToolTip}">
+                <local:SymbioCheck Style="{StaticResource SyToggleSwitch}" x:Name="CheckTelemetryUsage"
+                                   Tag="PclseTelemetryUsage" Change="TelemetryChange" />
+            </local:SettingsCard>
+            <local:SymbioNotice x:Name="HintTelemetryNotConfigured" Text="{DynamicResource Setup.Misc.Telemetry.NotConfigured}"
+                                Theme="Yellow" Margin="0,0,0,8" />
+            <WrapPanel Margin="0,8,0,0">
+                <local:SymbioButton MinWidth="150" MinHeight="32" Margin="0,0,8,8"
+                                    Text="{DynamicResource Setup.Misc.Telemetry.OpenData}" Padding="13,0"
+                                    Click="OpenTelemetryData_Click" />
+                <local:SymbioButton MinWidth="150" MinHeight="32" Margin="0,0,8,8"
+                                    Text="{DynamicResource Setup.Misc.Telemetry.ClearData}" Padding="13,0"
+                                    Click="ClearTelemetryData_Click" />
+            </WrapPanel>
             <!-- Related actions, WinUI "Related settings" style -->
             <WrapPanel Margin="0,8,0,0">
                 <local:SymbioButton x:Name="BtnSystemSettingExp" MinWidth="120" MinHeight="32" Margin="0,0,8,8"

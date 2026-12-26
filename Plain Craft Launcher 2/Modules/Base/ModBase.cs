@@ -20,6 +20,7 @@ using System.Xaml;
 using System.Xml.Linq;
 using Microsoft.VisualBasic;
 using PCL.Core.App;
+using PCL.Core.App.Essentials;
 using PCL.Core.App.Localization;
 using PCL.Core.IO;
 using PCL.Core.Logging;
@@ -3468,6 +3469,9 @@ public static class ModBase
         // On Error Resume Next
         if (ex is ThreadInterruptedException)
             return;
+
+        if (level is LogLevel.Feedback or LogLevel.Critical)
+            TelemetryService.RecordError(ex, "ui", desc);
 
         // 输出日志
         if (new[] { LogLevel.Msgbox, LogLevel.Hint }.Contains(level))

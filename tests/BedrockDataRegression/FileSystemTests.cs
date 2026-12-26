@@ -64,5 +64,38 @@ internal static class FileSystemTests
             Assert.Rejected(() => BedrockFileSystem.GetChildPath(root, "Content/victim.txt"));
             Assert.True(!Directory.Exists(target), "Validation recreated a dangling junction target.");
         });
+
+        suite.Check("replace directory swaps source and destination", directory =>
+        {
+            var source = directory.MakeDirectory("source");
+            var destination = directory.MakeDirectory("destination");
+            directory.Write("source/level.dat", "new-world");
+            directory.Write("destination/level.dat", "old-world");
+            BedrockFileSystem.ReplaceDirectory(source, destination);
+            Assert.Equal("new-world", File.ReadAllText(directory.At("destination", "level.dat")), "Replacement content was not installed.");
+            Assert.True(!Directory.Exists(source), "Staging directory was not moved.");
+            Assert.Equal(0, Directory.GetFiles(directory.Root, "destination.pcl-old-*", SearchOption.TopDirectoryOnly).Length,
+                "Replaced old directory was not cleaned up.");
+        });
+
+        suite.Check("replace directory creates a missing destination", directory =>
+        {
+            var source = directory.MakeDirectory("source");
+            directory.Write("source/level.dat", "fresh-world");
+            BedrockFileSystem.ReplaceDirectory(source, directory.At("parent", "destination"));
+            Assert.Equal("fresh-world", File.ReadAllText(directory.At("parent", "destination", "level.dat")),
+                "Fresh world was not installed.");
+        });
+
+        suite.Check("replace directory rejects a junction source", directory =>
+        {
+            var source = directory.At("source");
+            var target = directory.MakeDirectory("outside");
+            directory.Write("outside/victim.txt", "untouched");
+            directory.CreateJunction(source, target);
+            directory.MakeDirectory("destination");
+            Assert.Rejected(() => BedrockFileSystem.ReplaceDirectory(source, directory.At("destination")));
+            Assert.Equal("untouched", File.ReadAllText(directory.At("outside", "victim.txt")), "Junction target changed.");
+        });
     }
 }

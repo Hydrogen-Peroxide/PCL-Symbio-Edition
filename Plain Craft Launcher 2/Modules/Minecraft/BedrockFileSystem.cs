@@ -77,6 +77,57 @@ internal static class BedrockFileSystem
         }
     }
 
+    /// <summary>
+    ///     用已准备好的目录替换目标目录。旧目录先改名保留，新目录落位后才清理；
+    ///     落位失败时把旧目录移回去，避免恢复存档时出现“旧档已删、新档没到”的空档。
+    /// </summary>
+    internal static void ReplaceDirectory(string source, string destination)
+    {
+        var fullSource = Path.GetFullPath(source);
+        var fullDestination = Path.GetFullPath(destination);
+        if (!Directory.Exists(fullSource))
+            throw new DirectoryNotFoundException(fullSource);
+        if (IsReparsePoint(fullSource) || IsReparsePoint(fullDestination))
+            throw new IOException("替换目录不能是目录联接或符号链接。");
+
+        var parent = Path.GetDirectoryName(fullDestination)
+                     ?? throw new IOException("目标目录没有父目录。");
+        Directory.CreateDirectory(parent);
+        var oldBackup = fullDestination + ".pcl-old-" + Guid.NewGuid().ToString("N");
+        var movedOld = false;
+        try
+        {
+            if (Exists(fullDestination))
+            {
+                Directory.Move(fullDestination, oldBackup);
+                movedOld = true;
+            }
+
+            Directory.Move(fullSource, fullDestination);
+            if (movedOld)
+            {
+                try
+                {
+                    Directory.Delete(oldBackup, true);
+                }
+                catch (IOException)
+                {
+                    // 新目录已经落位，旧目录清理失败只留下临时副本，不影响恢复结果。
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // 同上，交给用户稍后清理。
+                }
+            }
+        }
+        catch
+        {
+            if (movedOld && !Exists(fullDestination) && Exists(oldBackup))
+                Directory.Move(oldBackup, fullDestination);
+            throw;
+        }
+    }
+
     // Use the native junction API rather than cmd.exe so paths containing '%' and '&' stay literal.
     internal static void CreateJunction(string linkPath, string targetPath)
     {

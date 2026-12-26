@@ -258,6 +258,33 @@ Check("beta upgrades to newer stable release", () =>
     var source = Source(Release("v2.0.0-beta.1", true), Release("v2.0.0"));
     Require(source.GetLatestVersion(UpdateChannel.beta, UpdateArch.x64).VersionName == "2.0.0", "Beta remained pinned to an older prerelease.");
 });
+Check("stable hotfix follows its base release and increments", () =>
+{
+    Require(UpdateVersionComparer.IsNewer(SemVer.Parse("2.18.1-hotfix.1"), SemVer.Parse("2.18.1")),
+        "First hotfix was not newer than its base release.");
+    Require(UpdateVersionComparer.IsNewer(SemVer.Parse("2.18.1-hotfix.2"), SemVer.Parse("2.18.1-hotfix.1")),
+        "Hotfix increment was not ordered.");
+    Require(UpdateVersionComparer.IsNewer(SemVer.Parse("2.18.2-beta.1"), SemVer.Parse("2.18.1-hotfix.2")),
+        "Next base version was not newer than a previous hotfix.");
+    Require(!UpdateVersionComparer.IsNewer(SemVer.Parse("2.18.1-hotfix"), SemVer.Parse("2.18.1-hotfix.0")),
+        "Nameless and zero hotfix ordinals should compare equally.");
+    Require(!UpdateVersionComparer.IsStableHotfix(SemVer.Parse("2.18.1-hotfix.999999999999999999999")),
+        "Overflowing hotfix ordinal was accepted as stable.");
+});
+Check("stable channel accepts published hotfix releases", () =>
+{
+    var source = Source(Release("v2.18.1"), Release("v2.18.1-hotfix.1"));
+    Require(source.GetLatestVersion(UpdateChannel.stable, UpdateArch.x64).VersionName == "2.18.1-hotfix.1",
+        "Stable channel ignored the published hotfix.");
+    Require(!source.IsLatest(UpdateChannel.stable, UpdateArch.x64, SemVer.Parse("2.18.1"), 21801),
+        "Base release was reported as current after a hotfix.");
+});
+Check("stable channel does not expose prerelease hotfix", () =>
+{
+    var source = Source(Release("v2.18.1"), Release("v2.18.1-hotfix.1", true));
+    Require(source.GetLatestVersion(UpdateChannel.stable, UpdateArch.x64).VersionName == "2.18.1",
+        "Prerelease-hotfix flag was ignored by the stable channel.");
+});
 Check("release selection upgrades matching beta to stable", () =>
 {
     var configured = UpdateChannelSelector.Select(false);
@@ -448,6 +475,26 @@ Check("CNB prefers the updates manifest over the releases API", () =>
             "https://cnb.example.invalid/manifest/2.0.0-x64.exe", "Manifest download URL was ignored.");
     Require(source.IsLatest(UpdateChannel.stable, UpdateArch.x64, SemVer.Parse("2.0.0"), 20000),
         "Manifest version comparison is wrong.");
+});
+Check("CNB manifest announces and increments stable hotfixes", () =>
+{
+    string Manifest(string version) => JsonSerializer.Serialize(new
+    {
+        version,
+        downloads = new { x64 = $"https://cnb.example.invalid/hotfix/{version}-x64.exe" }
+    });
+
+    var first = CnbRouted(url => IsManifestUrl(url) ? Manifest("2.18.1-hotfix.1") : "[]");
+    Require(first.GetLatestVersion(UpdateChannel.stable, UpdateArch.x64).VersionName == "2.18.1-hotfix.1",
+        "CNB manifest ignored the first hotfix.");
+    Require(!first.IsLatest(UpdateChannel.stable, UpdateArch.x64, SemVer.Parse("2.18.1"), 21801),
+        "CNB reported the base release current after the first hotfix.");
+
+    var second = CnbRouted(url => IsManifestUrl(url) ? Manifest("2.18.1-hotfix.2") : "[]");
+    Require(!second.IsLatest(UpdateChannel.stable, UpdateArch.x64, SemVer.Parse("2.18.1-hotfix.1"), 21801),
+        "CNB did not announce the next hotfix increment.");
+    Require(second.IsLatest(UpdateChannel.stable, UpdateArch.x64, SemVer.Parse("2.18.1-hotfix.2"), 21801),
+        "CNB reported the installed hotfix as outdated.");
 });
 Check("CNB falls back to the releases API when the manifest is absent", () =>
 {

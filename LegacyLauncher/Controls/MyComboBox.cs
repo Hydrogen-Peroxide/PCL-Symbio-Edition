@@ -96,7 +96,8 @@ public class MyComboBox : ComboBox
         {
             textBox = (MyTextBox)Template.FindName("PART_EditableTextBox", this);
             textBox.AddHandler(LostFocusEvent, new RoutedEventHandler((_, _) => RefreshColor()));
-            textBox.changedEventList.Add((sender, e) => TextChanged?.Invoke(sender, (TextChangedEventArgs)e));
+            // 对外保持事件源为组合框，避免页面事件把内部文本框误当成组合框。
+            textBox.changedEventList.Add((_, e) => TextChanged?.Invoke(this, (TextChangedEventArgs)e));
             textBox.Tag = Tag; // 有时需要用文本框的 Tag 来写入设置
             if (string.IsNullOrEmpty(Text))
                 textBox.Text = _Text;

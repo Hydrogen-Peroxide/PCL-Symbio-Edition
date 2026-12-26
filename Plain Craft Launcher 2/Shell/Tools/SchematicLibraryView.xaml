@@ -86,17 +86,30 @@
                 <StackPanel x:Name="PanContent" Grid.Row="1" Margin="25,10,25,10">
                     <local:SymbioSearchField x:Name="SearchBox" Margin="0,10,0,15"
                                        HintText="{DynamicResource Tools.Schematic.SearchHint}" />
+                    <StackPanel x:Name="PanBreadcrumb" Margin="0,0,0,10" Orientation="Horizontal"
+                                Visibility="Collapsed">
+                        <local:SymbioIconTextAction x:Name="BtnGoUp" SvgIcon="lucide/corner-left-up"
+                                              Text="{DynamicResource Common.Action.Back}"
+                                              Margin="0,0,14,0" />
+                        <TextBlock x:Name="LabBreadcrumb" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{DynamicResource SyTextSecondary}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                     <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Tools.Schematic.QuickActions}">
                         <Grid Height="35" Margin="25,40,15,20">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <local:SymbioButton x:Name="BtnOpenFolder" Grid.Column="0" MinWidth="140"
+                            <local:SymbioButton x:Name="BtnNewFolder" Grid.Column="0" MinWidth="140"
+                                            Text="{DynamicResource Tools.Schematic.Folder.New}" Padding="13,0"
+                                            Margin="0,0,20,0" HorizontalAlignment="Left" />
+                            <local:SymbioButton x:Name="BtnOpenFolder" Grid.Column="1" MinWidth="140"
                                             Text="{DynamicResource Common.Action.OpenFolder}" Padding="13,0"
                                             Margin="0,0,20,0" HorizontalAlignment="Left" ColorType="Highlight" />
-                            <local:SymbioButton x:Name="BtnRefresh" Grid.Column="1" MinWidth="140"
+                            <local:SymbioButton x:Name="BtnRefresh" Grid.Column="2" MinWidth="140"
                                             Text="{DynamicResource Tools.Schematic.Refresh}" Padding="13,0"
                                             Margin="0,0,20,0" HorizontalAlignment="Left" />
                         </Grid>

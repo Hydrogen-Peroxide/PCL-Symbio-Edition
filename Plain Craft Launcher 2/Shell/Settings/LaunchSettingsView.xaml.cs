@@ -129,7 +129,8 @@ public partial class LaunchSettingsView
 
     private void TextArgumentTitle_OnTextChanged(object senderRaw, TextChangedEventArgs e)
     {
-        var sender = (SymbioTextField)senderRaw;
+        if (senderRaw is not SymbioSelect sender)
+            return;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.Text);
     }

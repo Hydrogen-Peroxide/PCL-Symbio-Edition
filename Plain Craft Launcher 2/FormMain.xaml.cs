@@ -11,6 +11,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using PCL.Core.App;
+using PCL.Core.App.Essentials;
 using PCL.Core.App.IoC;
 using PCL.Core.App.Localization;
 using PCL.Core.Logging;
@@ -172,6 +173,7 @@ public partial class FormMain
         FormMain_SizeChanged();
         // UI 线程基线探针（B 段先测量）：默认开启，日志里以 [Perf] 标注
         if (Config.Preference.EnablePerfProbe) UiThreadProbe.Start();
+        TelemetryService.RecordSessionStarted(Config.Preference.UseLegacyShell ? "legacy" : "modern");
         ModBase.applicationStartTick = TimeUtils.GetTimeTick();
         ModBase.frmHandle = new WindowInteropHelper(this).Handle;
         // 读取设置
@@ -827,19 +829,49 @@ public partial class FormMain
     {
         ModBase.RunInNewThread(() =>
         {
-            var filePath = filePathList.First();
-            ModBase.Log("[System] 接受文件拖拽：" + filePath + (filePathList.Any() ? $" 等 {filePathList.Count()} 个文件" : ""),
+            var draggedFiles = filePathList.ToArray();
+            if (draggedFiles.Length == 0)
+            {
+                HintService.Hint(Lang.Text("Main.FileDrag.FileNotFound", ""),
+                    HintType.Error);
+                return;
+            }
+
+            var filePath = draggedFiles[0];
+            ModBase.Log("[System] 接受文件拖拽：" + filePath +
+                        (draggedFiles.Length > 1 ? $" 等 {draggedFiles.Length} 个文件" : ""),
                 ModBase.LogLevel.Developer);
             // 基础检查
-            if (Directory.Exists(filePathList.First()) && !File.Exists(filePathList.First()))
+            if (Directory.Exists(filePath) && !File.Exists(filePath))
             {
                 HintService.Hint(Lang.Text("Main.FileDrag.FileOnly"), HintType.Error);
                 return;
             }
 
-            if (!File.Exists(filePathList.First()))
+            if (!File.Exists(filePath))
             {
-                HintService.Hint(Lang.Text("Main.FileDrag.FileNotFound", filePathList.First()), HintType.Error);
+                HintService.Hint(Lang.Text("Main.FileDrag.FileNotFound", filePath), HintType.Error);
+                return;
+            }
+
+            var files = draggedFiles.Where(File.Exists).ToArray();
+            if (files.Length != draggedFiles.Length)
+            {
+                HintService.Hint(Lang.Text("Main.FileDrag.FileNotFound",
+                    draggedFiles.First(path => !File.Exists(path))), HintType.Error);
+                return;
+            }
+
+            // 基岩版附加包是内容识别型文件，先于 Java 模组 / 整合包 / 存档处理
+            if (files.All(ModBedrockAddons.IsAddonFile))
+            {
+                BedrockAddonImportService.Import(files, RefreshBedrockAddonViews);
+                return;
+            }
+
+            if (files.All(ModBedrockInstanceExport.IsExportFile))
+            {
+                ImportBedrockLightInstance(files);
                 return;
             }
 
@@ -1055,6 +1087,15 @@ public partial class FormMain
         }, "文件拖拽");
     }
 
+    private void RefreshBedrockAddonViews()
+    {
+        ModBase.RunInUi(() =>
+        {
+            if (PanMainRight.Child is BedrockAddonsView addons) addons.RefreshData();
+            ModMain.frmBedrockInstanceLeft?.Refresh(FormMain.PageSubType.BedrockAddons);
+        });
+    }
+
     // 接受到 Windows 窗体事件
     public bool isSystemTimeChanged;
 
@@ -1124,6 +1165,49 @@ public partial class FormMain
                 ShowWindowToTop();
             }
         }
+    }
+
+    private void ImportBedrockLightInstance(IReadOnlyCollection<string> files)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (ModBedrockIsolation.IsAnyGameRunning())
+                {
+                    ModBase.RunInUi(() => HintService.Hint(
+                        Lang.Text("Bedrock.InstanceExport.GameRunning"), HintType.Error));
+                    return;
+                }
+
+                var results = new List<string>();
+                var hasFailure = false;
+                foreach (var file in files)
+                {
+                    var manifest = ModBedrockInstanceExport.GetSummary(file);
+                    var result = await ModBedrockInstanceExport.ImportAsync(file,
+                        stage => ModBase.RunInUi(() => HintService.Hint(
+                            Lang.Text("Bedrock.InstanceExport.Downloading", stage), log: false))).ConfigureAwait(false);
+                    results.Add(Lang.Text("Bedrock.InstanceExport.ImportLine", manifest.Name,
+                        result.PluginsInstalled, result.AddonsInstalled, result.Failed));
+                    if (result.Failed > 0) hasFailure = true;
+                }
+                ModBase.RunInUi(() =>
+                {
+                    HintService.Hint(string.Join("\n", results),
+                        hasFailure ? HintType.Warning : HintType.Success);
+                    RefreshBedrockAddonViews();
+                    ModMain.frmBedrockInstanceLeft?.Refresh(FormMain.PageSubType.BedrockDllMods);
+                    ModMain.frmBedrockInstanceLeft?.Refresh(FormMain.PageSubType.BedrockExport);
+                });
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log(ex, "导入基岩版轻量实例失败", ModBase.LogLevel.Hint);
+                ModBase.RunInUi(() => HintService.Hint(
+                    Lang.Text("Bedrock.Instance.ExportLightFailed", ex.Message), HintType.Error));
+            }
+        });
     }
 
     // 解决龙猫的非通用实现史山
@@ -1345,6 +1429,9 @@ public partial class FormMain
         BedrockScreenshots = 33,
         BedrockServers = 34,
         BedrockStats = 35,
+        BedrockAddons = 36,
+        BedrockDllMods = 37,
+        BedrockExport = 38,
 
         VersionSavesInfo = 0,
         VersionSavesDatapack = 1,

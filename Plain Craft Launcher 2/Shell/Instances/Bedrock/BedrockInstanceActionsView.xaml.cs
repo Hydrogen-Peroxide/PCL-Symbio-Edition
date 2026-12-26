@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
+using PCL.Core.UI;
 
 namespace PCL;
 
@@ -14,6 +15,7 @@ public partial class BedrockInstanceActionsView : IRefreshable
         InitializeComponent();
         BtnOpenFolder.Click += BtnOpenFolder_Click;
         BtnCopy.Click += BtnCopy_Click;
+        BtnExportLight.Click += BtnExportLight_Click;
         BtnDelete.Click += BtnDelete_Click;
         Loaded += (_, _) => RefreshData();
     }
@@ -37,6 +39,7 @@ public partial class BedrockInstanceActionsView : IRefreshable
         var enabled = VersionId is not null;
         BtnOpenFolder.IsEnabled = enabled;
         BtnCopy.IsEnabled = enabled;
+        BtnExportLight.IsEnabled = enabled;
         BtnDelete.IsEnabled = enabled;
     }
 
@@ -72,6 +75,28 @@ public partial class BedrockInstanceActionsView : IRefreshable
         catch (Exception ex)
         {
             HintService.Hint(Lang.Text("Bedrock.Instance.Actions.CopyFailed", ex.Message), HintType.Error);
+        }
+    }
+
+    private void BtnExportLight_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        var version = VersionId;
+        if (version is null) return;
+        var name = ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, version);
+        var path = SystemDialogs.SelectSaveFile(
+            Lang.Text("Bedrock.Instance.ExportLight"),
+            $"{name}-{version}.zip",
+            Lang.Text("Bedrock.Instance.ExportLightFilter"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            ModBedrockInstanceExport.Create(path, name, version);
+            HintService.Hint(Lang.Text("Bedrock.Instance.ExportLightSuccess", path), HintType.Success);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"导出基岩版轻量实例失败：{version}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.Instance.ExportLightFailed", ex.Message), HintType.Error);
         }
     }
 

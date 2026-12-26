@@ -34,6 +34,12 @@ public static class Secrets
     public static string CnbToken { get; } = EnvironmentInterop.GetSecret("CNB_TOKEN", readEnvDebugOnly: true).ReplaceNullOrEmpty();
 
     /// <summary>
+    /// PCLSE 单独的遥测接收地址。环境变量可覆盖发布内置的 PCLSE 专用 DSN，且始终不会回退到 CE 的 Sentry DSN。
+    /// </summary>
+    public static string TelemetryDsn { get; } = EnvironmentInterop.GetSecret("PCLSE_TELEMETRY_DSN", readEnvDebugOnly: true)
+        .ReplaceNullOrEmpty("https://73b28a8475056717c0183185cd905791@o4512662391685120.ingest.us.sentry.io/4512662444113920");
+
+    /// <summary>
     /// 当前版本的 Git 提交 SHA
     /// </summary>
     public static string CommitHash { get; } = EnvironmentInterop.GetSecret("GITHUB_SHA", readEnvDebugOnly: true).ReplaceNullOrEmpty();

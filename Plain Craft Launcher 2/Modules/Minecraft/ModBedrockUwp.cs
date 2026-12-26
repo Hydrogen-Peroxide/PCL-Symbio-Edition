@@ -677,12 +677,7 @@ public static class ModBedrockUwp
             var aumid = $"{info.Value.FamilyName}!{appId}";
             try
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = $"shell:AppsFolder\\{aumid}",
-                    UseShellExecute = true
-                });
+                StartAppsFolder(aumid);
                 return true;
             }
             catch (Exception ex)
@@ -773,12 +768,7 @@ public static class ModBedrockUwp
             }
 
             var aumid = $"{installed.Value.FamilyName}!{appId}";
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"shell:AppsFolder\\{aumid}",
-                UseShellExecute = true
-            });
+            StartAppsFolder(aumid);
             detail = aumid;
             return true;
         }
@@ -788,6 +778,19 @@ public static class ModBedrockUwp
             ModBase.Log($"[Bedrock] 按实例目录启动失败: {ex.Message}", ModBase.LogLevel.Normal);
             return false;
         }
+    }
+
+    private static void StartAppsFolder(string aumid)
+    {
+        // 在部分系统上，explorer.exe 会把 shell:AppsFolder 当作普通文件夹打开；
+        // cmd 的 start 命令会走应用激活，而不是资源管理器的文件枚举。
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c start \"\" \"shell:AppsFolder\\{aumid}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
     }
 
     /// <summary>

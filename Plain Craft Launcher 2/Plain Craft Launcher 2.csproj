@@ -31,8 +31,8 @@
         <Description>Minecraft 鍚姩鍣?(浣滆€? 榫欒吘鐚穬; Symbio Edition)</Description>
         <Product>Plain Craft Launcher Symbio Edition</Product>
         <Copyright>Copyright 漏 榫欒吘鐚穬 2016. All Rights Reserved.</Copyright>
-        <AssemblyVersion>2.18.1</AssemblyVersion>
-        <FileVersion>2.18.1</FileVersion>
+        <AssemblyVersion>2.18.1.1</AssemblyVersion>
+        <FileVersion>2.18.1.1</FileVersion>
         <NoWarn>
             41999;42016;42017;42018;42019;42020;42021;42022;42032;42036;42314;
             VSTHRD002;VSTHRD003;VSTHRD110;VSTHRD200

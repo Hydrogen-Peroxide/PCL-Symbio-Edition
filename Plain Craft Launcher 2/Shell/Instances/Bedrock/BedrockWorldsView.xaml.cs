@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using PCL.Core.App;
 using PCL.Core.App.Localization;
 
 namespace PCL;
@@ -17,6 +16,7 @@ public partial class BedrockWorldsView : IRefreshable
         Loaded += (_, _) => RefreshData();
         BtnOpenSaves.Click += (_, _) => OpenFolder(SavesDirectory);
         BtnRefresh.Click += (_, _) => RefreshData();
+        BtnRestore.Click += (_, _) => RestoreBackup();
     }
 
     public void Refresh()
@@ -24,30 +24,12 @@ public partial class BedrockWorldsView : IRefreshable
         RefreshData();
     }
 
-    private static string? VersionId
-    {
-        get
-        {
-            var version = Config.Launch.BedrockSelectedVersion;
-            return string.IsNullOrWhiteSpace(version) ? null : version;
-        }
-    }
-
-    private static string SavesDirectory
-    {
-        get
-        {
-            var version = VersionId;
-            if (version is null) return "";
-            var root = ModBedrockInstance.GetInstanceFolder(ModBedrockInstance.VersionsDirectory, version);
-            var nested = Path.Combine(root, "minecraftWorlds");
-            return Directory.Exists(nested) ? nested : Path.Combine(root, "data", "minecraftWorlds");
-        }
-    }
+    private static string SavesDirectory => Path.Combine(CurrentDirectory, "minecraftWorlds");
 
     public void RefreshData()
     {
         PanWorlds.Children.Clear();
+        PanSnapshots.Children.Clear();
         var path = SavesDirectory;
         LabSavesPath.Text = path.Length == 0 ? "" : "📁 " + path;
         BtnOpenSaves.IsEnabled = path.Length > 0 && Directory.Exists(path);
@@ -74,10 +56,8 @@ public partial class BedrockWorldsView : IRefreshable
             };
             empty.SetResourceReference(TextBlock.ForegroundProperty, "SyTextSecondary");
             PanWorlds.Children.Add(empty);
-            return;
         }
-
-        foreach (var world in worlds)
+        else foreach (var world in worlds)
         {
             var folder = Path.GetFileName(world);
             var item = new SelectionRow
@@ -90,9 +70,123 @@ public partial class BedrockWorldsView : IRefreshable
             };
             var target = world;
             item.Click += (_, _) => OpenFolder(target);
+
+            var backup = new SymbioIconButton
+            {
+                SvgIcon = "lucide/download",
+                ToolTip = Lang.Text("Bedrock.World.Backup")
+            };
+            backup.Click += (_, _) => BackupWorld(target, item.Title);
             PanWorlds.Children.Add(item);
+            item.Buttons = new[] { backup };
+        }
+
+        var currentRoot = CurrentDirectory;
+        if (currentRoot.Length == 0) return;
+        foreach (var snapshot in ModBedrockWorldSnapshots.List(currentRoot))
+        {
+            var row = new SelectionRow
+            {
+                Title = snapshot.Name,
+                Info = snapshot.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss") + " · " + FormatSize(snapshot.Size),
+                SvgIcon = "lucide/archive-restore",
+                Type = SelectionRow.CheckType.Clickable,
+                Height = 44
+            };
+            var current = snapshot;
+            row.Click += (_, _) => RestoreSnapshot(current);
+            PanSnapshots.Children.Add(row);
+        }
+        if (PanSnapshots.Children.Count == 0)
+        {
+            var empty = new TextBlock
+            {
+                Text = Lang.Text("Bedrock.World.BackupEmpty"),
+                FontSize = 12.5d,
+                TextWrapping = TextWrapping.Wrap
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "SyTextSecondary");
+            PanSnapshots.Children.Add(empty);
         }
     }
+
+    private void BackupWorld(string path, string name)
+    {
+        try
+        {
+            var root = CurrentDirectory;
+            if (string.IsNullOrWhiteSpace(root)) return;
+            ModBedrockWorldSnapshots.Backup(path, root, name);
+            HintService.Hint(Lang.Text("Bedrock.World.BackupSuccess", name), HintType.Success);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"备份基岩版世界失败：{path}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.World.BackupFailed", ex.Message), HintType.Error);
+        }
+    }
+
+    private void RestoreBackup()
+    {
+        var root = CurrentDirectory;
+        if (string.IsNullOrWhiteSpace(root)) return;
+        var backups = ModBedrockWorldSnapshots.List(root);
+        if (backups.Count == 0)
+        {
+            HintService.Hint(Lang.Text("Bedrock.World.BackupEmpty"), HintType.Warning);
+            return;
+        }
+
+        var selections = backups.Select((backup, index) => (IMyRadio)new SelectionRow
+        {
+            Title = backup.Name,
+            Info = backup.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+            Type = SelectionRow.CheckType.RadioBox,
+            Tag = index
+        }).ToList();
+        var selected = ModMain.MyMsgBoxSelect(selections, Lang.Text("Bedrock.World.Restore"),
+            button2: Lang.Text("Common.Action.Cancel"));
+        if (selected is null || selected.Value < 0 || selected.Value >= backups.Count) return;
+        var snapshot = backups[selected.Value];
+        if (ModMain.MyMsgBox(Lang.Text("Bedrock.World.RestoreConfirm", snapshot.Name),
+                Lang.Text("Bedrock.World.RestoreTitle"), Lang.Text("Common.Action.Continue"),
+                Lang.Text("Common.Action.Cancel"), isWarn: true) != 1) return;
+        try
+        {
+            ModBedrockWorldSnapshots.Restore(snapshot, SavesDirectory, root);
+            HintService.Hint(Lang.Text("Bedrock.World.Restored", snapshot.Name), HintType.Success);
+            RefreshData();
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"恢复基岩版世界失败：{snapshot.ArchivePath}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.World.RestoreFailed", ex.Message), HintType.Error);
+        }
+    }
+
+    private void RestoreSnapshot(BedrockWorldSnapshot snapshot)
+    {
+        if (ModMain.MyMsgBox(Lang.Text("Bedrock.World.RestoreConfirm", snapshot.Name),
+                Lang.Text("Bedrock.World.RestoreTitle"), Lang.Text("Common.Action.Continue"),
+                Lang.Text("Common.Action.Cancel"), isWarn: true) != 1) return;
+        try
+        {
+            ModBedrockWorldSnapshots.Restore(snapshot, SavesDirectory, CurrentDirectory);
+            HintService.Hint(Lang.Text("Bedrock.World.Restored", snapshot.Name), HintType.Success);
+            RefreshData();
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"恢复基岩版世界失败：{snapshot.ArchivePath}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.World.RestoreFailed", ex.Message), HintType.Error);
+        }
+    }
+
+    private static string FormatSize(long bytes) => bytes < 1024 * 1024
+        ? $"{bytes / 1024d:0.#} KB"
+        : $"{bytes / (1024d * 1024):0.#} MB";
+
+    private static string CurrentDirectory => ModBedrockAddons.DataDirectory;
 
     private static string? ReadWorldName(string folder)
     {

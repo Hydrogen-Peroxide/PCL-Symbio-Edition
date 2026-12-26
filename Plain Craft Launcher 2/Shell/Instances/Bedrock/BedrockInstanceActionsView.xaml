@@ -16,6 +16,10 @@
                         <local:SymbioButton x:Name="BtnCopy" Height="35" MinWidth="140" Padding="13,0"
                                         Margin="0,5,20,0"
                                         Text="{DynamicResource Bedrock.Instance.Actions.Copy}" />
+                        <local:SymbioButton x:Name="BtnExportLight" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,5,20,0"
+                                        Text="{DynamicResource Bedrock.Instance.ExportLight}"
+                                        ToolTip="{DynamicResource Bedrock.Instance.ExportLightHint}" />
                     </WrapPanel>
                     <TextBlock Text="{DynamicResource Bedrock.Instance.Actions.Hint}" FontSize="11.5"
                                Opacity="0.5" Margin="0,8,0,0" TextWrapping="Wrap" />

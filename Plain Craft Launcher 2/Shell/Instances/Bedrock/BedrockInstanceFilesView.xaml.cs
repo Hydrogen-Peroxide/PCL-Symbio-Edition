@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
 
@@ -22,6 +23,13 @@ public partial class BedrockInstanceFilesView : IRefreshable
     }
 
     public void Refresh() => RefreshData();
+
+    private sealed record FileEntry(
+        string Path,
+        string Title,
+        string Info,
+        string Icon,
+        BedrockManagedMod? Mod = null);
 
     private static string? VersionId
     {
@@ -81,7 +89,7 @@ public partial class BedrockInstanceFilesView : IRefreshable
         LabPath.Text = "📁 " + target;
         BtnOpen.IsEnabled = Directory.Exists(target);
 
-        var entries = new List<(string Path, string Title, string Info, string Icon)>();
+        var entries = new List<FileEntry>();
         try
         {
             switch (Mode)
@@ -97,14 +105,14 @@ public partial class BedrockInstanceFilesView : IRefreshable
                     {
                         var path = Path.Combine(root, dir);
                         if (Directory.Exists(path))
-                            entries.Add((path, dir, DirInfo(path), "lucide/puzzle"));
+                        entries.Add(new(path, dir, DirInfo(path), "lucide/puzzle"));
                     }
 
                     foreach (var file in SafeFiles(root))
                     {
                         var ext = Path.GetExtension(file).ToLowerInvariant();
                         if (ext is ".mcpack" or ".mcaddon" or ".mcworld" or ".mctemplate")
-                            entries.Add((file, Path.GetFileNameWithoutExtension(file), ext, "lucide/package"));
+                        entries.Add(new(file, Path.GetFileNameWithoutExtension(file), ext, "lucide/package"));
                     }
 
                     break;
@@ -113,7 +121,7 @@ public partial class BedrockInstanceFilesView : IRefreshable
                     {
                         var ext = Path.GetExtension(file).ToLowerInvariant();
                         if (ext is ".png" or ".jpg" or ".jpeg")
-                            entries.Add((file, Path.GetFileName(file), FileInfo(file), "lucide/image"));
+                            entries.Add(new(file, Path.GetFileName(file), FileInfo(file), "lucide/image"));
                     }
 
                     break;
@@ -132,7 +140,7 @@ public partial class BedrockInstanceFilesView : IRefreshable
                             var address = parts.Length > 1
                                 ? parts[1] + (parts.Length > 2 ? ":" + parts[2] : "")
                                 : "";
-                            entries.Add((servers, name, address, "lucide/server"));
+                            entries.Add(new(servers, name, address, "lucide/server"));
                         }
                     }
 
@@ -172,6 +180,14 @@ public partial class BedrockInstanceFilesView : IRefreshable
 
         foreach (var entry in entries)
         {
+            var item = CreateRow(entry);
+            PanList.Children.Add(item);
+        }
+    }
+
+    private SelectionRow CreateRow(FileEntry entry)
+    {
+        {
             var item = new SelectionRow
             {
                 Title = entry.Title,
@@ -186,7 +202,66 @@ public partial class BedrockInstanceFilesView : IRefreshable
                 if (Directory.Exists(path)) OpenFolder(path);
                 else if (File.Exists(path)) OpenFolder(Path.GetDirectoryName(path) ?? "");
             };
-            PanList.Children.Add(item);
+
+            if (entry.Mod is not null && !entry.Mod.IsRequired)
+                item.Buttons = new[] { CreateToggleButton(entry.Mod), CreateOpenButton(entry.Mod.Path) };
+            else if (entry.Mod is not null)
+                item.Buttons = new[] { CreateOpenButton(entry.Mod.Path) };
+
+            return item;
+        }
+    }
+
+    private SymbioIconButton CreateToggleButton(BedrockManagedMod mod)
+    {
+        var button = new SymbioIconButton
+        {
+            SvgIcon = mod.IsEnabled ? "lucide/circle-minus" : "lucide/circle-check",
+            ToolTip = Lang.Text(mod.IsEnabled
+                ? "Bedrock.Instance.Mods.Disable"
+                : "Bedrock.Instance.Mods.Enable")
+        };
+        ToolTipService.SetPlacement(button, PlacementMode.Center);
+        button.Click += (_, _) => ToggleManagedMod(mod);
+        return button;
+    }
+
+    private SymbioIconButton CreateOpenButton(string path)
+    {
+        var button = new SymbioIconButton
+        {
+            SvgIcon = "lucide/folder-open",
+            ToolTip = Lang.Text("Common.Action.OpenFolder")
+        };
+        ToolTipService.SetPlacement(button, PlacementMode.Center);
+        button.Click += (_, _) => OpenFolder(path);
+        return button;
+    }
+
+    private void ToggleManagedMod(BedrockManagedMod mod)
+    {
+        if (mod.IsRequired)
+        {
+            HintService.Hint(Lang.Text("Bedrock.Instance.Mods.RequiredHint", mod.Name), HintType.Warning);
+            return;
+        }
+        if (ModBedrockIsolation.IsAnyGameRunning())
+        {
+            HintService.Hint(Lang.Text("Bedrock.Instance.Mods.GameRunning"), HintType.Error);
+            return;
+        }
+        try
+        {
+            ModBedrockManagedMods.SetEnabled(mod, !mod.IsEnabled);
+            HintService.Hint(Lang.Text(mod.IsEnabled
+                ? "Bedrock.Instance.Mods.DisabledHint"
+                : "Bedrock.Instance.Mods.EnabledHint", mod.Name), HintType.Success);
+            RefreshData();
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"切换基岩版插件状态失败：{mod.Path}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.Instance.Mods.OperationFailed", mod.Name), HintType.Error);
         }
     }
 
@@ -219,7 +294,7 @@ public partial class BedrockInstanceFilesView : IRefreshable
     ///     DLL 模组（LeviLamina 本体和 lip 装的插件）就放在这些目录里，
     ///     只扫附加包目录的话这一页会一直是空的。
     /// </summary>
-    private static void AddLoaderEntries(List<(string Path, string Title, string Info, string Icon)> entries,
+    private static void AddLoaderEntries(List<FileEntry> entries,
         string root)
     {
         foreach (var name in new[] { "mods", "plugins", "preload" })
@@ -227,42 +302,42 @@ public partial class BedrockInstanceFilesView : IRefreshable
             var directory = Path.Combine(root, name);
             if (!Directory.Exists(directory)) continue;
 
-            var subDirectories = SafeDirectories(directory);
-            var dlls = SafeFiles(directory)
-                .Where(file => string.Equals(Path.GetExtension(file), ".dll", StringComparison.OrdinalIgnoreCase))
+            var managed = ModBedrockManagedMods.Scan(root)
+                .Where(mod => mod.RootName == name)
                 .ToList();
+            var activeCount = managed.Count(mod => mod.IsEnabled);
+            var disabledCount = managed.Count(mod => !mod.IsEnabled);
 
-            entries.Add((directory, name,
-                Lang.Text("Bedrock.Instance.Files.ModsSummary", dlls.Count, subDirectories.Length),
+            entries.Add(new(directory, name,
+                Lang.Text("Bedrock.Instance.Files.ModsSummary", activeCount, disabledCount),
                 "lucide/puzzle"));
 
-            foreach (var sub in subDirectories)
-            {
-                var title = Path.GetFileName(sub);
-                var info = Lang.Text("Bedrock.Instance.Files.Folder");
-                var manifest = Path.Combine(sub, "manifest.json");
-                if (File.Exists(manifest))
-                {
-                    try
-                    {
-                        var node = JsonNode.Parse(File.ReadAllText(manifest));
-                        var manifestName = (string?)node?["name"];
-                        if (!string.IsNullOrWhiteSpace(manifestName)) title = manifestName!.Trim();
-                        var version = (string?)node?["version"];
-                        if (!string.IsNullOrWhiteSpace(version))
-                            info = Lang.Text("Bedrock.Instance.Files.PluginVersion", version!.Trim());
-                    }
-                    catch
-                    {
-                        // 清单损坏时只显示文件夹名
-                    }
-                }
-
-                entries.Add((sub, title, info, "lucide/package"));
-            }
-
-            foreach (var dll in dlls) entries.Add((dll, Path.GetFileName(dll), FileInfo(dll), "lucide/package"));
+            foreach (var mod in managed)
+                entries.Add(new(mod.Path, mod.Name, BuildManagedInfo(mod),
+                    mod.Kind == BedrockManagedModKind.DllFile ? "lucide/package" : "lucide/puzzle", mod));
         }
+    }
+
+    private static string BuildManagedInfo(BedrockManagedMod mod)
+    {
+        var parts = new List<string>();
+        if (mod.Version is { Length: > 0 })
+            parts.Add(Lang.Text("Bedrock.Instance.Files.PluginVersion", mod.Version));
+        if (mod.PackageId is { Length: > 0 })
+            parts.Add(mod.PackageId);
+        parts.Add(FormatSize(mod.Size));
+        if (mod.IsRequired)
+            parts.Add(Lang.Text("Bedrock.Instance.Mods.Required"));
+        else if (!mod.IsEnabled)
+            parts.Add(Lang.Text("Bedrock.Instance.Mods.Disabled"));
+        return string.Join(" · ", parts);
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024L * 1024) return $"{bytes / 1024d:0.#} KB";
+        if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024d * 1024):0.#} MB";
+        return $"{bytes / (1024d * 1024 * 1024):0.##} GB";
     }
 
     private static string DirInfo(string path)

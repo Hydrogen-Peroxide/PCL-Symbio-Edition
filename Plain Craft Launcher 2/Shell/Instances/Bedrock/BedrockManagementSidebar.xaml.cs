@@ -799,6 +799,46 @@ public partial class BedrockManagementSidebar
         });
     }
 
+    private void RestoreWorlds_Click(object sender, RoutedEventArgs e)
+    {
+        if (ModBedrockIsolation.IsAnyGameRunning())
+        {
+            HintService.Hint(Lang.Text("Bedrock.Restore.GameRunning"), HintType.Error);
+            return;
+        }
+
+        var path = SystemDialogs.SelectFile(
+            Lang.Text("Bedrock.Backup.Filter"),
+            Lang.Text("Bedrock.Restore.Title"));
+        if (string.IsNullOrEmpty(path)) return;
+
+        if (ModMain.MyMsgBox(Lang.Text("Bedrock.Restore.Confirm"),
+                Lang.Text("Bedrock.Restore.Title"), Lang.Text("Common.Action.Continue"),
+                Lang.Text("Common.Action.Cancel"), isWarn: true) != 1) return;
+
+        Task.Run(() =>
+        {
+            try
+            {
+                var count = ModBedrockWorldBackup.RestoreAll(path,
+                    name => ModBase.RunInUi(() => HintService.Hint(Lang.Text("Bedrock.Restore.Running", name), log: false)));
+                if (count == 0)
+                {
+                    HintService.Hint(Lang.Text("Bedrock.Restore.Empty"), HintType.Warning);
+                    return;
+                }
+
+                ModBase.Log($"[Bedrock] 已从 {path} 恢复 {count} 个世界", ModBase.LogLevel.Normal);
+                HintService.Hint(Lang.Text("Bedrock.Restore.Success", count), HintType.Success);
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log(ex, "恢复基岩版世界备份失败", ModBase.LogLevel.Feedback,
+                    userSummary: Lang.Text("Bedrock.Restore.Failed", ex.Message));
+            }
+        });
+    }
+
     private void OpenSavesFolder_Click(object sender, RoutedEventArgs e)
     {
         var dataDir = FindBedrockDataDir();

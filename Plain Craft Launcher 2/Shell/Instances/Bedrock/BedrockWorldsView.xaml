@@ -14,10 +14,20 @@
                         <local:SymbioButton x:Name="BtnRefresh" Height="35" MinWidth="140" Padding="13,0"
                                         Margin="0,5,20,0"
                                         Text="{DynamicResource Common.Action.Refresh}" />
+                        <local:SymbioButton x:Name="BtnRestore" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,5,20,0"
+                                        Text="{DynamicResource Bedrock.World.Restore}" />
                     </WrapPanel>
                     <TextBlock x:Name="LabSavesPath" FontSize="11.5" Opacity="0.5" Margin="0,2,0,12"
                                TextTrimming="CharacterEllipsis" />
                     <StackPanel x:Name="PanWorlds" />
+                </StackPanel>
+            </local:WorkspaceCard>
+            <local:WorkspaceCard x:Name="CardSnapshots" Margin="0,0,0,15" Title="{DynamicResource Bedrock.World.Restore}">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="{DynamicResource Bedrock.World.Backup}" FontSize="11.5" Opacity="0.6"
+                               TextWrapping="Wrap" Margin="0,0,0,10" />
+                    <StackPanel x:Name="PanSnapshots" />
                 </StackPanel>
             </local:WorkspaceCard>
         </StackPanel>

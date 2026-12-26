@@ -185,6 +185,8 @@ public partial class Application
             e.Handled = true;
             if (ModBase.isProgramEnded) return;
 
+            TelemetryService.RecordError(e.Exception, "startup", "unhandled");
+
             ModBase.FeedbackInfo();
 
             var detail = e.Exception.ToString();

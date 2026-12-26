@@ -81,6 +81,36 @@
                 </Grid>
             </local:MyCard>
 
+            <local:MyCard Margin="0,0,0,15" Title="{DynamicResource Setup.Misc.Telemetry.Title}">
+                <Grid Margin="25,40,25,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="35" />
+                    </Grid.RowDefinitions>
+                    <local:MyCheckBox x:Name="CheckTelemetryCrashes" Tag="PclseTelemetryCrashes"
+                                      Text="{DynamicResource Setup.Misc.Telemetry.Crashes}"
+                                      ToolTip="{DynamicResource Setup.Misc.Telemetry.Crashes.ToolTip}"
+                                      Change="TelemetryChange" />
+                    <local:MyCheckBox x:Name="CheckTelemetryUsage" Tag="PclseTelemetryUsage" Grid.Row="2"
+                                      Text="{DynamicResource Setup.Misc.Telemetry.Usage}"
+                                      ToolTip="{DynamicResource Setup.Misc.Telemetry.Usage.ToolTip}"
+                                      Change="TelemetryChange" />
+                    <local:MyHint x:Name="HintTelemetryNotConfigured" Grid.Row="4"
+                                  Text="{DynamicResource Setup.Misc.Telemetry.NotConfigured}" Theme="Yellow" />
+                    <StackPanel Grid.Row="6" Orientation="Horizontal">
+                        <local:MyButton MinWidth="150" Margin="0,0,12,0"
+                                        Text="{DynamicResource Setup.Misc.Telemetry.OpenData}" Click="OpenTelemetryData_Click" />
+                        <local:MyButton MinWidth="150"
+                                        Text="{DynamicResource Setup.Misc.Telemetry.ClearData}" Click="ClearTelemetryData_Click" />
+                    </StackPanel>
+                </Grid>
+            </local:MyCard>
+
             <local:MyCard Margin="0,0,0,15" Title="{DynamicResource Setup.Misc.Network.Title}">
                 <Grid Margin="25,38,25,15">
                     <Grid.ColumnDefinitions>

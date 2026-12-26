@@ -91,8 +91,10 @@ public class UpdatesCnbModel : IUpdateSource
                     var release = releases
                         .Where(item => !item.Draft && SemVer.TryParse(NormalizeTag(item.TagName), out _))
                         .Where(item => channel == UpdateChannel.beta ||
-                            (!item.Prerelease && string.IsNullOrEmpty(SemVer.Parse(NormalizeTag(item.TagName)).Prerelease)))
-                        .OrderByDescending(item => SemVer.Parse(NormalizeTag(item.TagName)))
+                            (!item.Prerelease &&
+                             (string.IsNullOrEmpty(SemVer.Parse(NormalizeTag(item.TagName)).Prerelease) ||
+                              UpdateVersionComparer.IsStableHotfix(SemVer.Parse(NormalizeTag(item.TagName))))))
+                        .OrderByDescending(item => SemVer.Parse(NormalizeTag(item.TagName)), UpdateVersionComparer.Instance)
                         .FirstOrDefault();
                     if (release is null) _releases.Remove(channel);
                     else _releases[channel] = release;
@@ -153,14 +155,14 @@ public class UpdatesCnbModel : IUpdateSource
         lock (_cacheLock)
         {
             if (_manifests.TryGetValue(channel, out var manifest) && manifest.Urls.ContainsKey(arch) &&
-                SemVer.TryParse(manifest.VersionName, out var manifestVersion))
-                return currentVersion >= manifestVersion;
+                SemVer.TryParse(manifest.VersionName, out var manifestVersion) && manifestVersion is not null)
+                return !UpdateVersionComparer.IsNewer(manifestVersion, currentVersion);
 
             // 没有可用附件时同样视为“本源不可用”，否则会把更新错误地判定为已是最新而阻断回退。
             var release = _releases.GetValueOrDefault(channel);
             if (release is null || SelectAsset(release, arch) is null)
                 throw new InvalidDataException($"{SourceName} 上没有可用于 {channel}/{arch} 的安装包。");
-            return currentVersion >= SemVer.Parse(NormalizeTag(release.TagName));
+            return !UpdateVersionComparer.IsNewer(SemVer.Parse(NormalizeTag(release.TagName)), currentVersion);
         }
     }
 

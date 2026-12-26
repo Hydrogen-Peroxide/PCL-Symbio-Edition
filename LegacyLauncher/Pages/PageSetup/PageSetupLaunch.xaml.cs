@@ -151,7 +151,8 @@ public partial class PageSetupLaunch
 
     private void TextArgumentTitle_OnTextChanged(object senderRaw, TextChangedEventArgs e)
     {
-        var sender = (MyTextBox)senderRaw;
+        if (senderRaw is not MyComboBox sender)
+            return;
         if (!ModAnimation.AniExitsAnyControl())
             SetByTag(sender.Tag?.ToString(), sender.Text);
     }
