@@ -64,7 +64,8 @@ public partial class SymbioShell
 
     private void ApplyDockPlacement()
     {
-        var dockBand = DockHeight + DetachedDockGap; // dock height + gap below the panel
+        // 置顶后下方没有 Dock，页面和启动卡片只需保留与侧边一致的间距。
+        var insideBottom = !DockAtTop && !DockDetached;
         DockLayer.VerticalAlignment = DockAtTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         DockLayer.Margin = DockAtTop
             ? new Thickness(0, InsideDockTopMargin, 0, 0)
@@ -72,9 +73,10 @@ public partial class SymbioShell
         SheetLayer.Margin = SheetLayer.Margin with
         {
             Top = DockAtTop ? InsideSheetTop : 8,
-            Bottom = DockDetached ? dockBand + 12 : InsideSheetBottom
+            Bottom = insideBottom ? InsideSheetBottom : DetachedDockBand + 12
         };
-        HeroHost.Margin = HeroHost.Margin with { Bottom = DockDetached ? dockBand + 24 : InsideHeroBottom };
+        HeroHost.Margin = HeroHost.Margin with { Bottom = insideBottom ? InsideHeroBottom : DetachedDockBand + 24 };
+        InlineHomepage.Margin = InlineHomepage.Margin with { Bottom = DockAtTop ? 20 : 88 };
         // The dock's drop shadow would be cut off by the window shape; a detached dock relies on its stroke.
         DockShadow.Visibility = DockDetached ? Visibility.Collapsed : Visibility.Visible;
         WindowShapeChanged?.Invoke(this, EventArgs.Empty);
