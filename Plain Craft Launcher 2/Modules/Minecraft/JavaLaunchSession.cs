@@ -126,6 +126,11 @@ internal static class JavaLaunchSession
                     ModBase.Log("[Launch] 自动选择 Minecraft 实例：" + instance.PathInstance);
                 }
             }
+            else
+            {
+                // 此时只有启动检查线程持有实例，先完成文件读取和缓存更新，避免首页首次刷新阻塞 UI。
+                instance.Load();
+            }
 
             ModBase.RunInUi(() =>
             {

@@ -123,6 +123,7 @@ public partial class FormMain
         };
         // 加载 UI
         InitializeComponent();
+        if (Config.Preference.EnablePerfProbe) UiThreadProbe.Attach(this);
         LowUsage = new LowUsageMemory(this);
         ContentRendered += (_, _) => LowUsage.SetEnabled(Config.Preference.LowUsageMode);
         InitializeWindowMotion();
@@ -171,8 +172,6 @@ public partial class FormMain
     private void FormMain_Loaded() // (sender As Object, e As RoutedEventArgs) Handles Me.Loaded
     {
         FormMain_SizeChanged();
-        // UI 线程基线探针（B 段先测量）：默认开启，日志里以 [Perf] 标注
-        if (Config.Preference.EnablePerfProbe) UiThreadProbe.Start();
         TelemetryService.RecordSessionStarted(Config.Preference.UseLegacyShell ? "legacy" : "modern");
         ModBase.applicationStartTick = TimeUtils.GetTimeTick();
         ModBase.frmHandle = new WindowInteropHelper(this).Handle;
