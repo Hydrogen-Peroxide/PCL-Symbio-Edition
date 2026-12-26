@@ -63,6 +63,25 @@ public static class ModBase
         string? workingDirectory = null) => ShellAndGetResult(fileName, arguments, timeout, workingDirectory).Output;
 }
 
+internal static class WindowsProcessExecution
+{
+    internal static Task<ModBase.ProcessExecutionResult>? Next;
+
+    internal static Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
+    {
+        if (timeout != Timeout.Infinite) throw new Exception("The deployment observer must survive the UI deadline.");
+        if (Interlocked.Exchange(ref Next, null) is { } delayed) return delayed;
+        try
+        {
+            return Task.FromResult(ModBase.ShellAndGetResult(fileName, arguments, timeout, directory));
+        }
+        catch (TimeoutException ex)
+        {
+            return Task.FromException<ModBase.ProcessExecutionResult>(ex);
+        }
+    }
+}
+
 internal sealed class Process
 {
     public static Process[] GetProcessesByName(string name) => [];

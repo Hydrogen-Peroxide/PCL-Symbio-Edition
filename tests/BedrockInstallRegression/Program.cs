@@ -191,20 +191,75 @@ Check("successive CLIXML blocks preserve plain and structured errors", () =>
             !text.Contains("CLIXML") && !text.Contains("<Objs"), "Output still contained progress records.");
 });
 
-Check("timeout aborts instead of entering registration retries", () =>
+Check("timed-out game deployment blocks overlapping attempts and skips the uninstall fallback", () =>
 {
-    ModBase.Deployments.Enqueue((true, new(0, true, "HRESULT: 0x80073D06", "")));
-    try
+    var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    WindowsProcessExecution.Next = delayed.Task;
+    var attempts = 0;
+    var fallback = false;
+    using (BedrockAppxDeployment.Reserve())
     {
-        BedrockAppxDeployment.Register("AppxManifest.xml");
-        throw new Exception("Timeout did not abort.");
+        try
+        {
+            BedrockAppxDeployment.InstallWithFallback(() =>
+            {
+                attempts++;
+                BedrockAppxDeployment.Install("game.appx", TimeSpan.Zero);
+            }, () => true, _ => fallback = true);
+            throw new Exception("Timeout did not abort.");
+        }
+        catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
+        {
+            Require(!ex.IsDependency && ex.Pending == delayed.Task, "Lost pending game operation.");
+            Require(attempts == 1 && !fallback, "Timeout continued into uninstall or retry.");
+            var completion = BedrockAppxDeployment.ObserveAsync(ex);
+            Require(!completion.IsCompleted && PCL.Core.Utils.OS.BedrockDeploymentGuard.TryBegin() is null,
+                "A second deployment was allowed before the first one completed.");
+            delayed.SetResult(new(0, false, "", ""));
+            completion.GetAwaiter().GetResult();
+        }
     }
-    catch (TimeoutException) { }
+    Require(!BedrockAppxDeployment.IsBusy, "The completed deployment did not release the guard.");
+});
+
+Check("confirmed failure still permits exactly one preserving retry", () =>
+{
+    var attempts = 0;
+    var fallback = 0;
+    ModBase.Deployments.Enqueue((true, new(1, false, "", "Failure")));
+    ModBase.Deployments.Enqueue((true, new(0, false, "", "")));
+    BedrockAppxDeployment.InstallWithFallback(() =>
+    {
+        attempts++;
+        var result = BedrockAppxDeployment.Register("AppxManifest.xml");
+        if (!result.Succeeded) throw new InvalidOperationException(result.Error);
+    }, () => true, _ => fallback++);
+    Require(attempts == 2 && fallback == 1, "Wrong number of deployment attempts.");
 });
 
 var sandbox = Directory.CreateTempSubdirectory("PclBedrockDiscovery-");
 try
 {
+    Check("pending dependency keeps its source until the deployment exits", () =>
+    {
+        var source = Path.Combine(sandbox.FullName, "staging.appx");
+        var delayed = new TaskCompletionSource<ModBase.ProcessExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        WindowsProcessExecution.Next = delayed.Task;
+        try
+        {
+            BedrockAppxDeployment.InstallDependencyAsync(source, file => File.WriteAllTextAsync(file, "staging"), TimeSpan.Zero)
+                .GetAwaiter().GetResult();
+            throw new Exception("Dependency timeout was ignored.");
+        }
+        catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
+        {
+            Require(ex.IsDependency && File.Exists(source), "Lost dependency source or invalidated game state.");
+            delayed.SetResult(new(0, false, "", ""));
+            BedrockAppxDeployment.ObserveAsync(ex).GetAwaiter().GetResult();
+            Require(SpinWait.SpinUntil(() => !File.Exists(source), 5000), "Completed dependency was not cleaned up.");
+        }
+    });
+
     Check("dependency sources survive both timeout paths but not completed deployments", () =>
     {
         var source = Path.Combine(sandbox.FullName, "dependency.appx");
@@ -219,6 +274,7 @@ try
             }
             catch (BedrockAppxDeployment.DeploymentTimeoutException ex)
             {
+                Require(ex.IsDependency, "Dependency timeout would invalidate the game registration.");
                 Require(result != null || ex.InnerException is TimeoutException { InnerException: InvalidOperationException },
                     "Lost termination failure.");
                 Require(File.Exists(source), "Windows may still need the deployment source.");

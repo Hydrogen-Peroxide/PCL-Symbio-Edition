@@ -127,6 +127,7 @@
     <sys:String x:Key="Bedrock.Install.DeveloperModeDetail">Registering in developer mode prevents automatic updates.&#xA;Run the launcher as administrator, or enable Developer Mode in Settings > Developer options.</sys:String>
     <sys:String x:Key="Bedrock.Install.DeveloperModeHint">Note: developer mode is required</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentFailed">Bedrock package deployment failed (exit code {0}).&#xA;{1}</sys:String>
+    <sys:String x:Key="Bedrock.Install.DeploymentPending">Waiting for Windows to finish deploying the package…</sys:String>
     <sys:String x:Key="Bedrock.Install.DeploymentTimeout">Bedrock package deployment timed out. Check whether Windows finished installing the package before trying again.</sys:String>
     <sys:String x:Key="Bedrock.Install.Failed">Installation failed</sys:String>
     <sys:String x:Key="Bedrock.Install.FailedHint">Installation failed. Please try installing manually.&#xA;File location: {0}</sys:String>

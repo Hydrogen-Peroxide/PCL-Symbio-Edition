@@ -7,13 +7,51 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using PCL.Core.App.Localization;
+using PCL.Core.Utils.OS;
 
 namespace PCL;
 
 internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionInstalled)
 {
-    internal sealed class DeploymentTimeoutException(Exception? cause = null)
-        : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause);
+    internal sealed class DeploymentTimeoutException(bool dependency, Task<ModBase.ProcessExecutionResult>? pending = null,
+        Exception? cause = null) : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause)
+    {
+        internal bool IsDependency { get; } = dependency;
+        internal Task<ModBase.ProcessExecutionResult>? Pending { get; } = pending;
+    }
+
+    internal static bool IsBusy => BedrockDeploymentGuard.IsBusy;
+
+    internal static BedrockDeploymentGuard Reserve() =>
+        BedrockDeploymentGuard.TryBegin() ?? throw new InvalidOperationException(Lang.Text("Bedrock.Launching.Busy"));
+
+    internal static async Task ObserveAsync(DeploymentTimeoutException timeout)
+    {
+        if (timeout.Pending is null) return;
+        try
+        {
+            var result = await timeout.Pending.ConfigureAwait(false);
+            ModBase.Log($"[Bedrock] 超时的部署命令已退出，退出码 {result.ExitCode}", ModBase.LogLevel.Normal);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 等待超时部署结束时发生异常", ModBase.LogLevel.Normal);
+        }
+    }
+
+    internal static void InstallWithFallback(Action install, Func<bool> canRetry, Action<Exception> prepareRetry)
+    {
+        try
+        {
+            install();
+        }
+        catch (Exception ex) when (ex is not DeploymentTimeoutException)
+        {
+            if (!canRetry()) throw;
+            prepareRetry(ex);
+            install();
+        }
+    }
 
     private const string ErrorPrefix = "PCL-APPX-ERROR:";
     internal bool Succeeded => Error is null;
@@ -32,56 +70,73 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
 
     internal static BedrockAppxDeployment Register(string manifestPath) => Run(manifestPath, register: true);
 
-    internal static void Install(string path)
+    internal static void Install(string path, TimeSpan? wait = null)
     {
-        if (Run(path, register: false).Error is { } message)
+        if (Run(path, register: false, wait: wait).Error is { } message)
             throw new InvalidOperationException(message);
     }
 
-    internal static async Task InstallDependencyAsync(string path, Func<string, Task> download)
+    internal static async Task InstallDependencyAsync(string path, Func<string, Task> download, TimeSpan? wait = null)
     {
         var keepPackage = false;
         try
         {
             await download(path).ConfigureAwait(false);
-            Install(path);
+            if (Run(path, register: false, dependency: true, wait: wait).Error is { } message)
+                throw new InvalidOperationException(message);
         }
-        catch (DeploymentTimeoutException)
+        catch (DeploymentTimeoutException timeout)
         {
-            // PowerShell 退出不代表系统部署服务已经停止读取文件，交给系统临时目录后续清理。
+            // 仅当同步部署命令实际结束后才可删除它仍在读取的临时文件。
             keepPackage = true;
-            ModBase.Log($"[Bedrock] 部署超时，保留临时依赖包：{path}", ModBase.LogLevel.Normal);
+            if (timeout.Pending is { } pending) _ = CleanupAfterExitAsync(pending, path);
             throw;
         }
         finally
         {
-            if (!keepPackage)
-            {
-                try
-                {
-                    File.Delete(path);
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-                {
-                    ModBase.Log(ex, "[Bedrock] 清理临时依赖包失败", ModBase.LogLevel.Debug);
-                }
-            }
+            if (!keepPackage) Cleanup(path);
         }
     }
 
-    private static BedrockAppxDeployment Run(string path, bool register)
+    private static async Task CleanupAfterExitAsync(Task<ModBase.ProcessExecutionResult> pending, string path)
     {
+        try
+        {
+            if (!(await pending.ConfigureAwait(false)).TimedOut) Cleanup(path);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 无法确认依赖部署是否结束，保留安装包", ModBase.LogLevel.Debug);
+        }
+    }
+
+    private static void Cleanup(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            ModBase.Log(ex, "[Bedrock] 清理临时依赖包失败", ModBase.LogLevel.Debug);
+        }
+    }
+
+    private static BedrockAppxDeployment Run(string path, bool register, bool dependency = false, TimeSpan? wait = null)
+    {
+        // 终止 PowerShell 并不能取消 Windows 已接收的部署。保留命令句柄，等同步的 Add-AppxPackage 返回。
+        var operation = WindowsProcessExecution.ExecuteAsync("powershell.exe", GetArguments(path, register),
+            System.Threading.Timeout.Infinite, null);
         ModBase.ProcessExecutionResult result;
         try
         {
-            result = ModBase.ShellAndGetResult("powershell.exe", GetArguments(path, register), timeout: 300000);
+            result = operation.WaitAsync(wait ?? TimeSpan.FromMinutes(5)).GetAwaiter().GetResult();
         }
         catch (TimeoutException ex)
         {
-            throw new DeploymentTimeoutException(ex);
+            throw new DeploymentTimeoutException(dependency, operation.IsFaulted ? null : operation, ex);
         }
-        // 超时后系统部署可能仍在进行，不应继续卸载、改写清单或重新打包。
-        if (result.TimedOut) throw new DeploymentTimeoutException();
+        if (result.TimedOut) throw new DeploymentTimeoutException(dependency);
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);

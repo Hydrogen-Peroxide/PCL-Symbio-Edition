@@ -16,43 +16,41 @@ namespace PCL;
 /// </summary>
 internal static class WindowsProcessExecution
 {
-    internal static ModBase.ProcessExecutionResult Execute(string fileName, string arguments, int timeout, string? directory)
+    internal static ModBase.ProcessExecutionResult Execute(string fileName, string arguments, int timeout, string? directory) =>
+        ExecuteAsync(fileName, arguments, timeout, directory).GetAwaiter().GetResult();
+
+    internal static async Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
     {
         if (timeout < Timeout.Infinite) throw new ArgumentOutOfRangeException(nameof(timeout));
-        return ExecuteAsync().GetAwaiter().GetResult();
-
-        async Task<ModBase.ProcessExecutionResult> ExecuteAsync()
+        using var scope = OperatingSystem.IsWindows() ? StartWindows(fileName, arguments, directory) : StartPortable(fileName, arguments, directory);
+        using var deadline = new CancellationTokenSource();
+        if (timeout != Timeout.Infinite) deadline.CancelAfter(timeout);
+        var output = new StringBuilder();
+        var error = new StringBuilder();
+        var outputTask = CaptureAsync(scope.Output, output, deadline.Token);
+        var errorTask = CaptureAsync(scope.Error, error, deadline.Token);
+        var timedOut = false;
+        try
         {
-            using var scope = OperatingSystem.IsWindows() ? StartWindows(fileName, arguments, directory) : StartPortable(fileName, arguments, directory);
-            using var deadline = new CancellationTokenSource();
-            if (timeout != Timeout.Infinite) deadline.CancelAfter(timeout);
-            var output = new StringBuilder();
-            var error = new StringBuilder();
-            var outputTask = CaptureAsync(scope.Output, output, deadline.Token);
-            var errorTask = CaptureAsync(scope.Error, error, deadline.Token);
-            var timedOut = false;
+            await scope.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            await Task.WhenAll(outputTask, errorTask).WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            timedOut = true;
+            // Job 仍持有父进程退出后留下的后代，不依赖根进程 HasExited 来决定是否清理。
             try
             {
-                await scope.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                await Task.WhenAll(outputTask, errorTask).WaitAsync(deadline.Token).ConfigureAwait(false);
+                scope.TerminateAndWait();
+                await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            catch (Exception ex)
             {
-                timedOut = true;
-                // Job 仍持有父进程退出后留下的后代，不依赖根进程 HasExited 来决定是否清理。
-                try
-                {
-                    scope.TerminateAndWait();
-                    await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    // 清理失败仍属于超时，调用方不能把它当作已退出的命令重试。
-                    throw new TimeoutException("外部命令超时，未能确认进程树已停止。", ex);
-                }
+                // 清理失败仍属于超时，调用方不能把它当作已退出的命令重试。
+                throw new TimeoutException("外部命令超时，未能确认进程树已停止。", ex);
             }
-            return new ModBase.ProcessExecutionResult(scope.Process.ExitCode, timedOut, output.ToString(), error.ToString());
         }
+        return new ModBase.ProcessExecutionResult(scope.Process.ExitCode, timedOut, output.ToString(), error.ToString());
     }
 
     private static async Task CaptureAsync(StreamReader reader, StringBuilder target, CancellationToken cancellationToken)
