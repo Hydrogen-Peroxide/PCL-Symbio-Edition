@@ -111,6 +111,7 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockDownload.cs" Link="Modules\Minecraft\BedrockDownload.cs" />
+        <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockAppxDeployment.cs" Link="Modules\Minecraft\BedrockAppxDeployment.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockGameWindow.cs" Link="Modules\Minecraft\BedrockGameWindow.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockWindowMonitor.cs" Link="Modules\Minecraft\BedrockWindowMonitor.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockDeveloperModePrompt.cs" Link="Modules\Minecraft\BedrockDeveloperModePrompt.cs" />

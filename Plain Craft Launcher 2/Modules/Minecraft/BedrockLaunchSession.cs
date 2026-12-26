@@ -201,10 +201,36 @@ internal sealed class BedrockLaunchSession
     internal void ClearInstallation() => ApplyInstallationState(null, null, null);
 
     internal IReadOnlyList<string> RegisteredLibraries { get; private set; } = [];
+    private int _detectionGeneration;
+
+    private void ShowDelayedDeployment(bool dependency)
+    {
+        ModBase.RunInUi(() =>
+        {
+            if (!dependency) InvalidateRegistration();
+            Enabled = false;
+            Status = Lang.Text("Bedrock.Install.DeploymentPending");
+            Detail = Lang.Text("Bedrock.Install.DeploymentWaiting");
+            ModBase.Log("[Bedrock] " + Detail, ModBase.LogLevel.Hint, userSummary: Detail);
+        });
+    }
+
+    private void InvalidateRegistration()
+    {
+        // 超时后部署可能才完成，不能让超时前启动的检测把旧目录重新写回来。
+        _detectionGeneration++;
+        _detecting = false;
+        _registeredVersionId = null;
+        RegisteredLibraries = [];
+        if (!_isGdkPortable) ApplyInstallationState(null, null, null);
+    }
+
     public void DetectBedrockInstallation()
     {
-        if (_detecting || _launching || _switchingVersion) return;
+        if (_detecting || _launching || _switchingVersion ||
+            !BedrockAppxDeployment.TrySnapshot(out var deploymentGeneration)) return;
         _detecting = true;
+        var generation = _detectionGeneration;
 
         var versions = BedrockVersionsDir;
         _ = Task.Run(() =>
@@ -232,7 +258,13 @@ internal sealed class BedrockLaunchSession
 
             ModBase.RunInUi(() =>
             {
+                if (generation != _detectionGeneration) return;
                 _detecting = false;
+                if (!BedrockAppxDeployment.IsCurrent(deploymentGeneration))
+                {
+                    DetectBedrockInstallation();
+                    return;
+                }
                 if (_launching || _switchingVersion || installingVersions.Count != 0) return;
                 if (!ModBedrockFolders.SamePath(versions, BedrockVersionsDir))
                 {
@@ -412,6 +444,12 @@ internal sealed class BedrockLaunchSession
     public async void LaunchBedrock()
     {
         if (_launching) return;
+        if (!BedrockAppxDeployment.TrySnapshot(out var launchGeneration))
+        {
+            var message = BedrockAppxDeployment.BusyMessage;
+            ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
+            return;
+        }
         if (string.IsNullOrEmpty(BedrockInstallPath))
         {
             DetectBedrockInstallation();
@@ -437,8 +475,10 @@ internal sealed class BedrockLaunchSession
             BedrockIsolationSession? isolationSession = null;
             var waitingForActivation = false;
             var watchingExit = false;
+            IDisposable? deployment = null;
             try
             {
+                deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment, launchGeneration);
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
                 if (portable)
                 {
@@ -618,6 +658,14 @@ internal sealed class BedrockLaunchSession
             }
             catch (Exception ex)
             {
+                if (ex is BedrockAppxDeployment.DeploymentTimeoutException timeout)
+                {
+                    if (!timeout.IsDependency) ModBase.RunInUi(InvalidateRegistration);
+                    deployment?.Dispose();
+                    EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
+                    ModBase.RunInUi(DetectBedrockInstallation);
+                    return;
+                }
                 ModBase.Log($"[Bedrock] 启动失败: {ex.Message}", ModBase.LogLevel.Hint,
                     Lang.Text("Bedrock.Launch.Error"));
                 EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), ex.Message);
@@ -625,6 +673,7 @@ internal sealed class BedrockLaunchSession
             }
             finally
             {
+                deployment?.Dispose();
                 process?.Dispose();
                 if (isolationSession is not null && !watchingExit)
                     await ModBedrockIsolation.FinishLaunchAsync(isolationSession, waitingForActivation);
@@ -742,7 +791,7 @@ internal sealed class BedrockLaunchSession
             ModBase.Log($"[Bedrock] 正在以注册方式启动 GDK 版本 {versionId}", ModBase.LogLevel.Normal);
             return packageProcess;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not BedrockAppxDeployment.DeploymentTimeoutException)
         {
             ModBase.Log(ex, "以注册方式启动 GDK 版本时出现异常", ModBase.LogLevel.Hint);
             return null;
@@ -751,12 +800,11 @@ internal sealed class BedrockLaunchSession
 
     private bool TryRegisterGdkManifest(string manifestPath, string identityName, string extractDir)
     {
-        var result = ModBase.ShellAndGetOutput("powershell.exe",
-            ModBedrockUwp.GetAppxInstallArguments(manifestPath, register: true),
-            timeout: 300000);
+        var result = BedrockAppxDeployment.Register(manifestPath);
+        if (!result.Succeeded) ModBase.Log($"[Bedrock] GDK 注册失败: {result.Error}", ModBase.LogLevel.Normal);
 
         // 不仅要命令成功，还要确认注册确实落在当前目录，而不是被商店版或其它目录抢占。
-        return !IsPowerShellFailure(result) && IsRegisteredFromDirectory(identityName, extractDir);
+        return result.Succeeded && IsRegisteredFromDirectory(identityName, extractDir);
     }
 
     /// <summary>该目录是否正是当前注册的包，是的话无需重复注册。</summary>
@@ -799,13 +847,6 @@ internal sealed class BedrockLaunchSession
         {
             return false;
         }
-    }
-
-    private static bool IsPowerShellFailure(string output)
-    {
-        return output.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
-               output.Contains("错误") ||
-               output.Contains("0x8", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -851,11 +892,11 @@ internal sealed class BedrockLaunchSession
     /// </summary>
     internal void LaunchLocalVersion(string versionId)
     {
-        if (_switchingVersion)
+        if (_switchingVersion || BedrockAppxDeployment.IsBusy)
         {
             ModBase.Log($"[Bedrock] 上一个版本切换还没结束，忽略本次启动请求（{versionId}）",
                 ModBase.LogLevel.Hint,
-                userSummary: Lang.Text("Bedrock.Launching.Busy"));
+                userSummary: BedrockAppxDeployment.BusyMessage);
             return;
         }
 
@@ -912,37 +953,41 @@ internal sealed class BedrockLaunchSession
         {
             string? installedPath = null;
             Exception? error = null;
-
+            long? switchGeneration = null;
             try
             {
+                using var deployment = BedrockAppxDeployment.Reserve(ShowDelayedDeployment);
+                switchGeneration = deployment.Generation;
                 ModBase.Log($"[Bedrock] 正在切换到版本 {versionId}", ModBase.LogLevel.Normal);
 
                 // 切换注册前先结束正在运行的基岩版
                 ModBedrockUwp.StopMinecraftProcesses();
 
                 var (targetDir, manifestPath) = FindExtractedVersion(versionId);
+                string? registrationError = null;
                 if (manifestPath is not null)
                 {
-                    var result = RegisterExtractedVersion(manifestPath);
+                    var result = BedrockAppxDeployment.Register(manifestPath);
 
                     // 系统里已经装了更高版本的基岩版时，Windows 会拒绝降级注册（0x80073D06）。
                     // 解包目录本身是完好的，保留存档卸载掉那个更高版本再注册，才能真正切到目标版本；
                     // 否则会一路掉到「重新安装」，而安装包多半早已被清理，最后报成安装包缺失。
-                    if (IsRegisterFailed(result) && result.Contains("0x80073D06", StringComparison.OrdinalIgnoreCase))
+                    if (result.NewerVersionInstalled)
                     {
                         ModBase.Log($"[Bedrock] 已安装更高版本的基岩版，保留数据卸载后重新注册 {versionId}",
                             ModBase.LogLevel.Normal,
                             userSummary: Lang.Text("Bedrock.Launching.Downgrade", versionId));
                         ModBedrockUwp.UninstallPreservingData();
-                        result = RegisterExtractedVersion(manifestPath);
+                        result = BedrockAppxDeployment.Register(manifestPath);
                     }
 
                     // 注册命令没报错也不代表真的切过去了：系统里可能仍指向商店版或其它目录。
                     // 但查询本身可能失败或返回看不懂的内容，只有明确查到“指向别处”才回退重装，
                     // 否则会把一次成功的切换误判成失败（本次 1.21.113 就是这么被挡住的）
-                    if (IsRegisterFailed(result))
+                    if (!result.Succeeded)
                     {
-                        ModBase.Log($"[Bedrock] 注册 {versionId} 失败，改为重新安装: {result.Trim()}",
+                        registrationError = result.Error;
+                        ModBase.Log($"[Bedrock] 注册 {versionId} 失败，改为重新安装: {result.Error}",
                             ModBase.LogLevel.Normal);
                         targetDir = null;
                     }
@@ -967,7 +1012,7 @@ internal sealed class BedrockLaunchSession
                     // 解压目录缺失或被清理：用已下载的安装包重新解压并注册
                     var file = instance.Package ?? BedrockLibraryScanner.FindPackage(BedrockVersionsDir, versionId, false)?.Package;
                     if (file == null)
-                        throw new InvalidOperationException(Lang.Text("Bedrock.Local.SwitchFailed", versionId));
+                        throw new InvalidOperationException(registrationError ?? Lang.Text("Bedrock.Local.SwitchFailed", versionId));
                     InstallWithRegister(file, versionId);
                     (targetDir, _) = FindExtractedVersion(versionId);
                     if (targetDir is null || VerifyRegisteredTarget(targetDir) == false)
@@ -992,12 +1037,22 @@ internal sealed class BedrockLaunchSession
                 _switchingVersion = false;
                 Enabled = true;
 
+                // UI 回调可能排在另一个界面的切换之后，不能再发布旧版本或启动它。
+                if (error is null && switchGeneration is { } generation && !BedrockAppxDeployment.IsCurrent(generation))
+                {
+                    AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
+                    DetectBedrockInstallation();
+                    return;
+                }
+
                 if (error is not null)
                 {
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) InvalidateRegistration();
                     ModBase.Log(error, $"切换到基岩版 {versionId} 失败",
                         ModBase.LogLevel.Feedback,
                         userSummary: Lang.Text("Bedrock.Launch.Error"));
                     AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), error.Message);
+                    if (error is BedrockAppxDeployment.DeploymentTimeoutException) DetectBedrockInstallation();
                     NotifyLibraryChanged();
                     return;
                 }
@@ -1042,20 +1097,6 @@ internal sealed class BedrockLaunchSession
         }
     }
 
-    /// <summary>以开发模式注册解包目录，返回 PowerShell 的完整输出。</summary>
-    private static string RegisterExtractedVersion(string manifestPath)
-    {
-        return ModBase.ShellAndGetOutput("powershell.exe",
-            ModBedrockUwp.GetAppxInstallArguments(manifestPath, register: true),
-            timeout: 300000);
-    }
-
-    /// <summary>PowerShell 命令出错时会输出 Exception 或「错误」，以此判断注册是否失败。</summary>
-    private static bool IsRegisterFailed(string output)
-    {
-        return output.Contains("Exception", StringComparison.OrdinalIgnoreCase) || output.Contains("错误");
-    }
-
     /// <summary>
     ///     将启动目标切换为 GDK 便携版并直接启动。不触碰系统包注册，因此其他版本仍可继续运行。
     /// </summary>
@@ -1087,6 +1128,13 @@ internal sealed class BedrockLaunchSession
 
     internal void StartInstall(string filePath, string versionId, bool launchAfterInstall = false)
     {
+        if (BedrockAppxDeployment.IsBusy)
+        {
+            var message = BedrockAppxDeployment.BusyMessage;
+            ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
+            if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), message);
+            return;
+        }
         if (installingVersions.Contains(versionId))
             return;
 
@@ -1156,21 +1204,27 @@ internal sealed class BedrockLaunchSession
         {
             try
             {
-                ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
+                string extractDir;
+                long generation;
+                using (var deployment = BedrockAppxDeployment.Reserve())
+                {
+                    generation = deployment.Generation;
+                    ModBase.Log($"[Bedrock] 开始解包 GDK 版本: {filePath}", ModBase.LogLevel.Normal);
 
-                // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
-                // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
-                var lastPercent = -1;
-                var extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
-                    (_, index, total) =>
-                    {
-                        if (total <= 0) return;
-                        var percent = index * 100 / total;
-                        if (percent == lastPercent) return;
-                        lastPercent = percent;
-                        ModBase.RunInUi(() => Detail =
-                            Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
-                    });
+                    // 事务式安装：先解包到临时目录并校验主程序，再整体替换目标目录；
+                    // 旧版本会备份保留，mods/preload 等用户数据会迁移过去，失败时回滚，不会留下半成品
+                    var lastPercent = -1;
+                    extractDir = ModBedrockInstall.InstallGdk(filePath, BedrockVersionsDir, versionId,
+                        (_, index, total) =>
+                        {
+                            if (total <= 0) return;
+                            var percent = index * 100 / total;
+                            if (percent == lastPercent) return;
+                            lastPercent = percent;
+                            ModBase.RunInUi(() => Detail =
+                                Lang.Text("Bedrock.Gdk.ExtractingFile", versionId, percent));
+                        });
+                }
 
                 ModBase.Log($"[Bedrock] GDK 版本已解包: {versionId}",
                     ModBase.LogLevel.Normal,
@@ -1178,6 +1232,13 @@ internal sealed class BedrockLaunchSession
 
                 ModBase.RunInUi(() =>
                 {
+                    if (!BedrockAppxDeployment.IsCurrent(generation))
+                    {
+                        Enabled = true;
+                        if (launchAfterInstall) AbortLaunch(Lang.Text("Bedrock.Status.LaunchFailed"), BedrockAppxDeployment.BusyMessage);
+                        DetectBedrockInstallation();
+                        return;
+                    }
                     if (launchAfterInstall)
                     {
                         // 这次是「启动」触发的安装，解包完成后直接接着启动，不用再点一次
@@ -1233,7 +1294,8 @@ internal sealed class BedrockLaunchSession
         Task.Run(async () =>
         {
             string? dataBackup = null;
-            try
+            var dependencyTimeout = false;
+            async Task InstallAsync()
             {
                 ModBase.Log($"[Bedrock] 开始安装: {filePath}", ModBase.LogLevel.Normal);
 
@@ -1275,40 +1337,28 @@ internal sealed class BedrockLaunchSession
                     ModBedrockUwp.UninstallCompletely();
                 }
 
-                try
-                {
-                    // Manifest 已被改写为更高的版本号，可直接覆盖注册已安装的新版本（降级）
-                    InstallWithRegister(filePath, versionId);
-                }
-                catch (Exception firstEx)
-                {
-                    if (migrateStore || ModBedrockUwp.GetInstalledPackage() is null)
-                        throw;
-
-                    // 覆盖注册失败时，保留存档卸载后重新安装
-                    ModBase.Log($"[Bedrock] 覆盖注册失败，改为保留存档卸载后重试: {firstEx.Message}",
-                        ModBase.LogLevel.Normal);
-
-                    ModBase.RunInUi(() =>
+                BedrockAppxDeployment.InstallWithFallback(
+                    () => InstallWithRegister(filePath, versionId),
+                    () => !migrateStore && ModBedrockUwp.GetInstalledPackage() is not null,
+                    firstEx =>
                     {
-                        Status = Lang.Text("Bedrock.Install.Replacing");
-                        Detail = Lang.Text("Bedrock.Install.PreservingData");
-                    });
-
-                    ModBedrockUwp.UninstallPreservingData();
-                    InstallWithRegister(filePath, versionId);
-                }
-
-                if (dataBackup is not null)
-                {
-                    ModBase.Log($"[Bedrock] 正在恢复商店版数据: {dataBackup}", ModBase.LogLevel.Normal);
-                    ModBase.RunInUi(() =>
+                        ModBase.Log($"[Bedrock] 覆盖注册失败，改为保留存档卸载后重试: {firstEx.Message}",
+                            ModBase.LogLevel.Normal);
+                        ModBase.RunInUi(() =>
+                        {
+                            Status = Lang.Text("Bedrock.Install.Replacing");
+                            Detail = Lang.Text("Bedrock.Install.PreservingData");
+                        });
+                        ModBedrockUwp.UninstallPreservingData();
+                    }, dataBackup, () =>
                     {
-                        Status = Lang.Text("Bedrock.Install.RestoringData");
-                        Detail = Lang.Text("Bedrock.Install.RestoringDataDetail");
+                        ModBase.Log($"[Bedrock] 正在恢复商店版数据: {dataBackup}", ModBase.LogLevel.Normal);
+                        ModBase.RunInUi(() =>
+                        {
+                            Status = Lang.Text("Bedrock.Install.RestoringData");
+                            Detail = Lang.Text("Bedrock.Install.RestoringDataDetail");
+                        });
                     });
-                    ModBedrockUwp.RestorePackageData(dataBackup);
-                }
 
                 ModBase.Log($"[Bedrock] 安装完成: {versionId}",
                     ModBase.LogLevel.Normal,
@@ -1322,8 +1372,14 @@ internal sealed class BedrockLaunchSession
                     LaunchText = Lang.Text("Bedrock.Action.Launch");
                 });
             }
+
+            try
+            {
+                await BedrockAppxDeployment.ExecuteInstallAsync(ShowDelayedDeployment, InstallAsync);
+            }
             catch (Exception ex)
             {
+                dependencyTimeout = ex is BedrockAppxDeployment.DeploymentTimeoutException { IsDependency: true };
                 var summary = Lang.Text("Bedrock.Install.FailedSummary", versionId, ex.Message);
                 if (dataBackup is not null)
                 {
@@ -1336,8 +1392,10 @@ internal sealed class BedrockLaunchSession
 
                 ModBase.RunInUi(() =>
                 {
+                    var timedOut = ex is BedrockAppxDeployment.DeploymentTimeoutException;
+                    if (timedOut && !dependencyTimeout) InvalidateRegistration();
                     Status = Lang.Text("Bedrock.Install.Failed");
-                    Detail = Lang.Text("Bedrock.Install.FailedHint", filePath);
+                    Detail = timedOut ? ex.Message : Lang.Text("Bedrock.Install.FailedHint", filePath);
                 });
             }
             finally
@@ -1345,8 +1403,9 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() =>
                 {
                     installingVersions.Remove(versionId);
+                    if (installingVersions.Count == 0 && !_switchingVersion && !_launching) Enabled = true;
                     NotifyLibraryChanged();
-                    DetectBedrockInstallation();
+                    if (!dependencyTimeout) DetectBedrockInstallation();
                 });
             }
         });
@@ -1380,11 +1439,7 @@ internal sealed class BedrockLaunchSession
         {
             // 解压失败说明是加密格式（如加密的 .msixvc），尝试直接安装
             ModBase.Log($"[Bedrock] 解压失败，尝试直接安装: {ex.Message}", ModBase.LogLevel.Normal);
-            var fallbackResult = ModBase.ShellAndGetOutput("powershell.exe",
-                ModBedrockUwp.GetAppxInstallArguments(filePath),
-                timeout: 300000);
-            if (fallbackResult.Contains("Exception") || fallbackResult.Contains("错误"))
-                throw new Exception(fallbackResult.Length > 300 ? fallbackResult[..300] : fallbackResult);
+            BedrockAppxDeployment.Install(filePath);
             return;
         }
 
@@ -1455,17 +1510,14 @@ internal sealed class BedrockLaunchSession
         // 方式1：使用 Add-AppxPackage -Register 注册（开发模式，Store 不会自动更新）
         if (IsDeveloperModeEnabled())
         {
-            var registerResult = ModBase.ShellAndGetResult("powershell.exe",
-                ModBedrockUwp.GetAppxInstallArguments(manifestPath, register: true),
-                timeout: 300000);
-
+            var registerResult = BedrockAppxDeployment.Register(manifestPath);
             if (registerResult.Succeeded)
             {
                 ModBase.Log("[Bedrock] 开发模式注册成功，Store 不会自动更新此版本", ModBase.LogLevel.Normal);
                 return;
             }
 
-            ModBase.Log($"[Bedrock] -Register 失败（退出码 {registerResult.ExitCode}），尝试重新打包为 .appx: {Tail(registerResult.Output)}",
+            ModBase.Log($"[Bedrock] -Register 失败，尝试重新打包为 .appx: {registerResult.Error}",
                 ModBase.LogLevel.Normal);
         }
 
@@ -1474,18 +1526,7 @@ internal sealed class BedrockLaunchSession
         if (File.Exists(appxPath)) File.Delete(appxPath);
         ZipFile.CreateFromDirectory(extractDir, appxPath);
 
-        var appxResult = ModBase.ShellAndGetResult("powershell.exe",
-            ModBedrockUwp.GetAppxInstallArguments(appxPath),
-            timeout: 300000);
-
-        if (!appxResult.Succeeded)
-            throw new Exception($"安装包部署失败（退出码 {appxResult.ExitCode}）：{Tail(appxResult.Output)}");
-    }
-
-    private static string Tail(string text, int length = 400)
-    {
-        var value = text.Trim();
-        return value.Length <= length ? value : "..." + value[^length..];
+        BedrockAppxDeployment.Install(appxPath);
     }
 
     /// <summary>

@@ -45,10 +45,7 @@ public static class ModBedrockUwp
     /// </summary>
     public static string GetAppxInstallArguments(string path, bool register = false)
     {
-        var literalPath = "'" + path.Replace("'", "''") + "'";
-        var command = $"Add-AppxPackage -{(register ? "Register" : "Path")} {literalPath} -ErrorAction Stop 2>&1";
-        return "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " +
-               Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+        return BedrockAppxDeployment.GetArguments(path, register);
     }
 
     #region 版本号
@@ -522,9 +519,8 @@ public static class ModBedrockUwp
             "if($failed.Count -gt 0){ $failed -join '; '; exit 2 }; " +
             "'Removed'";
 
-        var result = ModBase.ShellAndGetResult("powershell.exe",
-            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"",
-            timeout: 120000);
+        var result = BedrockAppxDeployment.Uninstall(
+            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"");
         ModBase.Log($"[Bedrock] 保留数据卸载结果（{result.ExitCode}）: {Tail(result.Output)}", ModBase.LogLevel.Normal);
 
         var verify = ModBase.ShellAndGetResult("powershell.exe",
@@ -532,7 +528,7 @@ public static class ModBedrockUwp
             $"if (Get-AppxPackage -Name '{ReleasePackageName}' -ErrorAction Stop) {{ 'StillInstalled' }} else {{ 'Cleared' }}\"",
             timeout: 20000);
 
-        if (verify.Output.Trim() == "Cleared") return;
+        if (verify.Succeeded && verify.StandardOutput.Trim() == "Cleared") return;
 
         var kind = GetInstalledSignatureKind();
         var hint = string.Equals(kind, "Store", StringComparison.OrdinalIgnoreCase)
@@ -594,10 +590,15 @@ public static class ModBedrockUwp
     }
 
     /// <summary>把备份的应用数据恢复到当前安装的包目录。</summary>
-    public static void RestorePackageData(string backupRoot)
+    public static void RestorePackageData(string backupRoot) => RestorePackageData(backupRoot, null);
+
+    internal static void RestorePackageData(string backupRoot, string? target)
     {
-        StopMinecraftProcesses();
-        var target = GetPackageDataDirectory();
+        if (target is null)
+        {
+            StopMinecraftProcesses();
+            target = GetPackageDataDirectory();
+        }
         Directory.CreateDirectory(target);
         var copied = 0;
         foreach (var name in new[] { "LocalState", "RoamingState" })
@@ -623,9 +624,8 @@ public static class ModBedrockUwp
             "foreach($p in $pkgs){ Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }; " +
             "'Removed'";
 
-        var result = ModBase.ShellAndGetResult("powershell.exe",
-            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"",
-            timeout: 120000);
+        var result = BedrockAppxDeployment.Uninstall(
+            "-NoProfile -NonInteractive -OutputFormat Text -Command \"" + script + "\"");
         ModBase.Log($"[Bedrock] 完整卸载结果（{result.ExitCode}）: {Tail(result.Output)}", ModBase.LogLevel.Normal);
 
         var verify = ModBase.ShellAndGetResult("powershell.exe",
@@ -633,7 +633,7 @@ public static class ModBedrockUwp
             $"if (Get-AppxPackage -Name '{ReleasePackageName}' -ErrorAction Stop) {{ 'StillInstalled' }} else {{ 'Cleared' }}\"",
             timeout: 20000);
 
-        if (verify.Output.Trim() == "Cleared") return;
+        if (verify.Succeeded && verify.StandardOutput.Trim() == "Cleared") return;
 
         throw new InvalidOperationException(
             $"无法卸载已安装的基岩版，安装已中止（数据备份仍保留）。{Environment.NewLine}" +
@@ -920,7 +920,7 @@ public static class ModBedrockUwp
 
     /// <summary>
     ///     下载并安装缺失的 UWP 依赖（对应 BedrockBoot 的依赖安装流程）。
-    ///     失败不会中断安装，仅记录日志。
+    ///     部署超时后 Windows 可能仍在读取安装包，不能立即重试。
     /// </summary>
     public static async Task EnsureDependenciesAsync(string? packagePath = null)
     {
@@ -950,26 +950,16 @@ public static class ModBedrockUwp
 
         foreach (var (name, minVersion) in missing)
         {
-            string? tempPath = null;
             try
             {
-                tempPath = Path.Combine(Path.GetTempPath(), $"{name}_{Guid.NewGuid():N}.appx");
-                await DownloadDependencyAsync(name, minVersion, tempPath).ConfigureAwait(false);
-
-                _ = ModBase.ShellAndGetOutputChecked("powershell.exe",
-                    GetAppxInstallArguments(tempPath),
-                    timeout: 300000);
-
+                var tempPath = Path.Combine(Path.GetTempPath(), $"{name}_{Guid.NewGuid():N}.appx");
+                await BedrockAppxDeployment.InstallDependencyAsync(tempPath,
+                    path => DownloadDependencyAsync(name, minVersion, path)).ConfigureAwait(false);
                 ModBase.Log($"[Bedrock] 依赖 {name} 安装完成", ModBase.LogLevel.Normal);
-
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not BedrockAppxDeployment.DeploymentTimeoutException)
             {
                 ModBase.Log($"[Bedrock] 安装依赖 {name} 失败: {ex.Message}", ModBase.LogLevel.Normal);
-            }
-            finally
-            {
-                if (tempPath is not null) try { File.Delete(tempPath); } catch { }
             }
         }
     }

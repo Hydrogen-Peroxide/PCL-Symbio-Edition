@@ -15,17 +15,20 @@ if (args.Length > 0 && args[0] == "--child")
         case "exit7": return 7;
         case "sleep": Console.WriteLine(Environment.ProcessId); Console.Out.Flush(); Thread.Sleep(10000); return 0;
         case "short-sleep": Console.WriteLine("child-completed"); Thread.Sleep(100); return 0;
+        case "spawn-and-wait":
         case "spawn-and-exit":
         case "spawn-short-and-exit":
             var executable = Environment.ProcessPath!;
             var prefix = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
                 ? "\"" + typeof(ModBase).Assembly.Location + "\" " : "";
             using (var child = Process.Start(new ProcessStartInfo(executable,
-                       prefix + "--child " + (args[1] == "spawn-and-exit" ? "sleep" : "short-sleep"))
+                       prefix + "--child " + (args[1] == "spawn-short-and-exit" ? "short-sleep" : "sleep"))
                    { UseShellExecute = false, CreateNoWindow = true })!)
             {
-                Console.WriteLine("child:" + child.Id); Console.Out.Flush();
-                if (args[1] == "spawn-short-and-exit")
+                Console.WriteLine("parent:" + Environment.ProcessId);
+                Console.WriteLine("child:" + child.Id);
+                Console.Out.Flush();
+                if (args[1] != "spawn-and-exit")
                 {
                     child.WaitForExit();
                     Console.WriteLine("child-exit:" + child.ExitCode);
@@ -80,6 +83,29 @@ Check("timeout kills created process and remains failed", () =>
     var error = Reject<ModBase.ProcessExecutionException>(() =>
         ModBase.ShellAndGetOutputChecked(childFile, childPrefix + "--child sleep", 100));
     Require(error.Result.TimedOut, "Strict exception lost timeout state.");
+});
+Check("async deployment executor stops both the live parent and its child on timeout", () =>
+{
+    // 直接调用启动器进程执行器，避免基岩版测试宿主的模拟返回值掩盖子进程泄漏。
+    var result = WindowsProcessExecution.ExecuteAsync(childFile, childPrefix + "--child spawn-and-wait", 2500, null)
+        .GetAwaiter().GetResult();
+    Require(result.TimedOut && !result.Succeeded, "Async process did not time out.");
+    var lines = result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+    var parentId = int.Parse(lines.Single(line => line.StartsWith("parent:", StringComparison.Ordinal))[7..]);
+    var childId = int.Parse(lines.Single(line => line.StartsWith("child:", StringComparison.Ordinal))[6..]);
+    Require(parentId != childId, "Expected two separate processes.");
+    foreach (var pid in new[] { parentId, childId })
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            Require(process.HasExited, $"Process {pid} was still running after timeout.");
+        }
+        catch (ArgumentException)
+        {
+            // 已被系统回收的测试进程没有可打开的句柄。
+        }
+    }
 });
 Check("stdout and stderr drain concurrently", () =>
 {

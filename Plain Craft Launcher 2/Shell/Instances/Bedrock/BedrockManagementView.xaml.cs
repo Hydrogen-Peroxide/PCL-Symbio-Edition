@@ -916,6 +916,12 @@ public partial class BedrockManagementView
         if (sender is not SymbioIconButton btn || btn.Tag is not string versionId)
             return;
 
+        if (Session.InstallingVersions.Contains(versionId) || !BedrockAppxDeployment.TrySnapshot(out var generation))
+        {
+            var message = BedrockAppxDeployment.BusyMessage;
+            ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
+            return;
+        }
         var packageDir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
         var extractDir = ModBedrockUwp.GetVersionDirectory(
             Path.Combine(BedrockVersionsDir, "extracted"), versionId);
@@ -934,6 +940,8 @@ public partial class BedrockManagementView
         {
             try
             {
+                // 确认框打开期间可能已切换版本，不能根据旧状态卸载现在注册的包。
+                using var deployment = BedrockAppxDeployment.Reserve(expectedGeneration: generation);
                 if (ModBedrockIsolation.IsAnyGameRunning())
                     throw new InvalidOperationException(Lang.Text("Bedrock.Local.RunningHint"));
 

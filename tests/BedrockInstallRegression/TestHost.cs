@@ -7,7 +7,9 @@ public static class ModBase
 {
     public enum LogLevel { Normal, Debug }
     internal static readonly Queue<string> Responses = new();
+    internal static readonly Queue<(bool Register, ProcessExecutionResult? Result)> Deployments = new();
     internal static readonly List<string> Commands = [];
+    internal static bool FailRemovalTimeout;
 
     public static void Log(string message, LogLevel level = LogLevel.Normal) { }
 
@@ -39,6 +41,19 @@ public static class ModBase
         string? workingDirectory = null)
     {
         Commands.Add(arguments);
+        if (FailRemovalTimeout && arguments.Contains("Remove-AppxPackage", StringComparison.Ordinal))
+            throw new TimeoutException("Unconfirmed removal");
+        if (fileName == "powershell.exe" && Deployments.TryDequeue(out var deployment))
+        {
+            const string marker = "-EncodedCommand ";
+            var offset = arguments.IndexOf(marker, StringComparison.Ordinal);
+            if (offset < 0) throw new Exception("Missing encoded deployment command.");
+            var script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(arguments[(offset + marker.Length)..]));
+            var operation = deployment.Register ? "-Register" : "-Path";
+            if (!script.Contains("Add-AppxPackage " + operation + " ", StringComparison.Ordinal))
+                throw new Exception("Expected AppX operation " + operation);
+            return deployment.Result ?? throw new TimeoutException("timeout", new InvalidOperationException("job still active"));
+        }
         if (fileName != "powershell.exe" || Responses.Count == 0)
             throw new InvalidOperationException("Unexpected shell command: " + arguments);
         return new ProcessExecutionResult(0, false, Responses.Dequeue(), "");
@@ -49,6 +64,26 @@ public static class ModBase
 
     public static string ShellAndGetOutputChecked(string fileName, string arguments = "", int timeout = 1000000,
         string? workingDirectory = null) => ShellAndGetResult(fileName, arguments, timeout, workingDirectory).Output;
+}
+
+// 这里不能实际部署游戏包；真实进程树超时清理由 tests/LauncherServicesRegression/Program.cs 验证。
+internal static class WindowsProcessExecution
+{
+    internal static Task<ModBase.ProcessExecutionResult>? Next;
+
+    internal static Task<ModBase.ProcessExecutionResult> ExecuteAsync(string fileName, string arguments, int timeout, string? directory)
+    {
+        if (timeout <= 300000 || timeout > 900000) throw new Exception("Missing bounded deployment deadline.");
+        if (Interlocked.Exchange(ref Next, null) is { } delayed) return delayed;
+        try
+        {
+            return Task.FromResult(ModBase.ShellAndGetResult(fileName, arguments, timeout, directory));
+        }
+        catch (TimeoutException ex)
+        {
+            return Task.FromException<ModBase.ProcessExecutionResult>(ex);
+        }
+    }
 }
 
 internal sealed class Process
