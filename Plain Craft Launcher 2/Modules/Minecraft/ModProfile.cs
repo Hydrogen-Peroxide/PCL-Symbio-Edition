@@ -229,6 +229,7 @@ public static class ModProfile
             var profileJobj = ModBase.GetJson(ModBase.ReadFile(profilePath));
             lastUsedProfile = (int)profileJobj["lastUsed"];
             var profileListJobj = (JsonArray)profileJobj["profiles"];
+            var previous = new List<McProfile>(profileList);
             foreach (var Profile in profileListJobj)
             {
                 McProfile newProfile = null;
@@ -276,7 +277,13 @@ public static class ModProfile
                         LocalSkinSlim = (bool?)Profile["localSkinSlim"] ?? false,
                         LocalCape = (string)Profile["localCape"]
                     };
-                if (ResolveProfile(newProfile) is { } previous) newProfile.SessionId = previous.SessionId;
+                // 旧档案可能有重复行，同一会话标识只能继承一次。
+                var index = previous.FindIndex(entry => SameAccount(entry, newProfile));
+                if (index >= 0)
+                {
+                    newProfile.SessionId = previous[index].SessionId;
+                    previous.RemoveAt(index);
+                }
                 loaded.Add(newProfile);
             }
 
@@ -318,16 +325,18 @@ public static class ModProfile
         }
     }
 
-    // 面板回调可能持有刷新前的对象。只有微软账号允许忽略 UUID 的连字符，其他类型还需区分服务器。
-    private static McProfile? ResolveProfile(McProfile? profile)
+    private static bool SameAccount(McProfile left, McProfile right)
     {
-        if (profile is null || profileList.Contains(profile)) return profile;
-        if (profile.Type == ModLaunch.McLoginType.Ms && Guid.TryParse(profile.Uuid, out var uuid))
-            return profileList.FirstOrDefault(p => p.Type == profile.Type && Guid.TryParse(p.Uuid, out var id) && id == uuid);
-        return profileList.FirstOrDefault(p => p.Type == profile.Type && p.Server == profile.Server &&
-            (p.Type != ModLaunch.McLoginType.Auth || p.Name == profile.Name) &&
-            string.Equals(p.Uuid, profile.Uuid, StringComparison.OrdinalIgnoreCase));
+        if (left.Type != right.Type) return false;
+        if (left.Type == ModLaunch.McLoginType.Ms && Guid.TryParse(left.Uuid, out var uuid))
+            return Guid.TryParse(right.Uuid, out var id) && id == uuid;
+        return left.Server == right.Server && (left.Type != ModLaunch.McLoginType.Auth || left.Name == right.Name) &&
+               string.Equals(left.Uuid, right.Uuid, StringComparison.OrdinalIgnoreCase);
     }
+
+    // 刷新会替换对象，删除后重建则会改变会话标识，旧回调不能操作新档案。
+    private static McProfile? ResolveProfile(McProfile? profile) =>
+        profile is null ? null : profileList.FirstOrDefault(entry => entry.SessionId == profile.SessionId);
 
     internal static void AddProfile(McProfile profile)
     {
@@ -426,7 +435,7 @@ public static class ModProfile
         lock (ProfileGate)
         {
             var current = ResolveProfile(source);
-            if (current is null || current.SessionId != source.SessionId || current.SkinHeadId == id) return;
+            if (current is null || current.SkinHeadId == id) return;
             current.SkinHeadId = id;
             SaveProfile();
         }
