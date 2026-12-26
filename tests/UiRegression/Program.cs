@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -27,6 +28,32 @@ internal static class Program
         TestLabyMod();
         TestDependencyScan();
         TestLegacyPalette();
+        TestShellStylePicker();
+    }
+
+    private static void TestShellStylePicker()
+    {
+        var picker = new ShellStylePicker();
+        picker.Resources["Setup.Ui.Style.Current"] = "Current";
+        picker.Resources["SyAccentFill"] = Brushes.SteelBlue;
+        var modern = (Button)picker.FindName("ModernOption");
+        var classic = (Button)picker.FindName("LegacyOption");
+
+        foreach (var legacy in new[] { false, true, false })
+        {
+            picker.IsLegacyCurrent = legacy;
+            picker.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            var (current, other) = legacy ? (classic, modern) : (modern, classic);
+            current.ApplyTemplate();
+            other.ApplyTemplate();
+            Require(AutomationProperties.GetItemStatus(current) == "Current" &&
+                    AutomationProperties.GetItemStatus(other) == string.Empty &&
+                    current.BorderBrush == Brushes.SteelBlue && other.BorderBrush == Brushes.Transparent &&
+                    ((FrameworkElement)current.Template.FindName("Status", current)).Visibility == Visibility.Visible &&
+                    ((FrameworkElement)other.Template.FindName("Status", other)).Visibility == Visibility.Collapsed,
+                $"only the current shell shows a checkmark and accent border (legacy={legacy})");
+            picker.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        }
     }
 
     private static void TestLegacyPalette()

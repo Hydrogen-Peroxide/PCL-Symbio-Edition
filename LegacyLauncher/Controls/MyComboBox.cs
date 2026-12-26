@@ -137,7 +137,7 @@ public class MyComboBox : ComboBox
         if (IsEnabled)
         {
             if (isMouseDown || IsDropDownOpen ||
-                (IsEditable && ((MyTextBox)Template.FindName("PART_EditableTextBox", this)).IsFocused))
+                (IsEditable && textBox?.IsFocused == true))
             {
                 foreColorName = "ColorBrush3";
                 backColorName = "ColorBrush7";

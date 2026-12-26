@@ -3,157 +3,117 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Focusable="False" UseLayoutRounding="True">
     <UserControl.Resources>
-        <SolidColorBrush x:Key="ShellStyleSelectedStroke" Color="#F0FFFFFF" />
-        <Style x:Key="ShellStyleFocus" TargetType="Control">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Control">
-                        <Rectangle Margin="5" RadiusX="8" RadiusY="8" Stroke="White" StrokeDashArray="2,2" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="ShellStyleOption" TargetType="Button">
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource ShellStyleFocus}" />
-            <Setter Property="Background" Value="#41323A43" />
-            <Setter Property="BorderBrush" Value="#58FFFFFF" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="Padding" Value="16,14" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource SyFocusVisual}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="Margin" Value="4" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}" CornerRadius="11">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                        </Border>
+                        <Grid Background="Transparent">
+                            <!-- 两套界面分别提供原生卡片材质，交互层不覆盖底色。 -->
+                            <Control Template="{DynamicResource ShellStyleOptionBackground}"
+                                     IsHitTestVisible="False" Focusable="False" IsTabStop="False" />
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderThickness="1"
+                                    BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="{DynamicResource SyRadiusControl}" />
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34*" MaxWidth="124" />
+                                    <ColumnDefinition Width="66*" />
+                                </Grid.ColumnDefinitions>
+                                <Viewbox MaxWidth="108" Margin="0,0,16,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <ContentPresenter />
+                                </Viewbox>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <WrapPanel>
+                                        <TextBlock Margin="0,0,8,0" FontSize="{DynamicResource SyFontBody}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SyText}" TextWrapping="Wrap"
+                                                   Text="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+                                        <StackPanel x:Name="Status" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Grid Width="14" Height="14" Margin="0,0,4,0">
+                                                <Ellipse Fill="{DynamicResource SyAccentFill}" />
+                                                <Path Data="M 3.5,7 L 6,9.5 10.5,4.8" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource SyTextOnAccent}" />
+                                            </Grid>
+                                            <TextBlock Foreground="{DynamicResource SyAccentText}" FontSize="{DynamicResource SyFontCaption}"
+                                                       Text="{Binding (AutomationProperties.ItemStatus), RelativeSource={RelativeSource TemplatedParent}}" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <TextBlock Margin="0,3,0,0" FontSize="{DynamicResource SyFontCaption}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SyTextSecondary}"
+                                               Text="{Binding (AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="AutomationProperties.ItemStatus" Value="">
+                                <Setter TargetName="Status" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#32FFFFFF" />
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SySubtleHover}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#4AFFFFFF" />
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SySubtlePressed}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="ShellStylePreview" TargetType="Viewbox">
-            <Setter Property="Height" Value="102" />
-            <Setter Property="MaxWidth" Value="192" />
-            <Setter Property="Margin" Value="0,0,0,12" />
-            <Setter Property="IsHitTestVisible" Value="False" />
-        </Style>
-        <Style x:Key="ShellStyleBadge" TargetType="Border">
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="BorderBrush" Value="#D9FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="8,1" />
-            <Setter Property="Margin" Value="8,0,0,0" />
-            <Setter Property="Visibility" Value="Collapsed" />
-        </Style>
-        <Style x:Key="ShellStyleName" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="White" />
-        </Style>
-        <Style x:Key="ShellStyleDescription" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,3,0,0" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="#E1FFFFFF" />
-            <Setter Property="TextWrapping" Value="Wrap" />
+        <Style x:Key="PreviewWindow" TargetType="Rectangle">
+            <Setter Property="RadiusX" Value="5" />
+            <Setter Property="RadiusY" Value="5" />
+            <Setter Property="Fill" Value="{DynamicResource SyWindowFallback}" />
+            <Setter Property="Stroke" Value="{DynamicResource SyFrostEdge}" />
         </Style>
     </UserControl.Resources>
-    <Border Padding="10" CornerRadius="13" BorderThickness="1" BorderBrush="#45FFFFFF" Background="#C4424851">
-        <UniformGrid Columns="2">
-            <Button x:Name="ModernOption" Margin="0,0,5,0" Style="{StaticResource ShellStyleOption}"
-                    AutomationProperties.Name="{DynamicResource Setup.Ui.Style.Modern.Title}" Click="ModernOption_Click">
-                <StackPanel>
-                    <Viewbox Style="{StaticResource ShellStylePreview}">
-                        <Canvas Width="192" Height="116">
-                            <Rectangle Canvas.Left="3" Canvas.Top="7" Width="186" Height="86" RadiusX="7" RadiusY="7">
-                                <Rectangle.Fill>
-                                    <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
-                                        <GradientStop Offset="0" Color="#3CFFFFFF" />
-                                        <GradientStop Offset="1" Color="#70FFFFFF" />
-                                    </LinearGradientBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
-                            <Rectangle Canvas.Left="3" Canvas.Top="7" Width="186" Height="18" RadiusX="7" RadiusY="7" Fill="#45FFFFFF" />
-                            <Rectangle Canvas.Left="3" Canvas.Top="20" Width="186" Height="5" Fill="#32FFFFFF" />
-                            <Ellipse Canvas.Left="11" Canvas.Top="13" Width="6" Height="6" Fill="#D5FFFFFF" />
-                            <Rectangle Canvas.Left="21" Canvas.Top="14" Width="17" Height="4" RadiusX="2" RadiusY="2" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="45" Canvas.Top="13" Width="21" Height="6" RadiusX="3" RadiusY="3" Fill="#CCFFFFFF" />
-                            <Rectangle Canvas.Left="70" Canvas.Top="13" Width="21" Height="6" RadiusX="3" RadiusY="3" Fill="#66FFFFFF" />
-                            <Rectangle Canvas.Left="51" Canvas.Top="21" Width="9" Height="2" RadiusX="1" RadiusY="1" Fill="#F3FFFFFF" />
-                            <Rectangle Canvas.Left="140" Canvas.Top="12" Width="28" Height="8" RadiusX="4" RadiusY="4" Fill="#9FFFFFFF" />
-                            <Ellipse Canvas.Left="174" Canvas.Top="14" Width="4" Height="4" Fill="#AFFFFFFF" />
-                            <Ellipse Canvas.Left="181" Canvas.Top="14" Width="4" Height="4" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="11" Canvas.Top="47" Width="88" Height="38" RadiusX="6" RadiusY="6" Fill="#68FFFFFF" />
-                            <Rectangle Canvas.Left="17" Canvas.Top="53" Width="13" Height="11" RadiusX="3" RadiusY="3" Fill="#BFFFFFFF" />
-                            <Rectangle Canvas.Left="34" Canvas.Top="53" Width="34" Height="4" RadiusX="2" RadiusY="2" Fill="#CAFFFFFF" />
-                            <Rectangle Canvas.Left="34" Canvas.Top="60" Width="23" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#8AFFFFFF" />
-                            <Rectangle Canvas.Left="17" Canvas.Top="70" Width="42" Height="8" RadiusX="3" RadiusY="3" Fill="#EDFFFFFF" />
-                            <Rectangle Canvas.Left="63" Canvas.Top="70" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#8AFFFFFF" />
-                            <Rectangle Canvas.Left="74" Canvas.Top="70" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#8AFFFFFF" />
-                            <Rectangle Canvas.Left="85" Canvas.Top="70" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#8AFFFFFF" />
-                            <Rectangle Canvas.Left="55" Canvas.Top="97" Width="82" Height="15" RadiusX="6" RadiusY="6" Fill="#77FFFFFF" />
-                            <Ellipse Canvas.Left="62" Canvas.Top="101" Width="6" Height="6" Fill="#F5FFFFFF" />
-                            <Ellipse Canvas.Left="74" Canvas.Top="101" Width="6" Height="6" Fill="#BFFFFFFF" />
-                            <Ellipse Canvas.Left="86" Canvas.Top="101" Width="6" Height="6" Fill="#BFFFFFFF" />
-                            <Ellipse Canvas.Left="98" Canvas.Top="101" Width="6" Height="6" Fill="#BFFFFFFF" />
-                            <Ellipse Canvas.Left="113" Canvas.Top="101" Width="6" Height="6" Fill="#BFFFFFFF" />
-                            <Ellipse Canvas.Left="125" Canvas.Top="101" Width="6" Height="6" Fill="#BFFFFFFF" />
-                        </Canvas>
-                    </Viewbox>
-                    <WrapPanel>
-                        <TextBlock Style="{StaticResource ShellStyleName}" Text="{DynamicResource Setup.Ui.Style.Modern.Title}" />
-                        <Border x:Name="ModernBadge" Style="{StaticResource ShellStyleBadge}">
-                            <TextBlock FontSize="11" Foreground="White" Text="{DynamicResource Setup.Ui.Style.Current}" />
-                        </Border>
-                    </WrapPanel>
-                    <TextBlock Style="{StaticResource ShellStyleDescription}" Text="{DynamicResource Setup.Ui.Style.Modern.Description}" />
-                </StackPanel>
-            </Button>
-            <Button x:Name="LegacyOption" Margin="5,0,0,0" Style="{StaticResource ShellStyleOption}"
-                    AutomationProperties.Name="{DynamicResource Setup.Ui.Style.Legacy.Title}" Click="LegacyOption_Click">
-                <StackPanel>
-                    <Viewbox Style="{StaticResource ShellStylePreview}">
-                        <Canvas Width="192" Height="116">
-                            <Rectangle Canvas.Left="3" Canvas.Top="9" Width="186" Height="98" RadiusX="7" RadiusY="7" Fill="#59FFFFFF" />
-                            <Rectangle Canvas.Left="3" Canvas.Top="9" Width="186" Height="19" RadiusX="7" RadiusY="7" Fill="#E9FFFFFF" />
-                            <Rectangle Canvas.Left="3" Canvas.Top="22" Width="186" Height="6" Fill="#E9FFFFFF" />
-                            <Rectangle Canvas.Left="10" Canvas.Top="17" Width="17" Height="4" RadiusX="2" RadiusY="2" Fill="#35000000" />
-                            <Rectangle Canvas.Left="81" Canvas.Top="17" Width="13" Height="4" RadiusX="2" RadiusY="2" Fill="#35000000" />
-                            <Rectangle Canvas.Left="99" Canvas.Top="17" Width="13" Height="4" RadiusX="2" RadiusY="2" Fill="#35000000" />
-                            <Rectangle Canvas.Left="117" Canvas.Top="17" Width="13" Height="4" RadiusX="2" RadiusY="2" Fill="#35000000" />
-                            <Rectangle Canvas.Left="135" Canvas.Top="17" Width="13" Height="4" RadiusX="2" RadiusY="2" Fill="#35000000" />
-                            <Rectangle Canvas.Left="9" Canvas.Top="35" Width="52" Height="65" RadiusX="5" RadiusY="5" Fill="#45FFFFFF" />
-                            <Rectangle Canvas.Left="16" Canvas.Top="42" Width="35" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#CCFFFFFF" />
-                            <Rectangle Canvas.Left="16" Canvas.Top="53" Width="29" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="16" Canvas.Top="64" Width="29" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="16" Canvas.Top="75" Width="29" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="68" Canvas.Top="35" Width="114" Height="28" RadiusX="5" RadiusY="5" Fill="#48FFFFFF" />
-                            <Rectangle Canvas.Left="74" Canvas.Top="41" Width="36" Height="4" RadiusX="2" RadiusY="2" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="68" Canvas.Top="67" Width="114" Height="33" RadiusX="5" RadiusY="5" Fill="#48FFFFFF" />
-                            <Rectangle Canvas.Left="74" Canvas.Top="73" Width="46" Height="4" RadiusX="2" RadiusY="2" Fill="#AFFFFFFF" />
-                            <Rectangle Canvas.Left="145" Canvas.Top="86" Width="30" Height="8" RadiusX="4" RadiusY="4" Fill="#DDFFFFFF" />
-                        </Canvas>
-                    </Viewbox>
-                    <WrapPanel>
-                        <TextBlock Style="{StaticResource ShellStyleName}" Text="{DynamicResource Setup.Ui.Style.Legacy.Title}" />
-                        <Border x:Name="LegacyBadge" Style="{StaticResource ShellStyleBadge}">
-                            <TextBlock FontSize="11" Foreground="White" Text="{DynamicResource Setup.Ui.Style.Current}" />
-                        </Border>
-                    </WrapPanel>
-                    <TextBlock Style="{StaticResource ShellStyleDescription}" Text="{DynamicResource Setup.Ui.Style.Legacy.Description}" />
-                </StackPanel>
-            </Button>
-        </UniformGrid>
-    </Border>
+    <UniformGrid x:Name="Options" Columns="2" Margin="-4,-4,-4,0">
+        <Button x:Name="ModernOption" Style="{StaticResource ShellStyleOption}"
+                AutomationProperties.Name="{DynamicResource Setup.Ui.Style.Modern.Title}"
+                AutomationProperties.HelpText="{DynamicResource Setup.Ui.Style.Modern.Description}" Click="ModernOption_Click">
+            <Canvas Width="120" Height="76">
+                <Rectangle Width="120" Height="64" Style="{StaticResource PreviewWindow}" />
+                <Path Data="M5,1 H115 Q119,1 119,5 V13 H1 V5 Q1,1 5,1" Fill="{DynamicResource SyTitleBarFill}" />
+                <Rectangle Canvas.Left="6" Canvas.Top="5" Width="6" Height="5" RadiusX="1" RadiusY="1" Fill="{DynamicResource SyAccentFill}" />
+                <Path Data="M18,7 H34 M40,7 H54 M98,7 H104 M110,7 H114" Stroke="{DynamicResource SyTextSecondary}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Rectangle Canvas.Left="18" Canvas.Top="11" Width="16" Height="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource SyAccentFill}" />
+                <Path Data="M1,51 L34,26 52,39 82,19 119,40 V58 Q119,63 114,63 H6 Q1,63 1,58 Z" Fill="{DynamicResource SyAccentFill}" Opacity=".15" />
+                <Path Data="M1,56 L31,43 55,52 97,32 119,42 V58 Q119,63 114,63 H6 Q1,63 1,58 Z" Fill="{DynamicResource SyAccentFill}" Opacity=".22" />
+                <Rectangle Canvas.Left="7" Canvas.Top="28" Width="58" Height="29" RadiusX="4" RadiusY="4"
+                           Fill="{DynamicResource SyFrostHover}" Stroke="{DynamicResource SyFrostEdge}" />
+                <Rectangle Canvas.Left="12" Canvas.Top="33" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{DynamicResource SyControlStrongStroke}" />
+                <Path Data="M24,35 H49 M24,39 H41" Stroke="{DynamicResource SyTextSecondary}" StrokeThickness="2" />
+                <Rectangle Canvas.Left="12" Canvas.Top="45" Width="31" Height="7" RadiusX="2" RadiusY="2" Fill="{DynamicResource SyAccentFill}" />
+                <Path Data="M26,46.5 L30,48.5 26,50.5 Z" Fill="{DynamicResource SyTextOnAccent}" />
+                <Path Data="M47,45 h6 v7 h-6 Z M55,45 h6 v7 h-6 Z" Fill="{DynamicResource SyControlStrongStroke}" Opacity=".6" />
+                <Rectangle Canvas.Left="28" Canvas.Top="58" Width="64" Height="15" RadiusX="7.5" RadiusY="7.5" Style="{StaticResource PreviewWindow}" />
+                <Ellipse Canvas.Left="32.5" Canvas.Top="63" Width="5" Height="5" Fill="{DynamicResource SyAccentFill}" />
+                <Path Data="M44,65.5 h2 M54,65.5 h2 M64,65.5 h2 M74,65.5 h2 M84,65.5 h2" Stroke="{DynamicResource SyTextSecondary}" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Canvas>
+        </Button>
+        <Button x:Name="LegacyOption" Style="{StaticResource ShellStyleOption}"
+                AutomationProperties.Name="{DynamicResource Setup.Ui.Style.Legacy.Title}"
+                AutomationProperties.HelpText="{DynamicResource Setup.Ui.Style.Legacy.Description}" Click="LegacyOption_Click">
+            <Canvas Width="120" Height="76">
+                <Rectangle Canvas.Top="3" Width="120" Height="70" Style="{StaticResource PreviewWindow}" />
+                <Path Data="M5,3 H115 Q120,3 120,8 V17 H0 V8 Q0,3 5,3" Fill="{DynamicResource SyAccentFill}" />
+                <Rectangle Canvas.Left="46" Canvas.Top="6" Width="17" Height="8" RadiusX="4" RadiusY="4" Fill="{DynamicResource SyTextOnAccent}" />
+                <Path Data="M6,10 H17 M31,10 H42 M68,10 H78 M83,10 H93 M104,10 H108 M112,10 H116" Stroke="{DynamicResource SyTextOnAccent}" StrokeThickness="2.5" />
+                <Path Data="M50,10 H59" Stroke="{DynamicResource SyAccentFill}" StrokeThickness="2" />
+                <Path Data="M36,17 V72" Stroke="{DynamicResource SyFrostEdge}" />
+                <Rectangle Canvas.Left="4" Canvas.Top="34" Width="28" Height="10" RadiusX="2" RadiusY="2" Fill="{DynamicResource SyAccentFill}" Opacity=".18" />
+                <Path Data="M5,36 V42 M10,39 H26" Stroke="{DynamicResource SyAccentFill}" StrokeThickness="2.5" />
+                <Path Data="M10,27 H28 M10,51 H24 M10,63 H27" Stroke="{DynamicResource SyControlStrongStroke}" StrokeThickness="2.5" />
+                <Rectangle Canvas.Left="42" Canvas.Top="23" Width="72" Height="18" RadiusX="3" RadiusY="3"
+                           Fill="{DynamicResource SyLayerFill}" Stroke="{DynamicResource SyFrostEdge}" />
+                <Rectangle Canvas.Left="42" Canvas.Top="46" Width="72" Height="21" RadiusX="3" RadiusY="3"
+                           Fill="{DynamicResource SyLayerFill}" Stroke="{DynamicResource SyFrostEdge}" />
+                <Path Data="M48,29 H73 M48,52 H80" Stroke="{DynamicResource SyTextSecondary}" StrokeThickness="2.5" />
+                <Path Data="M48,35 H92 M48,60 H70" Stroke="{DynamicResource SyControlStrongStroke}" StrokeThickness="2" />
+                <Rectangle Canvas.Left="88" Canvas.Top="56" Width="21" Height="7" RadiusX="2" RadiusY="2" Fill="{DynamicResource SyAccentFill}" />
+            </Canvas>
+        </Button>
+    </UniformGrid>
 </UserControl>
