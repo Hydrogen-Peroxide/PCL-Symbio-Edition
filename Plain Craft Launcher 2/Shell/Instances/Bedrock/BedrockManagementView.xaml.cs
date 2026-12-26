@@ -99,12 +99,14 @@ public partial class BedrockManagementView
         BtnLaunch.IsEnabled = Session.CanExecute;
         if (Session.LaunchText.Length > 0) BtnLaunch.Text = Session.LaunchText;
         if (Session.Status.Length > 0) LabStatus.Text = Session.Status;
-        if (Session.Detail.Length > 0) LabDetail.Text = Session.Detail;
+        if (Session.Detail.Length > 0 || Session.Status == Lang.Text("Minecraft.Launch.Cancelled"))
+            LabDetail.Text = Session.Detail;
         if (Session.InstalledVersionText.Length > 0) LabVersion.Text = Session.InstalledVersionText;
         ShapeStatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, Session.IsBedrockInstalled ? "SyAccentText" : "SyTextTertiary");
         PanLaunchProgress.Visibility = Session.IsLaunching ? Visibility.Visible : Visibility.Collapsed;
         LoadLaunching.State.LoadingState = Session.IsLaunching ? LoadingStatus.Run : LoadingStatus.Stop;
-        SymbioMotion.Progress(PanLaunchProgress, ProgressBedrockFinished, ProgressBedrockUnfinished, Session.Progress);
+        BedrockProgressBar.IsIndeterminate = Session.IsWaitingForWindow;
+        BedrockProgressBar.Value = Session.Progress;
     }
 
     private void UpdateDetailCopyState()

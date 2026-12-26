@@ -59,11 +59,12 @@ public partial class LaunchProgressOverlay
     }
 
     /// <summary>推进进度条与「当前步骤」。</summary>
-    public void SetProgress(double progress, string? stage = null)
+    public void SetProgress(double? progress, string? stage = null)
     {
-        var value = Math.Clamp(progress, 0d, 1d);
+        LaunchProgress.IsIndeterminate = progress is null;
+        var value = Math.Clamp(progress ?? 0d, 0d, 1d);
         LaunchProgress.Value = value;
-        LabLaunchingProgress.Text = (value * 100d).ToString("0") + " %";
+        LabLaunchingProgress.Text = progress is null ? "—" : (value * 100d).ToString("0") + " %";
         if (!string.IsNullOrWhiteSpace(stage)) LabLaunchingStage.Text = stage;
     }
 

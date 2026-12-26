@@ -43,7 +43,6 @@
                                    FontSize="11.5" Margin="0,3,0,0"
                                    HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource SyTextTertiary}" />
-                        <!-- 启动进度：与 Java 版启动页一致，镐子敲击动画 + 两列宽度动画进度条 -->
                         <Grid Name="PanLaunchProgress" Margin="0,6,0,0"
                               SnapsToDevicePixels="True" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
@@ -57,23 +56,9 @@
                                     <ScaleTransform ScaleX="0.6" ScaleY="0.6" />
                                 </local:LoadingIndicator.LayoutTransform>
                             </local:LoadingIndicator>
-                            <Grid Grid.Column="1" Height="4" Margin="4,0,0,0"
-                                  VerticalAlignment="Center" SnapsToDevicePixels="True">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Name="ProgressBedrockFinished" Width="0*" />
-                                    <ColumnDefinition Name="ProgressBedrockUnfinished" Width="1*" />
-                                </Grid.ColumnDefinitions>
-                                <Rectangle Grid.Column="0" RadiusX="2" RadiusY="2">
-                                    <Rectangle.Fill>
-                                        <LinearGradientBrush EndPoint="1,0" StartPoint="0,0">
-                                            <GradientStop Color="{DynamicResource SyAccentColor}" Offset="0" />
-                                            <GradientStop Color="{DynamicResource SyAccentColor}" Offset="0.6" />
-                                        </LinearGradientBrush>
-                                    </Rectangle.Fill>
-                                </Rectangle>
-                                <Rectangle Grid.Column="1" Fill="{DynamicResource SyControlStroke}" Opacity="0.6"
-                                           RadiusX="2" RadiusY="2" />
-                            </Grid>
+                            <local:TideProgressBar x:Name="BedrockProgressBar" Grid.Column="1" Margin="4,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   AutomationProperties.Name="{DynamicResource Bedrock.Launching.Progress}" />
                         </Grid>
                     </StackPanel>
 

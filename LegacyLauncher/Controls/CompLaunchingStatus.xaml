@@ -28,7 +28,7 @@
                 <SkewTransform AngleX="-3" />
             </TextBlock.RenderTransform>
         </TextBlock>
-        <Grid Height="4" Margin="30,12,30,27" SnapsToDevicePixels="True">
+        <Grid x:Name="StageBar" Height="4" Margin="30,12,30,27" SnapsToDevicePixels="True">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ProgressLaunchingFinished" Width="0*" />
                 <ColumnDefinition x:Name="ProgressLaunchingUnfinished" Width="1*" />

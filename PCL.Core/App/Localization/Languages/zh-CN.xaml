@@ -173,6 +173,9 @@
     <sys:String x:Key="Bedrock.Launch.Stage.Register">正在注册游戏包</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.Starting">正在启动游戏</sys:String>
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingWindow">等待游戏窗口</sys:String>
+    <sys:String x:Key="Bedrock.Launch.Stage.WaitingElapsed">等待游戏窗口（{0} 秒）</sys:String>
+    <sys:String x:Key="Bedrock.Launch.WindowUnconfirmed">尚未确认游戏窗口</sys:String>
+    <sys:String x:Key="Bedrock.Launch.WindowTimeout">等待 60 秒后仍未检测到游戏窗口。进程 {0} 可能仍在启动，请先检查任务管理器，避免重复启动。</sys:String>
     <sys:String x:Key="Bedrock.List.BuildFailed">基岩版版本列表构建失败</sys:String>
     <sys:String x:Key="Bedrock.List.CacheUsed">在线获取版本列表失败，当前显示上次获取的版本数据</sys:String>
     <sys:String x:Key="Bedrock.List.Empty">暂无可用版本</sys:String>
@@ -232,7 +235,14 @@
     <sys:String x:Key="Bedrock.Local.Selected">已切换到实例 {0}</sys:String>
     <sys:String x:Key="Bedrock.Local.Title">版本实例</sys:String>
     <sys:String x:Key="Bedrock.Register.Failed">注册游戏包失败，已回退为直接启动（可能提示解锁完整游戏）</sys:String>
-    <sys:String x:Key="Bedrock.Register.NoDeveloperMode">未开启开发者模式，已回退为直接启动（可能提示解锁完整游戏）</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Title">注册此版本需要 Windows 开发者模式</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Disabled">请打开 Windows 设置，开启“开发者模式”并确认系统提示，然后回到启动器重新启动游戏。</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Unknown">无法确认 Windows 开发者模式的状态。请在 Windows 设置中检查“开发者模式”，再回来重新启动游戏。</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Managed">系统策略已禁用开发者模式。如需注册此版本，请联系设备管理员。</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Fallback">本次也可以直接启动，但游戏可能提示解锁完整版。</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Open">打开 Windows 设置</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.Direct">本次直接启动</sys:String>
+    <sys:String x:Key="Bedrock.DeveloperMode.OpenFailed">无法打开 Windows 设置。请按 Win + I，搜索“开发者模式”并打开。</sys:String>
     <sys:String x:Key="Bedrock.Search.Hint">搜索基岩版版本号...</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.OpenPackages">打开安装包目录</sys:String>
     <sys:String x:Key="Bedrock.Shortcuts.OpenSaves">打开存档目录</sys:String>

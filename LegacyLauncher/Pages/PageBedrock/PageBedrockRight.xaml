@@ -57,7 +57,7 @@
                                     <ScaleTransform ScaleX="0.6" ScaleY="0.6" />
                                 </local:MyLoading.LayoutTransform>
                             </local:MyLoading>
-                            <Grid Grid.Column="1" Height="4" Margin="4,0,0,0"
+                            <Grid x:Name="BedrockStageBar" Grid.Column="1" Height="4" Margin="4,0,0,0"
                                   VerticalAlignment="Center" SnapsToDevicePixels="True">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Name="ProgressBedrockFinished" Width="0*" />

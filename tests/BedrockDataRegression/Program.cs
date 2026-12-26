@@ -25,6 +25,7 @@ if (selectedSuite is "all" or "data")
     FileSystemTests.Run(suite);
     IsolationTests.Run(suite);
     LaunchLeaseTests.Run(suite);
+    BedrockGameWindowTests.Run(suite);
     InstallTransactionTests.Run(suite);
     BedrockModsTests.Run(suite);
 }

@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Compile production logic directly, without the launcher, Secrets or process-detecting wrappers. -->
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockGameWindow.cs" Link="Production/BedrockGameWindow.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockLaunchDiagnostics.cs" Link="Production/BedrockLaunchDiagnostics.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockFileSystem.cs" Link="Production/BedrockFileSystem.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockIsolationManager.cs" Link="Production/BedrockIsolationManager.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockInstallTransaction.cs" Link="Production/BedrockInstallTransaction.cs" />

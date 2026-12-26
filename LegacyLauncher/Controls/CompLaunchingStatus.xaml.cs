@@ -67,12 +67,13 @@ public partial class CompLaunchingStatus
     }
 
     /// <summary>推进进度条与「当前步骤」。</summary>
-    public void SetProgress(double progress, string? stage = null)
+    public void SetProgress(double? progress, string? stage = null)
     {
-        var value = Math.Clamp(progress, 0d, 1d);
+        StageBar.Visibility = progress is null ? Visibility.Hidden : Visibility.Visible;
+        var value = Math.Clamp(progress ?? 0d, 0d, 1d);
         ProgressLaunchingFinished.Width = new GridLength(value, GridUnitType.Star);
         ProgressLaunchingUnfinished.Width = new GridLength(Math.Max(0.0001d, 1d - value), GridUnitType.Star);
-        LabLaunchingProgress.Text = (value * 100d).ToString("0") + " %";
+        LabLaunchingProgress.Text = progress is null ? "—" : (value * 100d).ToString("0") + " %";
         if (!string.IsNullOrWhiteSpace(stage)) LabLaunchingStage.Text = stage;
     }
 
