@@ -29,6 +29,17 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         BedrockDeploymentGuard.TryBegin(onDelayed, expectedGeneration) ??
         throw new InvalidOperationException(BusyMessage);
 
+    internal static async Task<bool> WaitForIdleAsync()
+    {
+        // 锁可能由另一进程持有，单靠本进程的完成事件无法得知何时可以重新扫描。
+        while (!BedrockDeploymentGuard.Unconfirmed)
+        {
+            await Task.Delay(1000).ConfigureAwait(false);
+            if (TrySnapshot(out _)) return true;
+        }
+        return false;
+    }
+
     internal static async Task ExecuteInstallAsync(Action<bool> onDelayed, Func<Task> install)
     {
         using var guard = Reserve(onDelayed);
@@ -75,6 +86,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     internal static ModBase.ProcessExecutionResult Uninstall(string arguments, int timeout = 120000)
     {
         // 卸载也会改变系统注册，命令超时后不能接着删除目录或重装。
+        BedrockDeploymentGuard.BeginPackageChange();
         ModBase.ProcessExecutionResult result;
         try
         {
@@ -90,6 +102,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
             BedrockDeploymentGuard.MarkUnconfirmed();
             throw new DeploymentTimeoutException(false);
         }
+        BedrockDeploymentGuard.EndPackageChange();
         return result;
     }
 
@@ -137,6 +150,7 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
     private static BedrockAppxDeployment Run(string path, bool register, bool dependency = false, TimeSpan? wait = null)
     {
         // 部署超过正常等待时间仍可能成功，另设上限避免 PowerShell 永久占用部署锁。
+        BedrockDeploymentGuard.BeginPackageChange();
         var operation = WindowsProcessExecution.ExecuteAsync("powershell.exe", GetArguments(path, register),
             timeout: 15 * 60 * 1000, directory: null);
         ModBase.ProcessExecutionResult result;
@@ -171,10 +185,15 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         if (result.TimedOut)
         {
             // 只有同步部署已明确返回成功、仅宿主退出超时时，才能继续恢复备份。
-            if (result.StandardOutput.Trim().Equals(CompletedMarker, StringComparison.Ordinal)) return new(null, false);
+            if (result.StandardOutput.Trim().Equals(CompletedMarker, StringComparison.Ordinal))
+            {
+                BedrockDeploymentGuard.EndPackageChange();
+                return new(null, false);
+            }
             BedrockDeploymentGuard.MarkUnconfirmed();
             throw new DeploymentTimeoutException(dependency);
         }
+        BedrockDeploymentGuard.EndPackageChange();
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);

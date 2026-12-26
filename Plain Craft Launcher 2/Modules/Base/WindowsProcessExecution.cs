@@ -27,13 +27,16 @@ internal static class WindowsProcessExecution
         if (timeout != Timeout.Infinite) deadline.CancelAfter(timeout);
         var output = new StringBuilder();
         var error = new StringBuilder();
-        var outputTask = CaptureAsync(scope.Output, output, deadline.Token);
-        var errorTask = CaptureAsync(scope.Error, error, deadline.Token);
+        // 截止时间只管进程。强制终止后管道里仍可能有部署完成标记，必须继续读到 EOF。
+        using var capture = new CancellationTokenSource();
+        var outputTask = CaptureAsync(scope.Output, output, capture.Token);
+        var errorTask = CaptureAsync(scope.Error, error, capture.Token);
+        var drained = Task.WhenAll(outputTask, errorTask);
         var timedOut = false;
         try
         {
             await scope.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-            await Task.WhenAll(outputTask, errorTask).WaitAsync(deadline.Token).ConfigureAwait(false);
+            await drained.WaitAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -42,10 +45,11 @@ internal static class WindowsProcessExecution
             try
             {
                 scope.TerminateAndWait();
-                await Task.WhenAll(outputTask, errorTask).ConfigureAwait(false);
+                await drained.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
+                capture.Cancel();
                 // 清理失败仍属于超时，调用方不能把它当作已退出的命令重试。
                 throw new TimeoutException("外部命令超时，未能确认进程树已停止。", ex);
             }

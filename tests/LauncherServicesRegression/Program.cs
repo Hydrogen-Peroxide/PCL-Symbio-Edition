@@ -13,6 +13,13 @@ if (args.Length > 0 && args[0] == "--child")
     switch (args[1])
     {
         case "exit7": return 7;
+        case "flush-then-hang":
+            Console.WriteLine("PCL-APPX-COMPLETE");
+            Console.Out.Flush();
+            Console.Error.WriteLine("diagnostic");
+            Console.Error.Flush();
+            Thread.Sleep(10000);
+            return 0;
         case "sleep": Console.WriteLine(Environment.ProcessId); Console.Out.Flush(); Thread.Sleep(10000); return 0;
         case "short-sleep": Console.WriteLine("child-completed"); Thread.Sleep(100); return 0;
         case "spawn-and-wait":
@@ -107,6 +114,13 @@ Check("async deployment executor stops both the live parent and its child on tim
         }
     }
 });
+Check("host timeout preserves flushed deployment and diagnostic output", () =>
+{
+    var result = RunChild("flush-then-hang", 1500);
+    Require(result.TimedOut && result.StandardOutput.Trim() == "PCL-APPX-COMPLETE" &&
+            result.StandardError.Trim() == "diagnostic", "Lost a flushed message when the host timed out.");
+});
+
 Check("stdout and stderr drain concurrently", () =>
 {
     var result = RunChild("flood");
