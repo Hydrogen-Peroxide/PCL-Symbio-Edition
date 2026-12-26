@@ -225,8 +225,11 @@ public class GlassSurface : Border {
     private void HostEffectPropertyChanged(object? sender, EventArgs args) {
         if (!GlassMaterial.GetIgnoreWallpaperHostEffect(this)) InvalidateMaterial();
     }
-    // 尺寸改变时由布局回调同步采样位置；旧纹理未更换前无需重绘每一张卡片。
-    private void HostSizeChanged(object sender, SizeChangedEventArgs args) => _material.PrepareWallpaper();
+    private void HostSizeChanged(object sender, SizeChangedEventArgs args) {
+        _material.PrepareWallpaper();
+        // 固定大小的卡片不会随宿主重新排版，等待新纹理时也要用当前视口重采样。
+        _material.InvalidateWallpaper();
+    }
     private void HostOpacityChanged(object? sender, EventArgs args) => _material.InvalidateWallpaper();
     private void HostPresentationChanged(object? sender, EventArgs args) => InvalidateMaterial();
     private void WallpaperSourceChanged(object? sender, EventArgs args) {
