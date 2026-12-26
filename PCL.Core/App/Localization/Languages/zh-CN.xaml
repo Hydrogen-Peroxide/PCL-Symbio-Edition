@@ -369,6 +369,7 @@
 
     <!-- Config -->
 
+    <sys:String x:Key="Config.Error.AccessFailed.Message">无法访问启动器配置（操作：{0}）。</sys:String>
     <sys:String x:Key="Config.Error.InvalidFormat.RecoveryMessage">配置初始化失败，当前位于 {0} 阶段。&#xA;&#xA;配置文件 {1} 的内容出现问题，已备份到 {2}。&#xA;为尽可能防止重复故障，若存在上一版本，PCL SE 已尝试将配置恢复至上一版本。若曾手动更改过配置文件，请修复问题并替换当前的配置文件。&#xA;&#xA;如果你不知道发生了什么，可以先无视。重新打开启动器后，相关配置项可能会恢复为默认值，但通常不影响正常使用。</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.DebugMessage">配置初始化失败，当前位于 {0} 阶段。&#xA;&#xA;配置系统无法完成初始化。请修复问题后重启 PCL SE。</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Message">配置系统在 {0} 阶段发生错误。</sys:String>
@@ -4534,43 +4535,8 @@
     <sys:String x:Key="Symbio.Account.Verify">请在浏览器中完成验证。</sys:String>
     <sys:String x:Key="Symbio.Account.Incomplete">登录未完成</sys:String>
     <!-- Bedrock 模组、依赖与轻量实例 -->
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Title">缺少附加包依赖</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Message">导入的附加包声明了 {0} 个尚未安装的依赖：&#xA;{1}&#xA;&#xA;是否尝试自动搜索并下载这些依赖？</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Download">下载并安装</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Downloading">正在下载依赖：{0}</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Success">已自动安装 {0} 个依赖</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Partial">已安装 {0} 个依赖，{1} 个下载或安装失败。请手动下载以下依赖：&#xA;{2}</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Failed">自动下载附加包依赖失败，详细信息已写入日志</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Mods.Required">必需</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Title">轻量实例</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Name">实例名称</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Version">整合包版本</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SummaryTitle">将导出与导入的内容</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.LightweightHint">轻量实例只记录游戏版本、加载器以及模组与附加包名称，不包含模组本体；导入时会按名称重新下载。</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Export">导出轻量实例</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Import">导入轻量实例</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.DefaultName">实例 {0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.GameVersion">游戏版本</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Loader">加载器</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Addons">附加包</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Plugins">DLL 插件</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SelectSaveTitle">保存基岩版轻量实例</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ZipFilter">PCL 基岩版轻量实例 (*.zip)|*.zip</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Success">已导出轻量实例：{0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Failed">导出轻量实例失败：{0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportConfirm">要导入轻量实例「{0}」吗？&#xA;游戏版本：{1}&#xA;附加包：{2} 个&#xA;DLL 插件：{3} 个&#xA;&#xA;缺失的模组将尝试自动下载。</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SelectImportTitle">选择基岩版轻量实例</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Downloading">正在下载：{0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportSuccess">已导入轻量实例：安装 {0} 个 DLL 插件、{1} 个附加包</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportPartial">轻量实例导入完成，但有部分失败：安装 {0} 个 DLL 插件、{1} 个附加包，失败 {2} 个</sys:String>
     <sys:String x:Key="Bedrock.InstanceExport.ImportLine">{0}：插件 {1}，附加包 {2}，失败 {3}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportFailed">导入轻量实例失败：{0}</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedExactReason">注入阶段已确认以下模组加载失败，建议先禁用它们后重试。</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedNamedReason">启动日志中出现了以下模组的名称，建议先禁用它们后重试。</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedRecentReason">没有找到明确的失败模组，以下模组最近被修改过，建议先禁用它们后重试。</sys:String>
     <sys:String x:Key="Bedrock.Right.Log.Toggle">显示启动日志</sys:String>
-    <sys:String x:Key="Bedrock.Shortcuts.RestoreWorlds">恢复世界备份</sys:String>
-    <sys:String x:Key="Bedrock.World.RestoreConfirm">确定用备份恢复世界「{0}」吗？当前同名世界会被覆盖。</sys:String>
     <sys:String x:Key="Bedrock.Restore.Title">恢复基岩版世界备份</sys:String>
     <sys:String x:Key="Bedrock.Restore.Confirm">确定从备份恢复世界吗？备份中的同名世界会覆盖当前世界。</sys:String>
     <sys:String x:Key="Bedrock.Restore.Running">正在恢复世界：{0}</sys:String>

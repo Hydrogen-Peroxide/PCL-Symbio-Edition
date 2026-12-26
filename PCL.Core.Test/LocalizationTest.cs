@@ -43,6 +43,7 @@ public class LocalizationTest
 
 
     [TestMethod]
+    [TestCategory("OfflineCore")]
     public void LanguageDictionariesShouldNotContainDuplicateKeys()
     {
         foreach (var language in LanguageFiles)

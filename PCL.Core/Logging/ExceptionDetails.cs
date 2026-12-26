@@ -30,7 +30,7 @@ public static partial class ExceptionDetails
             var message = current.Message?.Trim();
             if (string.IsNullOrWhiteSpace(message) || string.Equals(message, "$$", StringComparison.Ordinal))
                 continue;
-            message = _TruncateForUser(_RedactSensitiveText(message));
+            message = GetUserSummary(message);
             if (seenMessages.Add(message))
                 messages.Add(message);
         }
@@ -38,6 +38,8 @@ public static partial class ExceptionDetails
         var result = string.Join(Environment.NewLine, messages);
         return _TruncateForUser(result, MaxCombinedMessageLength);
     }
+
+    internal static string GetUserSummary(string text) => _TruncateForUser(_RedactSensitiveText(text));
 
     private static string _TruncateForUser(string text, int? maxLength = null)
     {
@@ -47,28 +49,25 @@ public static partial class ExceptionDetails
             : text[..limit] + Environment.NewLine + "…";
     }
 
+    // JSON 的键也带引号，字符串中的转义引号不能被当成敏感值的结束位置。
     [GeneratedRegex(
-        """(\b(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\b\s*[:=]\s*)(?:"[^"]*"|\S+)""",
-        RegexOptions.IgnoreCase)]
+        """
+        (\b(?:(?:(?:access|refresh|id|api)[_-]?)?token|(?:api|client)[_-]?key|
+              (?:(?:client|api)[_-]?)?secret|password|authorization)\b["']?\s*[:=]\s*)
+        (?:"(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$)|(?:(?:Basic|Bearer|Token)\s+)?\S+)
+        """,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex _KeyValueCredentialPattern();
 
     [GeneratedRegex(
-        @"([?&](?:access_token|refresh_token|token|password|client_secret)=)[^&\s]+",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex _QueryStringCredentialPattern();
-
-    [GeneratedRegex(
         @"\bBearer\s+[A-Za-z0-9._~+/=-]+",
-        RegexOptions.IgnoreCase)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex _BearerTokenPattern();
 
     private static string _RedactSensitiveText(string text)
     {
-        // 在保留失败原因可见的前提下，避免在普通用户界面中直接暴露明显的凭据信息。
         text = _KeyValueCredentialPattern().Replace(text, "$1[redacted]");
-        text = _QueryStringCredentialPattern().Replace(text, "$1[redacted]");
-        text = _BearerTokenPattern().Replace(text, "Bearer [redacted]");
-        return text;
+        return _BearerTokenPattern().Replace(text, "Bearer [redacted]");
     }
 
     /// <summary>

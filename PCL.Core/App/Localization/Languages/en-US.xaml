@@ -369,6 +369,7 @@
 
     <!-- Config -->
 
+    <sys:String x:Key="Config.Error.AccessFailed.Message">Could not access the launcher configuration (operation: {0}).</sys:String>
     <sys:String x:Key="Config.Error.InvalidFormat.RecoveryMessage">Configuration initialization failed during the {0} stage.&#xA;&#xA;The configuration file at {1} contains invalid data and was backed up to {2}.&#xA;To help prevent the problem from happening again, PCL SE tried to restore a previous version when one was available. If you changed the configuration file manually, fix the problem and replace the current file.&#xA;&#xA;If you are not sure what happened, you can ignore this message for now. After restarting PCL SE, the affected settings may return to their defaults, but normal use should not be affected.</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.DebugMessage">Configuration initialization failed during the {0} stage.&#xA;&#xA;The configuration system could not be initialized. Fix the problem and restart PCL SE.</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Message">The configuration system failed during the {0} stage.</sys:String>
@@ -4534,43 +4535,8 @@
     <sys:String x:Key="Symbio.Account.Verify">Complete verification in your browser.</sys:String>
     <sys:String x:Key="Symbio.Account.Incomplete">Sign-in incomplete</sys:String>
     <!-- Bedrock mods, dependencies and lightweight instances -->
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Title">Missing add-on dependencies</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Message">The imported add-ons declare {0} dependencies that are not installed yet:&#xA;{1}&#xA;&#xA;Try to search for and download them automatically?</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Download">Download and install</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Downloading">Downloading dependency: {0}</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Success">Installed {0} dependencies automatically</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Partial">Installed {0} dependencies, {1} failed. Download these manually:&#xA;{2}</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Addons.MissingDependencies.Failed">Failed to download add-on dependencies. See the log for details.</sys:String>
-    <sys:String x:Key="Bedrock.Instance.Mods.Required">Required</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Title">Lightweight Instance</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Name">Instance name</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Version">Pack version</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SummaryTitle">What will be exported and imported</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.LightweightHint">A lightweight instance records only the game version, loader and the names of mods and add-ons. Mod files are not bundled and will be downloaded again by name on import.</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Export">Export Lightweight Instance</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Import">Import Lightweight Instance</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.DefaultName">Instance {0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.GameVersion">Game version</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Loader">Loader</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Addons">Add-ons</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Plugins">DLL plugins</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SelectSaveTitle">Save Bedrock lightweight instance</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ZipFilter">PCL Bedrock lightweight instance (*.zip)|*.zip</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Success">Exported lightweight instance: {0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Failed">Failed to export lightweight instance: {0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportConfirm">Import lightweight instance "{0}"?&#xA;Game version: {1}&#xA;Add-ons: {2}&#xA;DLL plugins: {3}&#xA;&#xA;Missing mods will be downloaded automatically.</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.SelectImportTitle">Select Bedrock lightweight instance</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.Downloading">Downloading: {0}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportSuccess">Imported lightweight instance: {0} DLL plugins and {1} add-ons installed</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportPartial">Lightweight instance imported with failures: {0} DLL plugins and {1} add-ons installed, {2} failed</sys:String>
     <sys:String x:Key="Bedrock.InstanceExport.ImportLine">{0}: plugins {1}, add-ons {2}, failed {3}</sys:String>
-    <sys:String x:Key="Bedrock.InstanceExport.ImportFailed">Failed to import lightweight instance: {0}</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedExactReason">The injection stage confirmed that these mods failed to load. Disable them before trying again.</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedNamedReason">These mods were mentioned in the launch log. Try disabling them before launching again.</sys:String>
-    <sys:String x:Key="Bedrock.Launch.ModsFailedRecentReason">No failing mod was identified. These mods were changed recently; try disabling them before launching again.</sys:String>
     <sys:String x:Key="Bedrock.Right.Log.Toggle">Show launch log</sys:String>
-    <sys:String x:Key="Bedrock.Shortcuts.RestoreWorlds">Restore world backup</sys:String>
-    <sys:String x:Key="Bedrock.World.RestoreConfirm">Restore world "{0}" from this backup? The existing world with the same name will be overwritten.</sys:String>
     <sys:String x:Key="Bedrock.Restore.Title">Restore Bedrock world backup</sys:String>
     <sys:String x:Key="Bedrock.Restore.Confirm">Restore worlds from this backup? Existing worlds with the same names will be overwritten.</sys:String>
     <sys:String x:Key="Bedrock.Restore.Running">Restoring world: {0}</sys:String>

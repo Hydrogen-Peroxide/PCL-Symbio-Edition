@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using PCL.Core.App.IoC;
+using PCL.Core.App.Localization;
 using PCL.Core.Logging;
 using PCL.Core.Utils.Diagnostics;
 using PCL.Core.Utils;
@@ -64,11 +65,8 @@ public abstract class ConfigStorage : IConfigProvider
         }
         catch (Exception ex)
         {
-            var msg = $"Config Storage Error Report\n" +
-                $"A exception was thrown while processing an access.\n\n" +
-                $"[Diagnostics Info]\n{_GenerateDiagnosticsInfo(action, key, value, hasOutput, argument, true)}\n\n" +
-                $"[Exception Details]\n{ex}";
-            LogWrapper.Fatal(logModule, msg);
+            // 配置值和上下文可能包含凭据，失败时也不能依赖再次序列化这些对象。
+            LogWrapper.Fatal(ex, logModule, Lang.Text("Config.Error.AccessFailed.Message", action));
             Lifecycle.ForceShutdown(-2);
         }
 #if DEBUG
@@ -90,20 +88,12 @@ public abstract class ConfigStorage : IConfigProvider
         TKey? accessKey,
         TValue? accessValue,
         bool accessHasValue,
-        object? accessContext,
-        bool appendCallStack = false)
+        object? accessContext)
     {
-#if TRACE
-        const bool needFileInfo = true;
-#else
-        const bool needFileInfo = false;
-#endif
         var context = JsonSerializer.Serialize(accessContext, _SerializerOptions);
         var key = JsonSerializer.Serialize(accessKey, _SerializerOptions);
         var value = JsonSerializer.Serialize(accessValue, _SerializerOptions);
-        var caller = appendCallStack
-            ? "Stack:\n|=> " + string.Join("\n|=> ", StackHelper.GetStack(includeParameters: true, needFileInfo: needFileInfo).Skip(1))
-            : "Caller: " + StackHelper.GetDirectCallerName(includeParameters: true, skipAppFrames: 2);
+        var caller = "Caller: " + StackHelper.GetDirectCallerName(includeParameters: true, skipAppFrames: 2);
         var msg = $"Storage Access: {accessAction} {ToString()}\n" +
             $"|- Context: {(accessContext is null ? "" : "(" + accessContext.GetType().Name + ") ")}{context}\n" +
             $"|- Key: ({typeof(TKey).Name}) {key}\n" +
