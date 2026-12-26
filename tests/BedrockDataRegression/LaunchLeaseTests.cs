@@ -50,6 +50,52 @@ internal static class LaunchLeaseTests
             AssertSharedData(shared);
         });
 
+        suite.Check("activation without a process restores its own reservation and permits retry", directory =>
+        {
+            var (owner, other, shared) = Create(directory, () => false);
+            var session = owner.Apply(shared, "version-A", reserveLaunch: true);
+            var restored = owner.TryRestoreAfterActivationAsync(session, _ =>
+            {
+                Assert.Rejected(() => other.Apply(shared, "version-B", reserveLaunch: true));
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            Assert.True(restored, "Unstarted launch retained the lease.");
+            AssertSharedData(shared);
+            var retry = other.Apply(shared, "version-B", reserveLaunch: true);
+            Assert.True(other.Restore(retry), "Retry lease could not be restored.");
+        });
+
+        suite.Check("a late game keeps isolation when activation monitoring has already ended", directory =>
+        {
+            var running = false;
+            var (owner, other, shared) = Create(directory, () => running);
+            var session = owner.Apply(shared, "version-A", reserveLaunch: true);
+            var restored = owner.TryRestoreAfterActivationAsync(session, _ =>
+            {
+                running = true;
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            Assert.True(!restored, "A late game lost its directory.");
+            AssertCurrentTarget(directory, shared, "version-A");
+            owner.MarkLaunched(session);
+            Assert.Rejected(() => other.Apply(shared, "version-B"));
+            running = false;
+            Assert.True(owner.Restore(session), "Game exit did not release the reservation.");
+            AssertSharedData(shared);
+        });
+
+        suite.Check("late activation cleanup cannot change a replaced lease", directory =>
+        {
+            var (owner, other, shared) = Create(directory, () => false);
+            var session = owner.Apply(shared, "version-A", reserveLaunch: true);
+            Assert.True(owner.Restore(session), "Original lease was not released.");
+            var newer = other.Apply(shared, "version-B", reserveLaunch: true);
+            owner.TryRestoreAfterActivationAsync(session, _ => Task.CompletedTask).GetAwaiter().GetResult();
+            AssertCurrentTarget(directory, shared, "version-B");
+            Assert.True(!other.Restore(), "Old cleanup removed pending protection.");
+            Assert.True(other.Restore(newer), "New reservation was not recoverable.");
+        });
+
         suite.Check("MarkLaunched releases pending protection when no game is running", directory =>
         {
             var (owner, other, shared) = Create(directory, () => false);

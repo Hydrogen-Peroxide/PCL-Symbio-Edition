@@ -9,7 +9,7 @@ internal static class BedrockWindowMonitor
 {
     internal static async Task<bool> WaitAsync(Process? process, Action<int> reportSeconds,
         Action<bool, string, string> endLaunchProgress, string instancePath, IReadOnlySet<int>? existing = null,
-        string? appId = null, string? fallbackDirectory = null)
+        string? appId = null, string? targetDirectory = null)
     {
         if (process is null) ArgumentNullException.ThrowIfNull(existing);
         var watch = Stopwatch.StartNew();
@@ -22,7 +22,7 @@ internal static class BedrockWindowMonitor
             if (process is null)
             {
                 // 同名进程可能先起辅助实例再出主窗口，不把第一次枚举到的进程固定为唯一目标。
-                var candidate = FindGameProcess(fallbackDirectory ?? instancePath, appId, existing!, out var visible);
+                var candidate = FindGameProcess(targetDirectory, appId, existing!, out var visible);
                 if (candidate is not null)
                 {
                     observed?.Dispose();
@@ -41,7 +41,10 @@ internal static class BedrockWindowMonitor
                         observed = null;
                         return BedrockGameWindow.State.WaitingForProcess;
                     }
-                    try { exitCode = observed.ExitCode; }
+                    try
+                    {
+                        exitCode = observed.ExitCode;
+                    }
                     catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or UnauthorizedAccessException)
                     {
                         ModBase.Log(ex, "[Bedrock] 无法读取游戏进程退出码", ModBase.LogLevel.Debug);
@@ -89,13 +92,15 @@ internal static class BedrockWindowMonitor
 
     private static readonly string[] ProcessNames = ["Minecraft.Windows", "Minecraft.Win10.DX11"];
 
-    internal static bool IsStillStarting(string instancePath)
+    internal static IDisposable? TryReserve(string instancePath)
     {
-        var pid = BedrockLaunchGuard.GetRunning(instancePath);
-        if (pid is null) return false;
-        var message = Lang.Text("Bedrock.Launch.StillRunning", pid);
+        var reservation = BedrockLaunchGuard.TryReserve(instancePath, out var pid);
+        if (reservation is not null) return reservation;
+        var message = pid.HasValue
+            ? Lang.Text("Bedrock.Launch.StillRunning", pid.Value)
+            : Lang.Text("Bedrock.Launch.AlreadyStarting");
         ModBase.Log("[Bedrock] " + message, ModBase.LogLevel.Hint, userSummary: message);
-        return true;
+        return null;
     }
 
     private static IEnumerable<Process> EnumerateGameProcesses()
@@ -103,7 +108,10 @@ internal static class BedrockWindowMonitor
         foreach (var name in ProcessNames)
         {
             Process[] processes;
-            try { processes = Process.GetProcessesByName(name); }
+            try
+            {
+                processes = Process.GetProcessesByName(name);
+            }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or UnauthorizedAccessException)
             {
                 ModBase.Log(ex, "[Bedrock] 无法枚举游戏进程", ModBase.LogLevel.Debug);
@@ -120,7 +128,10 @@ internal static class BedrockWindowMonitor
         {
             using (process)
             {
-                try { ids.Add(process.Id); }
+                try
+                {
+                    ids.Add(process.Id);
+                }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or UnauthorizedAccessException)
                 {
                     ModBase.Log(ex, "[Bedrock] 无法读取激活前的游戏进程 ID", ModBase.LogLevel.Debug);
@@ -142,14 +153,19 @@ internal static class BedrockWindowMonitor
                 string? path = null;
                 if (directory != null)
                 {
-                    try { path = process.MainModule?.FileName; }
+                    try
+                    {
+                        path = process.MainModule?.FileName;
+                    }
                     catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or InvalidOperationException)
                     {
                         // 非常规权限的商店包仍可通过应用标识进行匹配。
                     }
                 }
                 var pid = process.Id;
-                var actualAppId = string.IsNullOrEmpty(path) && appId != null ? BedrockGameWindow.ApplicationId(pid) : null;
+                var actualAppId = string.IsNullOrEmpty(path) && !string.IsNullOrWhiteSpace(appId)
+                    ? BedrockGameWindow.ApplicationId(pid)
+                    : null;
                 var window = BedrockGameWindow.Inspect(pid);
                 var rank = BedrockGameWindow.MatchPriority(directory, path, existing.Contains(pid), window, appId, actualAppId);
                 if (rank <= priority) continue;

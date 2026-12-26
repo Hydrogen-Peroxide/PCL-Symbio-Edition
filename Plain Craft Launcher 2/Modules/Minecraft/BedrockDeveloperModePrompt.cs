@@ -30,7 +30,10 @@ internal static class BedrockDeveloperModePrompt
 
         if (choice == 1)
         {
-            try { WindowsDeveloperMode.OpenSettings(); }
+            try
+            {
+                WindowsDeveloperMode.OpenSettings();
+            }
             catch (Exception ex)
             {
                 ModBase.Log(ex, "无法打开 Windows 开发者设置", ModBase.LogLevel.Hint,

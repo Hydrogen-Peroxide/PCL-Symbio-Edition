@@ -82,6 +82,47 @@ internal static class BedrockGameWindow
     [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     private static extern int GetApplicationUserModelId(SafeProcessHandle handle, ref uint length, StringBuilder? appId);
 
+    // 协议处理程序可能由用户指定，不能把启动器当前选中的目录当成 Windows 实际激活的应用。
+    internal static (string? AppId, string? Directory) ProtocolTarget(Func<uint, string?> query)
+    {
+        const uint AppId = 21; // ASSOCSTR_APPID
+        const uint Executable = 2; // ASSOCSTR_EXECUTABLE
+        var appId = query(AppId);
+        var exe = query(Executable);
+        var path = !string.IsNullOrWhiteSpace(exe) && Path.IsPathFullyQualified(exe) &&
+                   (string.Equals(Path.GetFileName(exe), "Minecraft.Windows.exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(Path.GetFileName(exe), "Minecraft.Win10.DX11.exe", StringComparison.OrdinalIgnoreCase))
+            ? Path.GetDirectoryName(exe)
+            : null;
+        return (appId, path);
+    }
+
+    internal static string? QueryProtocol(uint field)
+    {
+        const uint IsProtocol = 0x1000;
+        uint length = 0;
+        if (AssocQueryStringW(IsProtocol, field, "minecraft", null, null, ref length) != 1 ||
+            length is 0 or > 32768) return null;
+        var buffer = new StringBuilder((int)length);
+        return AssocQueryStringW(IsProtocol, field, "minecraft", null, buffer, ref length) == 0
+            ? buffer.ToString()
+            : null;
+    }
+
+    [DllImport("shlwapi.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int AssocQueryStringW(uint flags, uint field, string scheme, string? extra,
+        StringBuilder? result, ref uint length);
+
+    internal static bool IsMainWindow(string className, bool owned, uint extendedStyle, int width, int height)
+    {
+        const uint DialogModalFrame = 0x00000001;
+        const uint ToolWindow = 0x00000080;
+        const uint NoActivate = 0x08000000;
+        // 启动错误弹窗、工具窗、无内容的占位窗都不能作为游戏已出窗的依据。
+        return !owned && width > 0 && height > 0 && (extendedStyle & (DialogModalFrame | ToolWindow | NoActivate)) == 0 &&
+               className is not ("" or "#32770" or "#32768" or "tooltips_class32" or "ConsoleWindowClass");
+    }
+
     internal static WindowState Inspect(int processId)
     {
         var found = false;
@@ -98,15 +139,24 @@ internal static class BedrockGameWindow
         bool Matches(IntPtr window)
         {
             if (!IsWindowVisible(window)) return false;
-            if (BelongsToGame(window)) return true;
-            // UWP 的顶层窗口可能属于 ApplicationFrameHost，子窗口才属于本次游戏进程。
-            className ??= new StringBuilder(64);
-            if (GetClassName(window, className, className.Capacity) == 0 ||
-                !className.Equals("ApplicationFrameWindow".AsSpan())) return false;
+            className ??= new StringBuilder(256);
+            if (GetClassName(window, className, className.Capacity) == 0) return false;
+            var hosted = className.Equals("ApplicationFrameWindow".AsSpan());
+            if (!hosted && !BelongsToGame(window)) return false;
+            const uint Owner = 4;
+            const int ExtendedStyle = -20;
+            if (!GetClientRect(window, out var area) ||
+                !IsMainWindow(className.ToString(), GetWindow(window, Owner) != IntPtr.Zero,
+                    GetWindowLongW(window, ExtendedStyle), area.Right, area.Bottom)) return false;
+            if (!hosted) return true;
+            // 宿主可以残留隐藏的子窗口，只认可实际可见的游戏视图。
             var childFound = false;
             EnumChildWindows(window, (child, _) =>
             {
-                childFound = BelongsToGame(child);
+                if (!BelongsToGame(child) || !IsWindowVisible(child)) return true;
+                childFound = GetClassName(child, className, className.Capacity) > 0 &&
+                    className.Equals("Windows.UI.Core.CoreWindow".AsSpan()) &&
+                    GetClientRect(child, out var bounds) && bounds.Right > 0 && bounds.Bottom > 0;
                 return !childFound;
             }, IntPtr.Zero);
             return childFound;
@@ -120,6 +170,24 @@ internal static class BedrockGameWindow
         }, IntPtr.Zero);
         return found ? WindowState.Visible : WindowState.Hidden;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ClientRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr window, out ClientRect bounds);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr window, uint command);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetWindowLongW(IntPtr window, int index);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

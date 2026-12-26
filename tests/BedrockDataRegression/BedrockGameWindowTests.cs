@@ -79,6 +79,7 @@ internal static class BedrockGameWindowTests
         {
             BedrockLaunchDiagnostics.BeginLaunch();
             Assert.Equal(State.TimedOut, Simulate(_ => State.WaitingForWindow).State, "Fixture did not time out.");
+            Assert.True(!BedrockLaunchDiagnostics.ShouldSuggest(false), "A window timeout recorded a mod failure.");
             BedrockLaunchDiagnostics.BeginLaunch();
             Assert.True(!BedrockLaunchDiagnostics.ShouldSuggest(false), "Stale window timeout triggered a suggestion.");
             Assert.True(BedrockLaunchDiagnostics.ShouldSuggest(true), "An actual failure was ignored.");
@@ -86,6 +87,34 @@ internal static class BedrockGameWindowTests
             Assert.True(BedrockLaunchDiagnostics.ShouldSuggest(false), "Confirmed failure was lost on fallback.");
             BedrockLaunchDiagnostics.BeginLaunch();
             Assert.True(!BedrockLaunchDiagnostics.ShouldSuggest(false), "Previous mod failure leaked to the next launch.");
+        });
+
+        suite.Check("startup dialogs and application tools are not playable windows", _ =>
+        {
+            Assert.True(BedrockGameWindow.IsMainWindow("Minecraft", false, 0, 1280, 720), "Game rejected.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("#32770", false, 0, 640, 320), "Dialog accepted.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("Minecraft", true, 0, 640, 320), "Owned window accepted.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("Minecraft", false, 0x80, 640, 320), "Tool window accepted.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("Minecraft", false, 1, 640, 320), "Modal window accepted.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("Minecraft", false, 0x08000000, 640, 320), "Overlay accepted.");
+            Assert.True(!BedrockGameWindow.IsMainWindow("Minecraft", false, 0, 0, 320), "Empty surface accepted.");
+        });
+
+        suite.Check("protocol target uses the associated application even if its path is protected", directory =>
+        {
+            const string expected = "Example_family!Game";
+            var target = BedrockGameWindow.ProtocolTarget(field => field == 21 ? expected : directory.At("broker.exe"));
+            Assert.Equal(expected, target.AppId, "Application ID discarded.");
+            Assert.True(target.Directory is null, "A shell broker is not the game directory.");
+            Assert.True(BedrockGameWindow.MatchPriority(target.Directory, null, false, WindowState.Visible,
+                target.AppId, expected) > 0, "Protected protocol handler rejected.");
+            Assert.Equal(0, BedrockGameWindow.MatchPriority(target.Directory, null, false, WindowState.Foreground,
+                target.AppId, "Other!Game"), "Unrelated application accepted.");
+            var file = directory.At("actual/Minecraft.Windows.exe");
+            var pathTarget = BedrockGameWindow.ProtocolTarget(field => field == 2 ? file : null);
+            Assert.Equal(Path.GetDirectoryName(file), pathTarget.Directory, "Wrong protocol handler directory.");
+            Assert.True(BedrockGameWindow.MatchPriority(pathTarget.Directory, file, false, WindowState.Visible) > 0,
+                "Classic protocol handler rejected.");
         });
 
         suite.Check("game window completes immediately without an artificial wait", _ =>

@@ -145,6 +145,7 @@
     <sys:String x:Key="Bedrock.Install.Success">基岩版安装成功！</sys:String>
     <sys:String x:Key="Bedrock.Install.SuccessSummary">基岩版 {0} 安装成功！</sys:String>
     <sys:String x:Key="Bedrock.Isolation.Failed">启用版本隔离失败：{0}</sys:String>
+    <sys:String x:Key="Bedrock.Isolation.RestoreDeferred">暂时无法安全还原基岩版隔离目录。请关闭基岩版后重启启动器重试。</sys:String>
     <sys:String x:Key="Bedrock.Isolation.GdkOnly">版本隔离仅支持 GDK 便携版，UWP 版本受系统限制无法隔离</sys:String>
     <sys:String x:Key="Bedrock.Isolation.Hint">为每个 GDK 便携版使用独立的存档与资源目录。启用后会把数据目录切换到该版本自己的目录，原有数据保留在 Minecraft Bedrock.pcl-shared 中，关闭隔离即恢复。UWP 版本不支持。</sys:String>
     <sys:String x:Key="Bedrock.Isolation.RunningHint">请先关闭正在运行的基岩版，再切换版本隔离</sys:String>
@@ -176,6 +177,7 @@
     <sys:String x:Key="Bedrock.Launch.Stage.WaitingElapsed">等待游戏窗口（{0} 秒）</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowUnconfirmed">尚未确认游戏窗口</sys:String>
     <sys:String x:Key="Bedrock.Launch.StillRunning">上次启动的进程 {0} 仍在运行。请先切换到游戏，或退出该进程后重试。</sys:String>
+    <sys:String x:Key="Bedrock.Launch.AlreadyStarting">这个实例正在启动，请等待本次启动完成。</sys:String>
     <sys:String x:Key="Bedrock.Launch.WindowTimeout">等待 60 秒后仍未检测到游戏窗口。进程 {0} 可能仍在启动，请先检查任务管理器，避免重复启动。</sys:String>
     <sys:String x:Key="Bedrock.List.BuildFailed">基岩版版本列表构建失败</sys:String>
     <sys:String x:Key="Bedrock.List.CacheUsed">在线获取版本列表失败，当前显示上次获取的版本数据</sys:String>

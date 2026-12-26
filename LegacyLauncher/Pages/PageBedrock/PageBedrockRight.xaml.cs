@@ -843,7 +843,7 @@ public partial class PageBedrockRight
 
     #endregion
 
-    public void LaunchBedrock()
+    public async void LaunchBedrock()
     {
         if (_launching) return;
         if (string.IsNullOrEmpty(BedrockInstallPath))
@@ -852,26 +852,30 @@ public partial class PageBedrockRight
             return;
         }
 
-        if (BedrockWindowMonitor.IsStillStarting(BedrockInstallPath)) return;
+        var instancePath = BedrockInstallPath;
+        using var reservation = BedrockWindowMonitor.TryReserve(instancePath);
+        if (reservation is null) return;
+        var version = BedrockVersion;
 
         // 启动方式由实际目录决定：GDK 目录直接跑主程序，UWP 目录必须走包注册。
         // 只用缓存标记的话，切换版本后可能沿用上一个版本的启动方式（例如把 UWP 版当便携版裸跑）
-        _isGdkPortable = IsPortableGdkPath(BedrockInstallPath);
+        var portable = _isGdkPortable = IsPortableGdkPath(instancePath);
 
         BeginLaunchProgress(Lang.Text("Bedrock.Status.CallingSystem"));
 
         // 启动同样需要调用 PowerShell 与注册包，放到后台线程执行
-        _ = Task.Run(async () =>
+        await Task.Run(async () =>
         {
             Process? process = null;
             BedrockIsolationSession? isolationSession = null;
+            var waitingForActivation = false;
             var watchingExit = false;
             try
             {
                 // GDK 便携版不经过系统包注册，直接运行解包目录里的主程序，可与其他版本同时运行
-                if (_isGdkPortable)
+                if (portable)
                 {
-                    var installPath = BedrockInstallPath!;
+                    var installPath = instancePath;
 
                     // 版本隔离：启动前把共享数据目录指向该版本自己的目录，游戏退出后还原
                     if (Config.Launch.BedrockVersionIsolation)
@@ -881,12 +885,16 @@ public partial class PageBedrockRight
                         {
                             // 使用带启动租约的会话：游戏尚未出现时不会被其他还原逻辑误删隔离目录
                             isolationSession = ModBedrockIsolation.BeginSession(installPath,
-                                BedrockVersion ?? Path.GetFileName(installPath));
+                                version ?? Path.GetFileName(installPath));
                         }
                         catch (Exception ex)
                         {
-                            ModBase.Log(ex, "启用基岩版版本隔离失败，本次使用共享数据目录启动",
-                                ModBase.LogLevel.Hint);
+                            // 共享根可能仍指向其他实例，隔离失败时继续启动会写入错误的存档目录。
+                            var message = Lang.Text("Bedrock.Isolation.Failed", ex.Message);
+                            ModBase.Log(ex, "启用基岩版版本隔离失败，已阻止启动", ModBase.LogLevel.Hint,
+                                userSummary: message);
+                            EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"), message);
+                            return;
                         }
                     }
 
@@ -896,7 +904,7 @@ public partial class PageBedrockRight
                     // 不会像裸跑那样被当作试用版而要求「解锁完整游戏」；
                     // LeviLamina / BLoader 需要注入 DLL，只能直接运行解包目录里的主程序。
                     // preload 目录内有 DLL 时同样必须裸跑，注册式启动由 explorer 拉起进程，无法注入。
-                    var loader = ModBedrockLoader.GetLoader(BedrockVersion);
+                    var loader = ModBedrockLoader.GetLoader(version);
 
                     // LeviLamina 需要按游戏版本通过 lip 安装（会给 Minecraft.Windows.exe 打补丁）
                     if (loader == ModBedrockLoader.LeviLamina)
@@ -904,7 +912,7 @@ public partial class PageBedrockRight
                         SetLaunchStage(0.12, Lang.Text("Bedrock.Loader.LeviLamina.Preparing"));
                         try
                         {
-                            ModBedrockLeviLamina.EnsureInstalled(installPath, BedrockVersion ?? "");
+                            ModBedrockLeviLamina.EnsureInstalled(installPath, version ?? "");
                         }
                         catch (Exception ex)
                         {
@@ -935,7 +943,7 @@ public partial class PageBedrockRight
                     var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
                     string? registeredAppId = null;
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
-                    if (register && TryLaunchGdkRegistered(installPath, BedrockVersion, out cancelLaunch, out registeredAppId))
+                    if (register && TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId))
                     {
                         SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
@@ -946,23 +954,23 @@ public partial class PageBedrockRight
                     }
                     else
                     {
-                        process = ModBedrockGdk.Launch(installPath, null, BedrockVersion)
+                        process = ModBedrockGdk.Launch(installPath, null, version)
                                   ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
                         SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
 
                     CountLaunch();
 
-                    // 版本隔离的还原交给后端：登记本次启动，等游戏进程退出后再恢复共享目录；
-                    // 注册式启动拿不到进程句柄时，后端会先等待进程出现，避免游戏还没启动就还原
-                    if (isolationSession is not null)
+                    // 无句柄时先等激活判定，再交给隔离后端；避免旧退出监视器在失败后继续占用租约。
+                    waitingForActivation = process is null;
+                    if (isolationSession is not null && process is not null)
                     {
                         ModBedrockIsolation.RestoreAfterGameExit(isolationSession, process);
                         watchingExit = true;
                     }
 
                     if (!await BedrockWindowMonitor.WaitAsync(process, ReportWindowWait, EndLaunchProgress,
-                            installPath, beforeRegistration, registeredAppId)) return;
+                            installPath, beforeRegistration, registeredAppId, installPath)) return;
 
                     // 进程句柄统一在 finally 中回收，隔离还原由后端负责
 
@@ -977,17 +985,17 @@ public partial class PageBedrockRight
                 // 也会在同一台机器注册过多个通道时启动成旧版本
                 SetLaunchStage(0.4, Lang.Text("Bedrock.Launch.Stage.Starting"));
                 var beforeActivation = BedrockWindowMonitor.CaptureGameProcesses();
-                var requestedDirectory = BedrockInstallPath;
-                string? fallbackDirectory = null;
-                if (!TryLaunchCurrentPackage(out var activatedAppId))
+                string? targetDirectory = instancePath;
+                if (!TryLaunchCurrentPackage(instancePath, out var activatedAppId))
                 {
-                    if (ModBedrockUwp.LaunchPackage(null, out activatedAppId, out fallbackDirectory))
+                    if (ModBedrockUwp.LaunchPackage(null, out activatedAppId, out targetDirectory))
                     {
                         ModBase.Log("[Bedrock] 正在启动 Minecraft Bedrock Edition...", ModBase.LogLevel.Normal);
                     }
                     else
                     {
-                        Process.Start(new ProcessStartInfo
+                        (activatedAppId, targetDirectory) = BedrockGameWindow.ProtocolTarget(BedrockGameWindow.QueryProtocol);
+                        using var activation = Process.Start(new ProcessStartInfo
                         {
                             FileName = "minecraft://",
                             UseShellExecute = true
@@ -1000,11 +1008,11 @@ public partial class PageBedrockRight
 
                 SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                 if (!await BedrockWindowMonitor.WaitAsync(null, ReportWindowWait, EndLaunchProgress,
-                        requestedDirectory, beforeActivation, activatedAppId, fallbackDirectory)) return;
+                        instancePath, beforeActivation, activatedAppId, targetDirectory)) return;
 
                 SetLaunchStage(0.9);
                 EndLaunchProgress(true, Lang.Text("Bedrock.Status.Launched"),
-                    BedrockInstallPath ?? "Minecraft Bedrock Edition");
+                    instancePath);
             }
             catch (Exception ex)
             {
@@ -1015,9 +1023,8 @@ public partial class PageBedrockRight
             finally
             {
                 process?.Dispose();
-                // 启动失败（尚未登记退出监视）时立即还原本次隔离，避免留下目录联接
                 if (isolationSession is not null && !watchingExit)
-                    ModBedrockIsolation.Restore(isolationSession);
+                    await ModBedrockIsolation.FinishLaunchAsync(isolationSession, waitingForActivation);
             }
         });
     }
@@ -1026,12 +1033,10 @@ public partial class PageBedrockRight
     ///     按当前实例目录精确启动其对应的已注册包。
     ///     只有确认系统里注册的包指向这个目录才会启动，避免切到新版本后启动的仍是旧版本。
     /// </summary>
-    private bool TryLaunchCurrentPackage(out string? appId)
+    private static bool TryLaunchCurrentPackage(string instancePath, out string? appId)
     {
         appId = null;
-        if (string.IsNullOrEmpty(BedrockInstallPath)) return false;
-
-        if (ModBedrockUwp.LaunchInstalledPackageFromDirectory(BedrockInstallPath, out var detail))
+        if (ModBedrockUwp.LaunchInstalledPackageFromDirectory(instancePath, out var detail))
         {
             appId = detail;
             ModBase.Log($"[Bedrock] 正在启动 Minecraft Bedrock Edition: {detail}", ModBase.LogLevel.Normal);

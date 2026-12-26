@@ -11,11 +11,42 @@ public static class BedrockLaunchGuard
 {
     private static readonly Dictionary<string, (int Pid, DateTime Observed)> Pending = new(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> Starting = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class Reservation(string key) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            lock (Pending)
+            {
+                if (_released) return;
+                _released = true;
+                Starting.Remove(key);
+            }
+        }
+    }
+
+    // 两个界面分别加载了启动模块，检查超时 PID 和占用启动名额必须在共享锁内一次完成。
+    public static IDisposable? TryReserve(string directory, out int? runningPid)
+    {
+        var key = Key(directory);
+        lock (Pending)
+        {
+            runningPid = GetRunning(key);
+            return runningPid is null && Starting.Add(key) ? new Reservation(key) : null;
+        }
+    }
+
     private static string Key(string directory) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
 
     public static void Remember(string directory, int pid)
     {
-        lock (Pending) Pending[Key(directory)] = (pid, DateTime.UtcNow);
+        lock (Pending)
+        {
+            Pending[Key(directory)] = (pid, DateTime.UtcNow);
+        }
     }
 
     public static int? GetRunning(string directory) => GetRunning(directory, IsRunning);
