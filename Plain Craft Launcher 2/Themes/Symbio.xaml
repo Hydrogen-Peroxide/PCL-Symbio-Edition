@@ -459,6 +459,9 @@
         <Setter Property="HighlightOpacity" Value="0" />
         <Setter Property="Padding" Value="4" />
     </Style>
+    <ControlTemplate x:Key="ShellStyleOptionBackground" TargetType="Control">
+        <glass:GlassSurface Style="{StaticResource SyFrostPanel}" CornerRadius="{StaticResource SyRadiusControl}" Padding="0" />
+    </ControlTemplate>
     <Style x:Key="SySettingsPage" TargetType="StackPanel">
         <Setter Property="Margin" Value="36,6,36,32" />
         <Setter Property="MaxWidth" Value="1000" />
