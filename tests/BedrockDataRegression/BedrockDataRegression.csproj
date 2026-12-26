@@ -16,6 +16,7 @@
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockPackageRegistration.cs" Link="Production/BedrockPackageRegistration.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockManagedMods.cs" Link="Production/ModBedrockManagedMods.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockWorldSnapshots.cs" Link="Production/ModBedrockWorldSnapshots.cs" />
+    <Compile Include="../../PCL.Core/IO/Net/DownloadPathLock.cs" Link="Production/DownloadPathLock.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockAddons.cs" Link="Production/ModBedrockAddons.cs" />
   </ItemGroup>
   <!-- Stubs/*.cs 由 SDK 默认 Compile 项自动包含，提供基岩版模块所需的最小桩。 -->

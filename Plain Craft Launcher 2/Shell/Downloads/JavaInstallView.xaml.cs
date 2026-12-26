@@ -1063,7 +1063,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
             hasAny = true;
             if (selectedForge is null)
                 return null; // 未选择 Forge
-            if ((bool)IsOptiFineSuitForForge(OptiFineVersion, selectedForge))
+            if (OptiFineVersion.MatchesForge(selectedForge))
                 return null; // 该版本可用
             if (OptiFineVersion.RequiredForgeVersion is not null)
                 hasRequiredVersion = true;
@@ -1074,23 +1074,6 @@ public partial class JavaInstallView : IWorkspaceBackAction
         if (hasRequiredVersion) return Lang.Text("Download.Install.Compat.CompatForgeSpecificOnly");
 
         return Lang.Text("Download.Install.Compat.IncompatibleWithLoader", selectedLoaderName);
-    }
-
-    // 检查某个 OptiFine 是否与某个 Forge 兼容
-    private object IsOptiFineSuitForForge(ModDownload.DlOptiFineListEntry optiFine,
-        ModDownload.DlForgeVersionEntry forge)
-    {
-        if ((forge.Inherit ?? "") != (optiFine.Inherit ?? ""))
-            return false; // 不是同一个大版本
-        if (optiFine.RequiredForgeVersion is null)
-            return false; // 不兼容 Forge
-        if (string.IsNullOrWhiteSpace(optiFine.RequiredForgeVersion))
-            return true; // #4183
-        if (optiFine.RequiredForgeVersion.Contains(".")) // XX.X.XXX
-            return McVersionComparer.CompareVersion(forge.version.ToString(), optiFine.RequiredForgeVersion) == 0;
-
-        // XXXX
-        return forge.version.Revision == Convert.ToDouble(optiFine.RequiredForgeVersion);
     }
 
     // 限制展开
@@ -1115,7 +1098,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
             foreach (var Version in ModDownload.dlOptiFineListLoader.output.Value)
             {
                 if (selectedForge is not null &&
-                                          !(bool)IsOptiFineSuitForForge(Version, selectedForge))
+                                          !Version.MatchesForge(selectedForge))
                     continue;
                 if (Version.DisplayName.StartsWith(_vanillaName + " "))
                     versions.Add(Version);
@@ -1154,7 +1137,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
     {
         selectedOptiFine = (ModDownload.DlOptiFineListEntry)(dynamic)sender.Tag;
         if (selectedForge is not null &&
-                                  !(bool)IsOptiFineSuitForForge(selectedOptiFine, selectedForge))
+                                  !selectedOptiFine.MatchesForge(selectedForge))
             selectedForge = null;
         OptiFabric_Loaded();
         Forge_Loaded();
@@ -1281,7 +1264,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
             if (selectedOptiFine is not null && McVersionComparer.CompareVersionGe(_vanillaName, "1.13") &&
                 McVersionComparer.CompareVersionGe("1.14.3", _vanillaName))
                 return Lang.Text("Download.Install.Compat.IncompatibleWithOptiFine"); // 1.13 ~ 1.14.3 OptiFine 检查
-            if (selectedOptiFine is not null && !(bool)IsOptiFineSuitForForge(selectedOptiFine, Version))
+            if (selectedOptiFine is not null && !selectedOptiFine.MatchesForge(Version))
                 continue;
             return null;
         }
@@ -1320,7 +1303,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
                 if (v.Category == "universal" || v.Category == "client")
                     return false; // 跳过无法自动安装的版本
                 if (selectedOptiFine is not null &&
-                                          !(bool)IsOptiFineSuitForForge(selectedOptiFine, v))
+                                          !selectedOptiFine.MatchesForge(v))
                     return false;
                 return true;
             }).OrderByDescending(v => v).ToList();
@@ -1347,7 +1330,7 @@ public partial class JavaInstallView : IWorkspaceBackAction
         selectedLoaderName = "Forge";
         CardForge.IsSwapped = true;
         if (selectedOptiFine is not null &&
-                                  !(bool)IsOptiFineSuitForForge(selectedOptiFine, selectedForge))
+                                  !selectedOptiFine.MatchesForge(selectedForge))
             selectedOptiFine = null;
         OptiFine_Loaded();
         ReloadSelected();

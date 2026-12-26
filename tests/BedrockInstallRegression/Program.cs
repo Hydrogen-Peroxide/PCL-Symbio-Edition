@@ -258,6 +258,96 @@ try
         });
     }
 
+    Check("four installations share one verified library", () =>
+    {
+        var server = NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "shared.jar");
+        var files = Enumerable.Range(0, 4).Select(i => new DownloadFile([host + "serial"],
+            i == 1 ? Path.Combine(sandbox.FullName, ".", "shared.jar") : path, new ModBase.FileChecker(1, digest))).ToArray();
+        var tasks = files.Select(file => FileDownloader.DownloadForLoaderAsync(file, CancellationToken.None, false));
+        Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        Require(server.Peak == 1 && files.Count(file => file.IsCopy) == 3, "Shared destination was downloaded twice");
+        Require(File.ReadAllBytes(path).SequenceEqual(data), "Shared library was damaged");
+        Require(!File.Exists(path + ModNet.netDownloadEnd), "Leftover shared temporary file");
+    });
+
+    Check("a real destination can end in the downloader's temporary suffix", () =>
+    {
+        var server = NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "overlap.jar");
+        var other = path + ModNet.netDownloadEnd;
+        var first = FileDownloader.DownloadAsync(host + "serial", path, enableParallelChunks: false);
+        var second = FileDownloader.DownloadAsync(host + "broken", other, enableParallelChunks: false);
+        Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        Require(File.ReadAllBytes(path).SequenceEqual(data), "The primary file was corrupted");
+        Require(File.ReadAllBytes(other).SequenceEqual(new byte[data.Length]), "The adjacent destination was removed or replaced");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived successful publication");
+    });
+
+    Check("a failed replacement leaves existing files untouched", () =>
+    {
+        NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "keep.jar");
+        File.WriteAllText(path, "previous");
+        File.WriteAllText(path + ModNet.netDownloadEnd, "another file");
+        var bad = BedrockDownload.CreatePackage([host + "broken"], path, digest);
+        try
+        {
+            FileDownloader.DownloadAsync(bad.Urls, path, trackedFile: bad).GetAwaiter().GetResult();
+            throw new Exception("Corrupt replacement succeeded");
+        }
+        catch (IOException) { }
+        Require(File.ReadAllText(path) == "previous", "Existing file was lost");
+        Require(File.ReadAllText(path + ModNet.netDownloadEnd) == "another file", "Adjacent destination was lost");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived failed publication");
+    });
+
+    Check("cancelling a queued writer cannot clean up the owner's files", () =>
+    {
+        var path = Path.Combine(sandbox.FullName, "waiting.jar");
+        var marker = path + ModNet.netDownloadEnd;
+        using (DownloadPathLock.AcquireAsync(path, CancellationToken.None).GetAwaiter().GetResult())
+        {
+            File.WriteAllText(marker, "owner");
+            using var cts = new CancellationTokenSource();
+            var queued = FileDownloader.DownloadAsync(host + "serial", path.ToUpperInvariant(), cancellationToken: cts.Token);
+            Require(!queued.IsCompleted, "Case variants did not share a lock");
+            cts.Cancel();
+            try
+            {
+                queued.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+                throw new Exception("Queued writer did not cancel");
+            }
+            catch (OperationCanceledException) { }
+            Require(File.ReadAllText(marker) == "owner", "Cancellation removed the active writer's temporary file");
+            using var other = DownloadPathLock.AcquireAsync(path + ".other", CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+        }
+        using var again = DownloadPathLock.AcquireAsync(path, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+    });
+
+    Check("failed writer releases path to next installer and forced downloads bypass reuse", () =>
+    {
+        NetworkService.Server = new PackageServer(data);
+        var path = Path.Combine(sandbox.FullName, "recover.jar");
+        var bad = BedrockDownload.CreatePackage([host + "broken"], path, digest);
+        var good = BedrockDownload.CreatePackage([host + "serial"], path, digest);
+        var first = FileDownloader.DownloadForLoaderAsync(bad, CancellationToken.None, false);
+        var next = FileDownloader.DownloadForLoaderAsync(good, CancellationToken.None, false);
+        try
+        {
+            first.GetAwaiter().GetResult();
+            throw new Exception("Corrupt download succeeded");
+        }
+        catch (IOException) { }
+        next.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        Require(!good.IsCopy && File.ReadAllBytes(path).SequenceEqual(data), "Retry did not repair the file");
+        var forced = new DownloadFile([host + "serial"], path, new ModBase.FileChecker(1, digest) { canUseExistsFile = false });
+        FileDownloader.DownloadForLoaderAsync(forced, CancellationToken.None, false).GetAwaiter().GetResult();
+        Require(!forced.IsCopy && forced.DownloadedBytes == data.Length, "Forced download was skipped");
+    });
+
     Check("reject a corrupt package without alternate sources", () =>
     {
         NetworkService.Server = new PackageServer(data);
@@ -288,6 +378,7 @@ try
         }
         catch (OperationCanceledException) { }
         Require(!File.Exists(path) && !File.Exists(path + ModNet.netDownloadEnd), "Leftover canceled file");
+        Require(!sandbox.EnumerateFiles(".pcl-*.tmp*").Any(), "Staging files survived cancellation");
     });
 }
 finally

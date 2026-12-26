@@ -8,6 +8,9 @@ namespace PCL.Network;
 
 public static class FileDownloader
 {
+    // Downloader 会把扩展名转为小写，区分大小写的文件系统上必须用同一名称清理和收尾。
+    private static readonly string TemporaryExtension = ModNet.netDownloadEnd.ToLowerInvariant();
+
     public static async Task DownloadAsync(string url, string localPath, bool useBrowserUserAgent = false,
         string customUserAgent = "", CancellationToken cancellationToken = default,
         bool enableParallelChunks = true, DownloadFile? trackedFile = null)
@@ -36,36 +39,60 @@ public static class FileDownloader
         DownloadAsync(urls, localPath, useBrowserUserAgent, customUserAgent).GetAwaiter().GetResult();
     }
 
+    internal static Task DownloadForLoaderAsync(DownloadFile file, CancellationToken token, bool enableParallelChunks) =>
+        DownloadCoreAsync(file.Urls, file.LocalPath, file.UseBrowserUserAgent, file.CustomUserAgent,
+            token, enableParallelChunks, file, checkExisting: true);
+
     private static async Task DownloadCoreAsync(IEnumerable<string> urls, string localPath, bool useBrowserUserAgent,
-        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
+        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile,
+        bool checkExisting = false)
     {
+        using var lease = await DownloadPathLock.AcquireAsync(localPath, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        // 等待期间其他实例可能已完成同一文件；须按本次任务的校验规则决定能否复用。
+        if (checkExisting && trackedFile?.Check is { canUseExistsFile: true } checker && checker.Check(localPath) is null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            trackedFile.IsCopy = true;
+            return;
+        }
+
         var urlList = urls.Select(url => RequestSigning.SecretCdnSign(url.Trim())).Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct().ToList();
         if (urlList.Count == 0)
             throw new ArgumentException("未提供可用的下载地址", nameof(urls));
 
-        Directory.CreateDirectory(Path.GetDirectoryName(localPath) ?? throw new ArgumentException("下载路径无效", nameof(localPath)));
+        var directory = Path.GetDirectoryName(localPath) ?? throw new ArgumentException("下载路径无效", nameof(localPath));
+        Directory.CreateDirectory(directory);
 
         Exception? lastException = null;
         foreach (var url in urlList)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // 另一任务的目标可能正好以 .PCLDownloading 结尾。每次尝试只写入和清理自己的临时文件。
+            var staging = Path.Combine(directory, $".pcl-{Guid.NewGuid():N}.tmp");
             try
             {
-                await DownloadSingleAsync(url, localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
+                ModBase.Log($"[Download] 开始下载：{url} -> {localPath}");
+                await DownloadSingleAsync(url, staging, useBrowserUserAgent, customUserAgent, cancellationToken,
                     enableParallelChunks, trackedFile).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(staging, localPath, overwrite: true);
+                ModBase.Log($"[Download] 下载成功：{localPath}");
                 return;
             }
             catch (OperationCanceledException)
             {
-                CleanupTempFiles(localPath);
                 throw;
             }
             catch (Exception ex)
             {
                 lastException = ex;
-                CleanupTempFiles(localPath);
                 ModBase.Log(ex, $"[Download] 下载失败，尝试下一个源：{url}", ModBase.LogLevel.Debug);
+            }
+            finally
+            {
+                CleanupTempFiles(staging);
             }
         }
 
@@ -75,9 +102,6 @@ public static class FileDownloader
     private static async Task DownloadSingleAsync(string url, string localPath, bool useBrowserUserAgent,
         string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
     {
-        ModBase.Log($"[Download] 开始下载：{url} -> {localPath}");
-        CleanupTempFiles(localPath);
-
         var perFileThreadLimit = enableParallelChunks ? Math.Max(1, ModNet.NetTaskThreadLimit) : 1;
         var useConfiguredChunks = trackedFile?.UseConfiguredChunkCount == true;
         // 安装包可独占一个下载任务，小文件仍需限制分块，避免过多短连接。
@@ -98,7 +122,7 @@ public static class FileDownloader
             MaximumBytesPerSecond = ModNet.NetTaskSpeedLimitHigh > 0 ? ModNet.NetTaskSpeedLimitHigh : 0,
             MaxTryAgainOnFailure = 2,
             BlockTimeout = 60000,
-            DownloadFileExtension = ModNet.netDownloadEnd,
+            DownloadFileExtension = TemporaryExtension,
             EnableAutoResumeDownload = false,
             CustomHttpClientFactory = () => client,
             MinimumChunkSize = useConfiguredChunks ? 1024 * 1024L : 0,
@@ -159,7 +183,7 @@ public static class FileDownloader
         {
             await downloader.DownloadFileTaskAsync(url, localPath, cancellationToken).ConfigureAwait(false);
             await tcs.Task.ConfigureAwait(false);
-            var tempPath = localPath + ModNet.netDownloadEnd;
+            var tempPath = localPath + TemporaryExtension;
             if (!File.Exists(localPath) && File.Exists(tempPath))
             {
                 for (var retry = 0; retry < 5; retry++)
@@ -180,7 +204,6 @@ public static class FileDownloader
             cancellationToken.ThrowIfCancellationRequested();
             if (trackedFile?.VerifyAfterDownload == true && trackedFile.Check?.Check(localPath) is { } error)
                 throw new IOException(error);
-            ModBase.Log($"[Download] 下载成功：{localPath}");
         }
         catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -202,7 +225,7 @@ public static class FileDownloader
 
     private static void CleanupTempFiles(string localPath)
     {
-        var tempPath = localPath + ModNet.netDownloadEnd;
+        var tempPath = localPath + TemporaryExtension;
         TryDeleteFile(localPath);
         TryDeleteFile(tempPath);
     }

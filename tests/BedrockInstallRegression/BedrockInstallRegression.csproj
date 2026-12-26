@@ -11,6 +11,7 @@
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockLibraryScanner.cs" Link="BedrockLibraryScanner.cs" />
     <PackageReference Include="Downloader" Version="5.9.4" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockDownload.cs" Link="BedrockDownload.cs" />
+    <Compile Include="../../PCL.Core/IO/Net/DownloadPathLock.cs" Link="DownloadPathLock.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Network/Downloader/FileDownloader.cs" Link="FileDownloader.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Network/Models/DownloadFile.cs" Link="DownloadFile.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Network/Models/NetworkEnums.cs" Link="NetworkEnums.cs" />

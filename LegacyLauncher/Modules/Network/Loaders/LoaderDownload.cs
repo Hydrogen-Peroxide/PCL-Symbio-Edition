@@ -115,20 +115,6 @@ public class LoaderDownload : ModLoader.LoaderBase
 
         if (State >= ModBase.LoadState.Finished)
             return;
-        Directory.CreateDirectory(Path.GetDirectoryName(file.LocalPath) ?? throw new IOException("下载路径无效"));
-        if (file.Check?.canUseExistsFile == true && file.Check.Check(file.LocalPath) is null)
-        {
-            file.IsCopy = true;
-            file.State = PCL.Network.NetState.Finished;
-            try { file.TotalSize = new FileInfo(file.LocalPath).Length; }
-            catch (IOException) { file.TotalSize = -1; }
-            file.DownloadedBytes = file.TotalSize;
-            file.Speed = 0;
-            file.ActiveThreads = 0;
-            OnFileFinish(file);
-            return;
-        }
-
         file.State = PCL.Network.NetState.Connecting;
         var enableParallelChunks = files.Count <= 1;
         for (var retry = 0; retry < 4; retry++)
@@ -136,8 +122,7 @@ public class LoaderDownload : ModLoader.LoaderBase
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await FileDownloader.DownloadAsync(file.Urls, file.LocalPath, file.UseBrowserUserAgent, file.CustomUserAgent,
-                    cancellationToken, enableParallelChunks, file).ConfigureAwait(false);
+                await FileDownloader.DownloadForLoaderAsync(file, cancellationToken, enableParallelChunks).ConfigureAwait(false);
                 break;
             }
             catch (OperationCanceledException)
@@ -147,7 +132,7 @@ public class LoaderDownload : ModLoader.LoaderBase
             catch (Exception ex) when (retry < 3)
             {
                 ModBase.Log(ex, $"[Download] 重试 {retry + 1}/3：{file.LocalPath}", ModBase.LogLevel.Debug);
-                Thread.Sleep(RandomUtils.NextInt(300, 500 + retry * 300));
+                await Task.Delay(RandomUtils.NextInt(300, 500 + retry * 300), cancellationToken).ConfigureAwait(false);
             }
         }
         try { file.TotalSize = new FileInfo(file.LocalPath).Length; }
