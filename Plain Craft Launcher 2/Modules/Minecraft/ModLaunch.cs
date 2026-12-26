@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
+using PCL.Core.Minecraft.IdentityModel;
 using PCL.Core.Minecraft;
 using PCL.Core.Minecraft.Launch.Utils;
 using PCL.Core.Utils;
@@ -678,7 +679,7 @@ public static class ModLaunch
     {
         var input = data.input;
         var logUsername = input.UserName;
-        var isNewProfile = true;
+        var originalRefreshToken = input.OAuthRefreshToken;
 
         ModProfile.ProfileLog($"验证方式：正版（{(string.IsNullOrEmpty(logUsername) ? "尚未登录" : logUsername)}）");
         data.Progress = 0.05d;
@@ -763,51 +764,15 @@ public static class ModLaunch
 
         data.Progress = 0.98d;
 
-        // 检查是否已有相同档案
-        foreach (var profile in ModProfile.profileList)
-            if (profile.Type == McLoginType.Ms &&
-                string.Equals(profile.Username, result[1], StringComparison.Ordinal) &&
-                string.Equals(profile.Uuid, result[0], StringComparison.Ordinal))
-            {
-                isNewProfile = false;
-                if (ModProfile.isCreatingProfile)
-                {
-                    var index = ModProfile.profileList.IndexOf(profile);
-                    ModProfile.profileList[index].Username = result[1];
-                    ModProfile.profileList[index].AccessToken = accessToken;
-                    ModProfile.profileList[index].RefreshToken = oauthRefreshToken;
-                    HintService.Hint(Lang.Text("Minecraft.Launch.Login.Microsoft.ProfileAlreadyAdded"));
-                    goto SkipLogin;
-                }
-            }
-
-        // 输出登录结果
-        if (isNewProfile)
+        ThrowIfAborted(data);
+        ModProfile.CommitMicrosoftProfile(new MicrosoftLoginResult
         {
-            var newProfile = new ModProfile.McProfile
-            {
-                Type = McLoginType.Ms,
-                Uuid = result[0],
-                Username = result[1],
-                AccessToken = accessToken,
-                RefreshToken = oauthRefreshToken,
-                Expires = 1743779140286L,
-                Desc = "",
-                RawJson = result[2]
-            };
-            ModProfile.profileList.Add(newProfile);
-            ModProfile.selectedProfile = newProfile;
-            ModProfile.isCreatingProfile = false;
-        }
-        else
-        {
-            var index = ModProfile.profileList.IndexOf(ModProfile.selectedProfile);
-            ModProfile.profileList[index].Username = result[1];
-            ModProfile.profileList[index].AccessToken = accessToken;
-            ModProfile.profileList[index].RefreshToken = oauthRefreshToken;
-        }
-
-        ModProfile.SaveProfile();
+            Uuid = result[0],
+            Name = result[1],
+            AccessToken = accessToken,
+            RefreshToken = oauthRefreshToken,
+            RawJson = result[2]
+        }, select: false, expectedRefreshToken: originalRefreshToken);
 
         data.output = new McLoginResult
         {

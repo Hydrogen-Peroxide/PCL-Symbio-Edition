@@ -8,6 +8,7 @@ using PCL.Core.Utils.Validate;
 using PCL.Network;
 using PCL.Core.App.Localization;
 using PCL.Core.IO.Net;
+using PCL.Core.Minecraft.IdentityModel;
 
 namespace PCL;
 
@@ -27,6 +28,7 @@ public static class ModProfile
     ///     档案列表
     /// </summary>
     public static List<McProfile> profileList = new();
+    private static readonly object ProfileGate = new();
 
     public static bool isCreatingProfile;
 
@@ -101,6 +103,8 @@ public static class ModProfile
 
     public class McProfile
     {
+        internal McProfile Copy() => (McProfile)MemberwiseClone();
+
         public string AccessToken;
         public string ClientToken;
 
@@ -198,6 +202,11 @@ public static class ModProfile
     ///     重新获取已有档案列表
     /// </summary>
     public static void GetProfile()
+    {
+        lock (ProfileGate) ReadProfiles();
+    }
+
+    private static void ReadProfiles()
     {
         ProfileLog("开始获取本地档案");
         profileList.Clear();
@@ -321,85 +330,13 @@ public static class ModProfile
     {
         try
         {
-            var json = new JsonObject();
-            if (listJson is not null)
+            lock (ProfileGate)
             {
-                json = new JsonObject { { "lastUsed", lastUsedProfile }, { "profiles", listJson } };
+                var index = listJson is null ? profileList.IndexOf(selectedProfile) : -1;
+                if (index < 0) index = lastUsedProfile;
+                WriteProfiles(profileList, index, listJson, allowOverwrite: true);
+                lastUsedProfile = index;
             }
-            else
-            {
-                // 启动时按列表下标恢复账号，切换或删除档案后原下标可能已经失效。
-                var selectedIndex = profileList.IndexOf(selectedProfile);
-                if (selectedIndex >= 0) lastUsedProfile = selectedIndex;
-                var list = new JsonArray();
-                foreach (var Profile in profileList)
-                {
-                    JsonObject profileJobj = null;
-                    if (Profile.Type == ModLaunch.McLoginType.Ms)
-                        profileJobj = new JsonObject
-                        {
-                            { "type", "microsoft" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
-                            { "accessToken", EncryptHelper.SecretEncrypt(Profile.AccessToken) },
-                            { "refreshToken", EncryptHelper.SecretEncrypt(Profile.RefreshToken) },
-                            { "expires", Profile.Expires }, { "desc", Profile.Desc },
-                            { "rawJson", EncryptHelper.SecretEncrypt(Profile.RawJson) },
-                            { "skinHeadId", Profile.SkinHeadId }
-                        };
-                    else if (Profile.Type == ModLaunch.McLoginType.Auth)
-                        profileJobj = new JsonObject
-                        {
-                            { "type", "authlib" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
-                            { "accessToken", EncryptHelper.SecretEncrypt(Profile.AccessToken) },
-                            { "refreshToken", EncryptHelper.SecretEncrypt(Profile.RefreshToken) },
-                            { "expires", Profile.Expires }, { "server", Profile.Server },
-                            { "serverName", Profile.ServerName }, { "name", EncryptHelper.SecretEncrypt(Profile.Name) },
-                            { "password", EncryptHelper.SecretEncrypt(Profile.Password) },
-                            { "clientToken", EncryptHelper.SecretEncrypt(Profile.ClientToken) },
-                            { "discovery", Profile.Discovery }, { "oauthClientId", Profile.OAuthClientId },
-                            { "desc", Profile.Desc }, { "skinHeadId", Profile.SkinHeadId }
-                        };
-                    else
-                        profileJobj = new JsonObject
-                        {
-                            { "type", "offline" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
-                            { "desc", Profile.Desc }, { "skinHeadId", Profile.SkinHeadId },
-                            { "localSkin", Profile.LocalSkin }, { "localSkinSlim", Profile.LocalSkinSlim },
-                            { "localCape", Profile.LocalCape }
-                        };
-                    list.Add(profileJobj);
-                }
-
-                ProfileLog($"开始保存档案，共 {list.Count} 个");
-                json = new JsonObject { { "lastUsed", lastUsedProfile }, { "profiles", list } };
-            }
-
-            var actualFile = Path.Combine(ModBase.pathAppdataConfig, "profiles.json");
-            var tempFile = actualFile + ".tmp";
-            var bakFile = actualFile + ".bak";
-            var bytes = Encoding.UTF8.GetBytes(json.ToJsonString());
-            File.WriteAllBytes(tempFile, bytes);
-            try
-            {
-                if (File.Exists(actualFile))
-                    File.Replace(tempFile, actualFile, bakFile);
-                else
-                    File.Move(tempFile, actualFile);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                // 只读 ACL、同步盘或沙箱会拒绝删除/重命名文件，退化为直接覆盖
-                File.WriteAllBytes(actualFile, bytes);
-                try
-                {
-                    File.Delete(tempFile);
-                }
-                catch (Exception)
-                {
-                    // 忽略无法清理的临时文件
-                }
-            }
-
-            ProfileLog("档案已保存");
         }
         catch (Exception ex)
         {
@@ -409,6 +346,153 @@ public static class ModProfile
                 ModBase.LogLevel.Feedback,
                 userSummary: Lang.Text("Launch.Account.Profile.Error.Write"));
         }
+    }
+
+    internal static void CommitMicrosoftProfile(MicrosoftLoginResult result, bool select, string? expectedRefreshToken = null)
+    {
+        lock (ProfileGate)
+        {
+            // 网络请求不占锁。旧启动任务不能覆盖登录期间已经轮换的凭据。
+            var uuid = Guid.Parse(result.Uuid);
+            bool Matches(McProfile? entry) => entry?.Type == ModLaunch.McLoginType.Ms &&
+                Guid.TryParse(entry.Uuid, out var id) && id == uuid;
+            var existing = Matches(selectedProfile) && profileList.Contains(selectedProfile)
+                ? selectedProfile : profileList.FirstOrDefault(Matches);
+            if (!select && existing != null && !string.IsNullOrEmpty(expectedRefreshToken) &&
+                existing.RefreshToken != expectedRefreshToken) return;
+
+            // 先在副本合并同一正版 UUID，保存失败时保留原选择、档案列表和整对令牌。
+            var updated = existing?.Copy() ?? new McProfile { Type = ModLaunch.McLoginType.Ms, Uuid = uuid.ToString("N") };
+            var next = new List<McProfile>(profileList.Count + 1);
+            var inserted = false;
+            foreach (var entry in profileList)
+            {
+                if (!Matches(entry))
+                {
+                    next.Add(entry);
+                    continue;
+                }
+                if (!inserted) next.Add(updated);
+                inserted = true;
+                if (string.IsNullOrWhiteSpace(updated.Desc)) updated.Desc = entry.Desc;
+                if (string.IsNullOrWhiteSpace(updated.SkinHeadId)) updated.SkinHeadId = entry.SkinHeadId;
+                if (string.IsNullOrWhiteSpace(updated.Username)) updated.Username = entry.Username;
+            }
+            if (!inserted) next.Add(updated);
+
+            if (!string.IsNullOrWhiteSpace(result.Name)) updated.Username = result.Name;
+            if (string.IsNullOrWhiteSpace(updated.Username))
+                updated.Username = Lang.Text("Launch.Account.Microsoft.DefaultPlayer");
+            updated.Name = updated.Username;
+            updated.AccessToken = result.AccessToken;
+            if (!string.IsNullOrWhiteSpace(result.RefreshToken)) updated.RefreshToken = result.RefreshToken;
+            updated.ClientToken = updated.Uuid;
+            updated.Expires = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
+            updated.RawJson = result.RawJson;
+
+            var selected = select || selectedProfile is null || Matches(selectedProfile) ? updated : selectedProfile;
+            var index = next.IndexOf(selected);
+            if (index < 0)
+            {
+                selected = updated;
+                index = next.IndexOf(updated);
+            }
+            try
+            {
+                WriteProfiles(next, index, null, allowOverwrite: false);
+            }
+            catch (Exception ex)
+            {
+                throw new IOException(Lang.Text("Launch.Account.Profile.Error.Write"), ex);
+            }
+            profileList = next;
+            selectedProfile = selected;
+            lastUsedProfile = index;
+        }
+    }
+
+    private static void WriteProfiles(List<McProfile> profiles, int selectedIndex, JsonArray? listJson, bool allowOverwrite)
+    {
+        var json = new JsonObject();
+        if (listJson is not null)
+        {
+            json = new JsonObject { { "lastUsed", selectedIndex }, { "profiles", listJson } };
+        }
+        else
+        {
+            var list = new JsonArray();
+            foreach (var Profile in profiles)
+            {
+                JsonObject profileJobj = null;
+                if (Profile.Type == ModLaunch.McLoginType.Ms)
+                    profileJobj = new JsonObject
+                    {
+                        { "type", "microsoft" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
+                        { "accessToken", EncryptHelper.SecretEncrypt(Profile.AccessToken) },
+                        { "refreshToken", EncryptHelper.SecretEncrypt(Profile.RefreshToken) },
+                        { "expires", Profile.Expires }, { "desc", Profile.Desc },
+                        { "rawJson", EncryptHelper.SecretEncrypt(Profile.RawJson) },
+                        { "skinHeadId", Profile.SkinHeadId }
+                    };
+                else if (Profile.Type == ModLaunch.McLoginType.Auth)
+                    profileJobj = new JsonObject
+                    {
+                        { "type", "authlib" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
+                        { "accessToken", EncryptHelper.SecretEncrypt(Profile.AccessToken) },
+                        { "refreshToken", EncryptHelper.SecretEncrypt(Profile.RefreshToken) },
+                        { "expires", Profile.Expires }, { "server", Profile.Server },
+                        { "serverName", Profile.ServerName }, { "name", EncryptHelper.SecretEncrypt(Profile.Name) },
+                        { "password", EncryptHelper.SecretEncrypt(Profile.Password) },
+                        { "clientToken", EncryptHelper.SecretEncrypt(Profile.ClientToken) },
+                        { "discovery", Profile.Discovery }, { "oauthClientId", Profile.OAuthClientId },
+                        { "desc", Profile.Desc }, { "skinHeadId", Profile.SkinHeadId }
+                    };
+                else
+                    profileJobj = new JsonObject
+                    {
+                        { "type", "offline" }, { "uuid", Profile.Uuid }, { "username", Profile.Username },
+                        { "desc", Profile.Desc }, { "skinHeadId", Profile.SkinHeadId },
+                        { "localSkin", Profile.LocalSkin }, { "localSkinSlim", Profile.LocalSkinSlim },
+                        { "localCape", Profile.LocalCape }
+                    };
+                list.Add(profileJobj);
+            }
+
+            ProfileLog($"开始保存档案，共 {list.Count} 个");
+            json = new JsonObject { { "lastUsed", selectedIndex }, { "profiles", list } };
+        }
+
+        var actualFile = Path.Combine(ModBase.pathAppdataConfig, "profiles.json");
+        var tempFile = actualFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var bytes = Encoding.UTF8.GetBytes(json.ToJsonString());
+        try
+        {
+            File.WriteAllBytes(tempFile, bytes);
+            try
+            {
+                if (File.Exists(actualFile))
+                    File.Replace(tempFile, actualFile, actualFile + ".bak");
+                else
+                    File.Move(tempFile, actualFile);
+            }
+            catch (Exception ex) when (allowOverwrite && ex is (UnauthorizedAccessException or IOException))
+            {
+                // 保留旧调用方对不支持替换操作的目录的兼容路径，登录期间不原地截断旧档案。
+                File.WriteAllBytes(actualFile, bytes);
+            }
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(tempFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ModBase.Log(ex, "清理档案临时文件失败", ModBase.LogLevel.Debug);
+            }
+        }
+        ProfileLog("档案已保存");
     }
 
     #endregion
@@ -745,8 +829,9 @@ public static class ModProfile
     /// </summary>
     public static ModLaunch.McLoginData GetLoginData(ModLaunch.McLoginType targetAuthType = default)
     {
+        var current = selectedProfile;
         ModLaunch.McLoginType authType = default;
-        if (selectedProfile is null) // 新档案
+        if (current is null) // 新档案
         {
             if (targetAuthType != default)
                 authType = targetAuthType;
@@ -766,13 +851,13 @@ public static class ModProfile
         }
 
         // 已有档案
-        authType = selectedProfile.Type;
+        authType = current.Type;
         if (authType == ModLaunch.McLoginType.Auth)
             return new ModLaunch.McLoginServer(ModLaunch.McLoginType.Auth)
             {
-                BaseUrl = selectedProfile.Server,
-                UserName = selectedProfile.Name,
-                Password = selectedProfile.Password,
+                BaseUrl = current.Server,
+                UserName = current.Name,
+                Password = current.Password,
                 Description = "Authlib-Injector",
                 LoginType = ModLaunch.McLoginType.Auth,
                 IsExist = true
@@ -783,18 +868,18 @@ public static class ModProfile
             if (ModLaunch.mcLoginMsLoader.State == ModBase.LoadState.Finished)
                 return new ModLaunch.McLoginMs
                 {
-                    OAuthRefreshToken = selectedProfile.RefreshToken,
-                    UserName = selectedProfile.Username,
-                    AccessToken = selectedProfile.AccessToken,
-                    Uuid = selectedProfile.Uuid,
-                    ProfileJson = selectedProfile.RawJson
+                    OAuthRefreshToken = current.RefreshToken,
+                    UserName = current.Username,
+                    AccessToken = current.AccessToken,
+                    Uuid = current.Uuid,
+                    ProfileJson = current.RawJson
                 };
 
             return new ModLaunch.McLoginMs
-                { OAuthRefreshToken = selectedProfile.RefreshToken, UserName = selectedProfile.Name };
+                { OAuthRefreshToken = current.RefreshToken, UserName = current.Name };
         }
 
-        return new ModLaunch.McLoginLegacy { UserName = selectedProfile.Username, Uuid = selectedProfile.Uuid };
+        return new ModLaunch.McLoginLegacy { UserName = current.Username, Uuid = current.Uuid };
     }
 
     /// <summary>
