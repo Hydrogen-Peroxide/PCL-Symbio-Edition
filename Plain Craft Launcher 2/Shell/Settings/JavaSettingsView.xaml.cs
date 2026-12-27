@@ -221,4 +221,31 @@ public partial class JavaSettingsView
                 }
             }));
     }
+
+    private void BtnDownload_Click(object sender, RoutedEventArgs e)
+    {
+        var majors = new[] { 8, 11, 17, 21, 25 };
+        var versionOptions = majors.Select(major => (IMyRadio)new SelectionRow
+        {
+            Type = SelectionRow.CheckType.RadioBox,
+            Title = $"Java {major}"
+        }).ToList();
+        var version = ModMain.MyMsgBoxSelect(versionOptions, Lang.Text("Setup.Java.Download.VersionTitle"),
+            button2: Lang.Text("Common.Action.Cancel"));
+        if (version is null || version.Value < 0 || version.Value >= majors.Length) return;
+
+        var distributions = ModJavaFoojay.SupportedDistributions;
+        var distributionOptions = distributions.Select(item => (IMyRadio)new SelectionRow
+        {
+            Type = SelectionRow.CheckType.RadioBox,
+            Title = item.Name,
+            Info = item.Id
+        }).ToList();
+        var distribution = ModMain.MyMsgBoxSelect(distributionOptions,
+            Lang.Text("Setup.Java.Download.DistributionTitle"), button2: Lang.Text("Common.Action.Cancel"));
+        if (distribution is null || distribution.Value < 0 || distribution.Value >= distributions.Count) return;
+
+        ModJava.StartJavaDownload(majors[version.Value], distributions[distribution.Value].Id,
+            () => loader.Start(true, true));
+    }
 }

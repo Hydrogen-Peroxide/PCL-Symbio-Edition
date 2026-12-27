@@ -2194,7 +2194,7 @@ public static class ModLaunch
             if (!ModJava.JavaDownloadConfirm($"Java {javaCode}"))
                 throw new Exception("$$");
             // 开始自动下载
-            var javaLoader = ModJava.GetJavaDownloadLoader();
+            var javaLoader = ModJava.GetJavaDownloadLoader(recommendedCode > 0 ? recommendedCode : null);
             try
             {
                 javaLoader.Start(recommendedComponent ?? javaCode, true); // 在 Java 22+ 时优先使用 Mojang 提供的 Component 字段

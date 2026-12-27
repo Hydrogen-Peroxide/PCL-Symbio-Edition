@@ -369,7 +369,8 @@ public static class ModJava
     /// <summary>
     ///     获取下载 Java 的加载器。需要开启 IsForceRestart 以正常刷新 Java 列表。
     /// </summary>
-    public static ModLoader.LoaderCombo<string> GetJavaDownloadLoader()
+    public static ModLoader.LoaderCombo<string> GetJavaDownloadLoader(int? requestedMajor = null,
+        string? distribution = null, bool forceFoojay = false)
     {
         var javaDownloadLoader = new LoaderDownload(
             Lang.Text("Minecraft.Launch.Java.Task.DownloadFiles"),
@@ -383,33 +384,65 @@ public static class ModJava
             [
                 new ModLoader.LoaderTask<string, List<DownloadFile>>(
                     Lang.Text("Minecraft.Launch.Java.Task.GetDownloadInfo"),
-                    JavaFileList)
+                    task => JavaFileList(task, requestedMajor, distribution, forceFoojay))
                 {
                     ProgressWeight = 2d
                 },
-                javaDownloadLoader
+                javaDownloadLoader,
+                new ModLoader.LoaderTask<List<DownloadFile>, string>(
+                    Lang.Text("Minecraft.Launch.Java.Task.Install"),
+                    JavaInstallArchive)
+                {
+                    ProgressWeight = 3d
+                }
             ]);
 
         javaDownloadLoader.OnStateChangedThread += (_, newState, _) =>
         {
             switch (newState)
             {
-                case ModBase.LoadState.Failed or ModBase.LoadState.Aborted
-                    when lastJavaBaseDir is not null:
-                    ModBase.Log(
-                        $"[Java] 由于下载未完成，清理未下载完成的 Java 文件：{lastJavaBaseDir}",
-                        ModBase.LogLevel.Debug);
+                case ModBase.LoadState.Failed or ModBase.LoadState.Aborted:
+                    if (lastJavaBaseDir is not null)
+                    {
+                        ModBase.Log(
+                            $"[Java] 由于下载未完成，清理未下载完成的 Java 文件：{lastJavaBaseDir}",
+                            ModBase.LogLevel.Debug);
+                        ModBase.DeleteDirectory(lastJavaBaseDir);
+                        lastJavaBaseDir = null;
+                    }
 
-                    ModBase.DeleteDirectory(lastJavaBaseDir);
+                    foreach (var file in javaDownloadLoader.files)
+                        ModJavaFoojay.CleanupPending(file.LocalPath);
                     break;
                 case ModBase.LoadState.Finished:
-                    Javas.ScanJavaAsync().GetAwaiter().GetResult();
+                    Javas.ScanJavaAsync(true).GetAwaiter().GetResult();
                     lastJavaBaseDir = null;
                     break;
             }
         };
 
         javaDownloadLoader.hasOnStateChangedThread = true;
+        return loader;
+    }
+
+    /// <summary>从 Java 设置页发起一次明确的发行版下载，并在任务栏显示进度。</summary>
+    public static ModLoader.LoaderCombo<string> StartJavaDownload(int major, string distribution,
+        Action? onFinished = null)
+    {
+        var loader = GetJavaDownloadLoader(major, distribution, forceFoojay: true);
+        loader.OnStateChanged = state =>
+        {
+            if (state.State is not (ModBase.LoadState.Finished or ModBase.LoadState.Failed or
+                ModBase.LoadState.Aborted)) return;
+            if (state.State == ModBase.LoadState.Finished)
+                HintService.Hint(Lang.Text("Setup.Java.Download.Success", major), HintType.Success);
+            else if (state.State == ModBase.LoadState.Failed)
+                HintService.Hint(Lang.Text("Setup.Java.Download.Failed", major, state.Error?.Message ?? ""),
+                    HintType.Error);
+            onFinished?.Invoke();
+        };
+        loader.Start(major.ToString(), true);
+        ModLoader.LoaderTaskbarAdd(loader);
         return loader;
     }
 
@@ -421,25 +454,126 @@ public static class ModJava
         "84d2102ad171863db04e7ee22a259d1f6c5de4a5"
     }.ToHashSet();
 
-    private static void JavaFileList(ModLoader.LoaderTask<string, List<DownloadFile>> loader)
+    /// <summary>从「java-runtime-delta」这类运行时名里解析 Java 主版本；解析失败返回 null。</summary>
+    private static int? ParseJavaMajor(string runtimeName)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(runtimeName, @"(\d+)");
+        return match.Success && int.TryParse(match.Groups[1].Value, out var value) && value is >= 8 and <= 99
+            ? value : null;
+    }
+
+    private static int? KnownComponentMajor(string runtimeName) => runtimeName switch
+    {
+        "jre-legacy" or "java-runtime-legacy" => 8,
+        "java-runtime-alpha" => 16,
+        "java-runtime-beta" or "java-runtime-gamma" or "java-runtime-gamma-snapshot" => 17,
+        "java-runtime-delta" => 21,
+        "java-runtime-epsilon" => 25,
+        _ => null
+    };
+
+    private static void JavaInstallArchive(ModLoader.LoaderTask<List<DownloadFile>, string> loader)
+    {
+        var file = loader.input?.FirstOrDefault(item => ModJavaFoojay.HasPending(item.LocalPath));
+        if (file is null)
+        {
+            // Mojang 清单由 LoaderDownload 逐文件校验完成，这里只需刷新扫描结果。
+            Javas.ScanJavaAsync(true).GetAwaiter().GetResult();
+            loader.output = "";
+            return;
+        }
+
+        if (!ModJavaFoojay.TryTakePending(file.LocalPath, out var pending))
+        {
+            Javas.ScanJavaAsync(true).GetAwaiter().GetResult();
+            loader.output = "";
+            return;
+        }
+
+        try
+        {
+            var target = ModJavaFoojay.InstallAsync(pending, value =>
+                {
+                    if (loader.IsAborted) throw new OperationCanceledException();
+                    loader.Progress = value;
+                }, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            Javas.ScanJavaAsync(true).GetAwaiter().GetResult();
+            loader.output = target;
+        }
+        catch (Exception ex)
+        {
+            ModJavaFoojay.CleanupPending(file.LocalPath);
+            ModBase.Log(ex, $"[Java] 安装 {pending.Package.Distribution} Java {pending.Package.Version} 失败",
+                ModBase.LogLevel.Hint);
+            throw new Exception($"安装 Java {pending.Package.MajorVersion} 失败：{ex.Message}", ex);
+        }
+    }
+
+    private static void JavaFileList(ModLoader.LoaderTask<string, List<DownloadFile>> loader, int? requestedMajor,
+        string? distribution, bool forceFoojay)
     {
         ModBase.Log("[Java] 开始获取 Java 下载信息");
-        var indexFileStr = ModNet.NetGetCodeByLoader(
-            ModDownload.DlVersionListOrder(
-                new[]
-                {
-                    "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
-                },
-                new[]
-                {
-                    "https://bmclapi2.bangbang93.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
-                }), isJson: true);
+        JsonObject? components = null;
+        Exception? mojangError = null;
+        if (!forceFoojay)
+        {
+            try
+            {
+                var indexFileStr = ModNet.NetGetCodeByLoader(
+                    ModDownload.DlVersionListOrder(
+                        new[]
+                        {
+                            "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
+                        },
+                        new[]
+                        {
+                            "https://bmclapi2.bangbang93.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
+                        }), isJson: true);
+                components =
+                    (JsonObject)((JsonObject)ModBase.GetJson(indexFileStr))[$"windows-x{(SystemInfo.Is32BitSystem ? "86" : "64")}"];
+            }
+            catch (Exception ex)
+            {
+                mojangError = ex;
+                ModBase.Log(ex, "[Java] 获取 Mojang 运行时列表失败，尝试 foojay 目录", ModBase.LogLevel.Normal);
+            }
+        }
+
+        var exact = components?.ContainsKey(loader.input) == true;
+        var fuzzy = components?.Any(c =>
+            c.Value?.AsArray().FirstOrDefault()?["version"]?["name"]?.ToString().StartsWithF(loader.input) ?? false) == true;
+        if (forceFoojay || !exact && !fuzzy)
+        {
+            var major = requestedMajor ?? ParseJavaMajor(loader.input) ?? KnownComponentMajor(loader.input);
+            if (major is null)
+                throw new Exception($"无法确定 Java {loader.input} 的主版本，无法从 foojay 下载");
+            ModLaunch.McLaunchLog($"通过 foojay 下载 Java {major}" +
+                                  (string.IsNullOrWhiteSpace(distribution) ? "" : $"（{distribution}）"));
+            ModJavaFoojay.PendingInstall pending;
+            try
+            {
+                pending = ModJavaFoojay.PrepareDownloadAsync(major.Value, distribution, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"未能找到所需的 Java {loader.input}（Mojang 与 foojay 目录均未提供）", ex);
+            }
+
+            lastJavaBaseDir = null; // foojay 的临时目录由 PendingInstall 管理，失败时不会误删已完成的运行时
+            loader.output = [ModJavaFoojay.CreateDownloadFile(pending)];
+            ModBase.Log($"[Java] 将通过 foojay 下载 {pending.Package.Distribution} {pending.Package.Version}：" +
+                        $"{pending.Archive.DownloadUri}", ModBase.LogLevel.Normal);
+            return;
+        }
+
+        if (components is null)
+            throw new Exception($"未能找到所需的 Java {loader.input}", mojangError);
         // 查找要下载的目标 Java
         string? targetName = null;
         JsonNode? targetValue = null;
-        var components =
-            (JsonObject)((JsonObject)ModBase.GetJson(indexFileStr))[$"windows-x{(SystemInfo.Is32BitSystem ? "86" : "64")}"];
-        if (components.ContainsKey(loader.input)) // 精确匹配
+        if (exact) // 精确匹配
         {
             targetName = loader.input;
             targetValue = components[loader.input];

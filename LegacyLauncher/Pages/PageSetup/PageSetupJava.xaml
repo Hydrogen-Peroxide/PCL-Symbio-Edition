@@ -12,6 +12,8 @@
                     <StackPanel Margin="8" Orientation="Horizontal">
                         <local:MyIconTextButton x:Name="BtnAdd" Text="{DynamicResource Setup.Java.Add}" LogoScale="0.9" Click="BtnAdd_Click"
                                                 SvgIcon="lucide/circle-plus" />
+                        <local:MyIconTextButton x:Name="BtnDownload" Text="{DynamicResource Setup.Java.Download}" LogoScale="0.9"
+                                                Click="BtnDownload_Click" SvgIcon="lucide/download" Margin="12,0,0,0" />
                     </StackPanel>
                 </local:MyCard>
                 <local:MyCard Margin="0,0,0,15">

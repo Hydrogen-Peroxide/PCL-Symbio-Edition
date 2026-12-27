@@ -710,7 +710,7 @@ public static class ModDownloadLib
                 if (!ModJava.JavaDownloadConfirm(Lang.Text("Minecraft.Download.Error.JavaVersionRequired")))
                     throw new Exception(Lang.Text("Minecraft.Download.Error.JavaNotFoundInstallCanceled"));
                 // 开始自动下载
-                var javaLoader = ModJava.GetJavaDownloadLoader();
+                var javaLoader = ModJava.GetJavaDownloadLoader(17);
                 try
                 {
                     javaLoader.Start(17, true);
@@ -1687,7 +1687,7 @@ public static class ModDownloadLib
                 if (!ModJava.JavaDownloadConfirm(Lang.Text("Minecraft.Download.Error.JavaVersionRequired")))
                     throw new Exception(Lang.Text("Minecraft.Download.Error.JavaNotFoundInstallCanceled"));
                 // 开始自动下载
-                var javaLoader = ModJava.GetJavaDownloadLoader();
+                var javaLoader = ModJava.GetJavaDownloadLoader(17);
                 try
                 {
                     javaLoader.Start(17, true);

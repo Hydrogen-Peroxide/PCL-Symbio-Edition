@@ -11,8 +11,12 @@
                 <!-- Page header: title with the primary command on the right -->
                 <Grid Margin="0,0,0,20">
                     <TextBlock Style="{StaticResource SyPageTitle}" Margin="0" Text="{DynamicResource Setup.Left.Item.Java}" />
-                    <local:SymbioIconTextAction x:Name="BtnAdd" Text="{DynamicResource Setup.Java.Add}" LogoScale="0.9" Click="BtnAdd_Click"
-                                                SvgIcon="lucide/circle-plus" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <local:SymbioIconTextAction x:Name="BtnDownload" Text="{DynamicResource Setup.Java.Download}" LogoScale="0.9"
+                                                    Click="BtnDownload_Click" SvgIcon="lucide/download" Margin="0,0,8,0" />
+                        <local:SymbioIconTextAction x:Name="BtnAdd" Text="{DynamicResource Setup.Java.Add}" LogoScale="0.9" Click="BtnAdd_Click"
+                                                    SvgIcon="lucide/circle-plus" />
+                    </StackPanel>
                 </Grid>
                 <glass:GlassSurface Style="{StaticResource SyFrostPanel}">
                     <StackPanel Margin="4" Orientation="Vertical" x:Name="PanContent" />

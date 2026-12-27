@@ -2747,6 +2747,7 @@
     <sys:String x:Key="Minecraft.Launch.Java.Task.Download">下载 Java</sys:String>
     <sys:String x:Key="Minecraft.Launch.Java.Task.DownloadFiles">下载 Java 文件</sys:String>
     <sys:String x:Key="Minecraft.Launch.Java.Task.GetDownloadInfo">获取 Java 下载信息</sys:String>
+    <sys:String x:Key="Minecraft.Launch.Java.Task.Install">安装 Java 运行时</sys:String>
 
     <!-- Minecraft.Launch.Login -->
 
@@ -3193,6 +3194,11 @@
     <sys:String x:Key="Setup.Java.DeselectBeforeDisable">请先取消选择此 Java 作为默认 Java 后再禁用</sys:String>
     <sys:String x:Key="Setup.Java.Detail.ToolTip">详细信息</sys:String>
     <sys:String x:Key="Setup.Java.Disable">禁用此 Java</sys:String>
+    <sys:String x:Key="Setup.Java.Download">下载 Java</sys:String>
+    <sys:String x:Key="Setup.Java.Download.DistributionTitle">选择 Java 发行版</sys:String>
+    <sys:String x:Key="Setup.Java.Download.Failed">下载 Java {0} 失败：{1}</sys:String>
+    <sys:String x:Key="Setup.Java.Download.Success">Java {0} 已下载并添加到列表</sys:String>
+    <sys:String x:Key="Setup.Java.Download.VersionTitle">选择要下载的 Java 主版本</sys:String>
     <sys:String x:Key="Setup.Java.Enable">启用此 Java</sys:String>
     <sys:String x:Key="Setup.Java.EnableBeforeSelect">请先启用此 Java 后再选择其作为默认 Java</sys:String>
     <sys:String x:Key="Setup.Java.EnableFailed">调整 Java 启用状态失败</sys:String>
