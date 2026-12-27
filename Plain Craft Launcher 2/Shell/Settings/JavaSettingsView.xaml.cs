@@ -245,7 +245,22 @@ public partial class JavaSettingsView
             Lang.Text("Setup.Java.Download.DistributionTitle"), button2: Lang.Text("Common.Action.Cancel"));
         if (distribution is null || distribution.Value < 0 || distribution.Value >= distributions.Count) return;
 
+        var packageTypes = new (string Id, string TitleKey, string InfoKey)[]
+        {
+            ("jre", "Setup.Java.Download.TypeJre", "Setup.Java.Download.TypeJreInfo"),
+            ("jdk", "Setup.Java.Download.TypeJdk", "Setup.Java.Download.TypeJdkInfo")
+        };
+        var typeOptions = packageTypes.Select(item => (IMyRadio)new SelectionRow
+        {
+            Type = SelectionRow.CheckType.RadioBox,
+            Title = Lang.Text(item.TitleKey),
+            Info = Lang.Text(item.InfoKey)
+        }).ToList();
+        var packageType = ModMain.MyMsgBoxSelect(typeOptions,
+            Lang.Text("Setup.Java.Download.PackageTypeTitle"), button2: Lang.Text("Common.Action.Cancel"));
+        if (packageType is null || packageType.Value < 0 || packageType.Value >= packageTypes.Length) return;
+
         ModJava.StartJavaDownload(majors[version.Value], distributions[distribution.Value].Id,
-            () => loader.Start(true, true));
+            () => loader.Start(true, true), packageTypes[packageType.Value].Id);
     }
 }

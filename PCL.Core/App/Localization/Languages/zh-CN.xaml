@@ -3197,6 +3197,11 @@
     <sys:String x:Key="Setup.Java.Disable">禁用此 Java</sys:String>
     <sys:String x:Key="Setup.Java.Download">下载 Java</sys:String>
     <sys:String x:Key="Setup.Java.Download.DistributionTitle">选择 Java 发行版</sys:String>
+    <sys:String x:Key="Setup.Java.Download.PackageTypeTitle">选择 Java 包类型</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJre">JRE（仅运行时）</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJreInfo">只包含运行 Minecraft 所需组件，体积更小，适合普通游玩</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJdk">JDK（开发工具包）</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJdkInfo">包含编译器与调试工具，体积更大，适合开发和模组调试</sys:String>
     <sys:String x:Key="Setup.Java.Download.Failed">下载 Java {0} 失败：{1}</sys:String>
     <sys:String x:Key="Setup.Java.Download.Success">Java {0} 已下载并添加到列表</sys:String>
     <sys:String x:Key="Setup.Java.Download.VersionTitle">选择要下载的 Java 主版本</sys:String>

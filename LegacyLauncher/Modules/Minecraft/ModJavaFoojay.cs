@@ -83,9 +83,10 @@ internal static class ModJavaFoojay
 
     /// <summary>Resolve the first distribution that yields a downloadable, checksummed zip.</summary>
     internal static async Task<PendingInstall> PrepareDownloadAsync(int major, string? distribution,
-        CancellationToken token)
+        CancellationToken token, string? packageType = null)
     {
         if (major is < 8 or > 99) throw new ArgumentOutOfRangeException(nameof(major));
+        if (packageType is not (null or "jre" or "jdk")) throw new ArgumentOutOfRangeException(nameof(packageType));
         var vendors = string.IsNullOrWhiteSpace(distribution)
             ? SupportedDistributions.Select(item => item.Id).ToArray()
             : [distribution];
@@ -97,7 +98,10 @@ internal static class ModJavaFoojay
             try
             {
                 var packages = await SearchAsync(major, vendor, token).ConfigureAwait(false);
-                foreach (var package in packages.OrderBy(item => item.PackageType == "jre" ? 0 : 1))
+                var candidates = packageType is null
+                    ? packages.OrderBy(item => item.PackageType == "jre" ? 0 : 1)
+                    : packages.Where(item => item.PackageType == packageType);
+                foreach (var package in candidates)
                 {
                     token.ThrowIfCancellationRequested();
                     try
@@ -120,7 +124,8 @@ internal static class ModJavaFoojay
             }
         }
 
-        throw new InvalidOperationException($"没有可用的 Java {major} 下载源", lastError);
+        var typeLabel = packageType is null ? "" : " " + packageType.ToUpperInvariant();
+        throw new InvalidOperationException($"没有可用的 Java {major}{typeLabel} 下载源", lastError);
     }
 
     private static PendingInstall CreatePending(JavaRuntimePackage package, JavaRuntimeArchive archive)
@@ -131,7 +136,8 @@ internal static class ModJavaFoojay
         Directory.CreateDirectory(staging);
         var archivePath = Path.Combine(staging, "archive.zip");
         var safeVendor = Regex.Replace(package.Distribution, @"[^a-z0-9_]", "");
-        var target = Path.Combine(runtimeRoot, $"java-runtime-{safeVendor}-{package.MajorVersion}");
+        var target = Path.Combine(runtimeRoot,
+            $"java-runtime-{safeVendor}-{package.PackageType}-{package.MajorVersion}");
         var pending = new PendingInstall(package, archive, staging, archivePath, target);
         if (!Pending.TryAdd(archivePath, pending))
         {

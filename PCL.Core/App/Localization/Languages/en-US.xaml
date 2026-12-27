@@ -3197,6 +3197,11 @@
     <sys:String x:Key="Setup.Java.Disable">Disable this Java</sys:String>
     <sys:String x:Key="Setup.Java.Download">Download Java</sys:String>
     <sys:String x:Key="Setup.Java.Download.DistributionTitle">Choose a Java distribution</sys:String>
+    <sys:String x:Key="Setup.Java.Download.PackageTypeTitle">Choose the Java package type</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJre">JRE (runtime only)</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJreInfo">Contains only what Minecraft needs to run. Smaller and recommended for playing.</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJdk">JDK (development kit)</sys:String>
+    <sys:String x:Key="Setup.Java.Download.TypeJdkInfo">Includes compiler and debugging tools. Larger, useful for development and mod debugging.</sys:String>
     <sys:String x:Key="Setup.Java.Download.Failed">Failed to download Java {0}: {1}</sys:String>
     <sys:String x:Key="Setup.Java.Download.Success">Java {0} has been downloaded and added to the list.</sys:String>
     <sys:String x:Key="Setup.Java.Download.VersionTitle">Choose the Java major version to download</sys:String>

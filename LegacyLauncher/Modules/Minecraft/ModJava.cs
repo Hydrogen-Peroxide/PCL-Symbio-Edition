@@ -370,7 +370,7 @@ public static class ModJava
     ///     获取下载 Java 的加载器。需要开启 IsForceRestart 以正常刷新 Java 列表。
     /// </summary>
     public static ModLoader.LoaderCombo<string> GetJavaDownloadLoader(int? requestedMajor = null,
-        string? distribution = null, bool forceFoojay = false)
+        string? distribution = null, bool forceFoojay = false, string? packageType = null)
     {
         var javaDownloadLoader = new LoaderDownload(
             Lang.Text("Minecraft.Launch.Java.Task.DownloadFiles"),
@@ -384,7 +384,7 @@ public static class ModJava
             [
                 new ModLoader.LoaderTask<string, List<DownloadFile>>(
                     Lang.Text("Minecraft.Launch.Java.Task.GetDownloadInfo"),
-                    task => JavaFileList(task, requestedMajor, distribution, forceFoojay))
+                    task => JavaFileList(task, requestedMajor, distribution, forceFoojay, packageType))
                 {
                     ProgressWeight = 2d
                 },
@@ -427,9 +427,9 @@ public static class ModJava
 
     /// <summary>从 Java 设置页发起一次明确的发行版下载，并在任务栏显示进度。</summary>
     public static ModLoader.LoaderCombo<string> StartJavaDownload(int major, string distribution,
-        Action? onFinished = null)
+        Action? onFinished = null, string? packageType = null)
     {
-        var loader = GetJavaDownloadLoader(major, distribution, forceFoojay: true);
+        var loader = GetJavaDownloadLoader(major, distribution, forceFoojay: true, packageType: packageType);
         loader.OnStateChanged = state =>
         {
             if (state.State is not (ModBase.LoadState.Finished or ModBase.LoadState.Failed or
@@ -511,7 +511,7 @@ public static class ModJava
     }
 
     private static void JavaFileList(ModLoader.LoaderTask<string, List<DownloadFile>> loader, int? requestedMajor,
-        string? distribution, bool forceFoojay)
+        string? distribution, bool forceFoojay, string? packageType = null)
     {
         ModBase.Log("[Java] 开始获取 Java 下载信息");
         JsonObject? components = null;
@@ -553,7 +553,7 @@ public static class ModJava
             ModJavaFoojay.PendingInstall pending;
             try
             {
-                pending = ModJavaFoojay.PrepareDownloadAsync(major.Value, distribution, CancellationToken.None)
+                pending = ModJavaFoojay.PrepareDownloadAsync(major.Value, distribution, CancellationToken.None, packageType)
                     .GetAwaiter().GetResult();
             }
             catch (Exception ex)
