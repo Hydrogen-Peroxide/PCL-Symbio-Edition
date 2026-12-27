@@ -2,6 +2,7 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PCL.Core.App;
@@ -132,7 +133,7 @@ public partial class FormMain
         };
         view.MinimizeRequested += (_, args) => BtnTitleMin_Click(this, args);
         view.CloseRequested += (_, args) => BtnTitleClose_Click(this, args);
-        view.DragRequested += (_, _) => DragMove();
+        view.DragRequested += (_, _) => BeginNonModalDrag();
         view.BackRequested += (_, _) =>
         {
             if (shellAccountPageOpen)
@@ -673,4 +674,30 @@ public partial class FormMain
             }
         }, "Bedrock Xbox Login");
     }
+
+    /// <summary>
+    ///     非模态窗口拖动。WPF 的 DragMove() 是同步模态循环：拖动期间 UI 线程只泵取拖动消息，
+    ///     hover 判定和所有动画都会冻结，手感像「隔山打牛」。改用系统原生拖动消息后
+    ///     移动由 OS 接管，UI 线程保持响应，hover 与动画照常工作。
+    /// </summary>
+    private void BeginNonModalDrag()
+    {
+        if (WindowState == WindowState.Maximized) return;
+        if (Mouse.LeftButton != MouseButtonState.Pressed) return;
+        if (PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource source) return;
+
+        // 先释放 WPF 的鼠标捕获，否则 SendMessage 后系统拖动收不到后续鼠标输入
+        Mouse.Capture(null);
+        ReleaseCapture();
+        _ = SendMessage(source.Handle, WmNcButtonDown, HtCaption, 0);
+    }
+
+    private const int WmNcButtonDown = 0x00A1; // WM_NCLBUTTONDOWN
+    private const int HtCaption = 2; // HTCAPTION
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SendMessage(nint hWnd, int msg, nint wParam, nint lParam);
 }
