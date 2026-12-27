@@ -34,7 +34,8 @@ public enum SymbioColorScheme
     Iris = 3,
     Amber = 4,
     Rose = 5,
-    Custom = 6
+    Blossom = 6,
+    Custom = 7
 }
 
 /// <summary>

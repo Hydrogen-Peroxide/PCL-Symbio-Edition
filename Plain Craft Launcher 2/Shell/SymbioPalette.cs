@@ -23,7 +23,8 @@ internal sealed class SymbioPalette
         [SymbioColorScheme.Forest] = new("Setup.Ui.SymbioColor.Forest", FromArgb(0xFF166044), FromArgb(0xFF78D2A2), 158),
         [SymbioColorScheme.Iris] = new("Setup.Ui.SymbioColor.Iris", FromArgb(0xFF6546A6), FromArgb(0xFFC2AFF7), 300),
         [SymbioColorScheme.Amber] = new("Setup.Ui.SymbioColor.Amber", FromArgb(0xFF8D4F0F), FromArgb(0xFFF0BB73), 69),
-        [SymbioColorScheme.Rose] = new("Setup.Ui.SymbioColor.Rose", FromArgb(0xFF9B375F), FromArgb(0xFFF1A8BD), 356)
+        [SymbioColorScheme.Rose] = new("Setup.Ui.SymbioColor.Rose", FromArgb(0xFF9B375F), FromArgb(0xFFF1A8BD), 356),
+        [SymbioColorScheme.Blossom] = new("Setup.Ui.SymbioColor.Blossom", FromArgb(0xFFC2467D), FromArgb(0xFFFF9DBE), 336)
     };
 
     private static readonly SymbioPalette Modern = new();

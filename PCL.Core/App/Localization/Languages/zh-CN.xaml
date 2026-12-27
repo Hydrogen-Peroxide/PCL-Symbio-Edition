@@ -3701,6 +3701,7 @@
     <sys:String x:Key="Setup.Ui.SymbioColor.Iris">鸢尾紫</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Amber">琥珀橙</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Rose">玫瑰粉</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Blossom">樱色粉</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Custom">自定义</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Hex">HEX 色号</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.HexPlaceholder">#RRGGBB</sys:String>

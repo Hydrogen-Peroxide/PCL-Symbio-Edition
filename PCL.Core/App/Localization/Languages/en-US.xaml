@@ -3701,6 +3701,7 @@
     <sys:String x:Key="Setup.Ui.SymbioColor.Iris">Iris purple</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Amber">Amber orange</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Rose">Rose pink</sys:String>
+    <sys:String x:Key="Setup.Ui.SymbioColor.Blossom">Blossom pink</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Custom">Custom</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.Hex">HEX color</sys:String>
     <sys:String x:Key="Setup.Ui.SymbioColor.HexPlaceholder">#RRGGBB</sys:String>
