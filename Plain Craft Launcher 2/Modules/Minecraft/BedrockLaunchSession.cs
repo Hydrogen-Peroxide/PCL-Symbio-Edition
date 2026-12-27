@@ -8,6 +8,7 @@ using PCL.Core.App;
 using PCL.Core.App.Essentials;
 using PCL.Core.App.Localization;
 using PCL.Network;
+using PCL.Network.Loaders;
 
 namespace PCL;
 
@@ -98,6 +99,160 @@ internal sealed class BedrockLaunchSession
                 ModBase.RunInUi(() => { IsImporting = false; NotifyStateChanged(); });
             }
         });
+    }
+
+    /// <summary>
+    ///     导入 Round Studio 基岩版整合包规范 v2（pack.json + mods/packs/worlds）。
+    ///     规范不含游戏本体：先按 pack.json 下载对应基岩版，再把整合包内容铺进版本目录。
+    /// </summary>
+    internal void ImportModpackV2(string sourcePath)
+    {
+        if (IsImporting) return;
+
+        var pack = BedrockModpackV2.ReadPackJson(sourcePath, out var parseError);
+        if (pack is null)
+        {
+            ModMain.MyMsgBox(Lang.Text("Bedrock.Modpack.NotV2", parseError ?? ""),
+                Lang.Text("Bedrock.Import.Failed"));
+            return;
+        }
+
+        if (pack.AskLicence)
+        {
+            var authors = string.Join("、", pack.Authors.Select(author => author.Name)
+                .Where(name => !string.IsNullOrWhiteSpace(name)));
+            if (ModMain.MyMsgBox(Lang.Text("Bedrock.Modpack.LicencePrompt", pack.Name,
+                    string.IsNullOrWhiteSpace(authors) ? "-" : authors),
+                    Lang.Text("Bedrock.Modpack.LicenceTitle"),
+                    Lang.Text("Common.Action.Confirm"), Lang.Text("Common.Action.Cancel")) != 1)
+                return;
+        }
+
+        ModDownload.dlBedrockChannelListLoader.Start();
+        var versionKey = BedrockModpackV2.MatchVersionKey(pack.VersionStr,
+            ModDownload.cachedBedrockRawData, out var nearest);
+        if (versionKey is null)
+        {
+            ModMain.MyMsgBox(Lang.Text("Bedrock.Modpack.VersionMissing", pack.VersionStr,
+                    string.IsNullOrWhiteSpace(nearest) ? "-" : nearest),
+                Lang.Text("Bedrock.Import.Failed"));
+            return;
+        }
+
+        var buildType = pack.BuildType.Equals("GDK", StringComparison.OrdinalIgnoreCase) ? "GDK" : "UWP";
+        var actualBuildType = ModDownload.GetBedrockBuildType(versionKey);
+        if (!string.Equals(actualBuildType, buildType, StringComparison.OrdinalIgnoreCase))
+        {
+            ModMain.MyMsgBox(Lang.Text("Bedrock.Modpack.BuildTypeMismatch", pack.VersionStr, buildType,
+                    actualBuildType), Lang.Text("Bedrock.Import.Failed"));
+            return;
+        }
+
+        var urls = ModDownload.GetBedrockDownloadUrlsAsync(versionKey).GetAwaiter().GetResult();
+        if (urls is null || urls.Value.Urls.Count == 0)
+        {
+            ModMain.MyMsgBox(Lang.Text("Bedrock.Modpack.PackageMissing", versionKey),
+                Lang.Text("Bedrock.Import.Failed"));
+            return;
+        }
+
+        var versionId = versionKey;
+        var saveDir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
+        Directory.CreateDirectory(saveDir);
+        var extension = buildType == "GDK" ? ".msixvc" : ".appx";
+        var packagePath = Path.Combine(saveDir, "Minecraft_Bedrock_" + versionId + extension);
+        var download = BedrockDownload.CreatePackage(urls.Value.Urls, packagePath, urls.Value.Md5);
+
+        Status = Lang.Text("Bedrock.Modpack.Installing", pack.Name);
+        Detail = Lang.Text("Bedrock.Modpack.DownloadingVersion", versionId);
+        IsImporting = true;
+        NotifyStateChanged();
+
+        var combo = new ModLoader.LoaderCombo<string>(
+            Lang.Text("Bedrock.Modpack.TaskName", pack.Name),
+            new List<ModLoader.LoaderBase>
+            {
+                new LoaderDownload(Lang.Text("Bedrock.Modpack.DownloadingVersion", versionId),
+                    new List<DownloadFile> { download })
+            });
+        combo.OnStateChangedThread += (_, state, _) =>
+        {
+            if (state is not (ModBase.LoadState.Finished or ModBase.LoadState.Failed or ModBase.LoadState.Aborted))
+                return;
+
+            ModBase.RunInNewThread(() =>
+            {
+                try
+                {
+                    if (state != ModBase.LoadState.Finished)
+                    {
+                        HintService.Hint(Lang.Text("Bedrock.Modpack.DownloadFailed", versionId), HintType.Error);
+                        return;
+                    }
+
+                    Status = Lang.Text("Bedrock.Modpack.Extracting");
+                    Detail = versionId;
+                    NotifyStateChanged();
+
+                    string extractDir;
+                    using (var deployment = BedrockAppxDeployment.Reserve())
+                    {
+                        if (buildType == "GDK")
+                        {
+                            extractDir = ModBedrockInstall.InstallGdk(packagePath, BedrockVersionsDir, versionId);
+                        }
+                        else
+                        {
+                            // UWP：走完整的注册式安装（依赖补齐、商店版迁移确认等）
+                            IsImporting = false;
+                            NotifyStateChanged();
+                            installingVersions.Add(versionId);
+                            InstallBedrockPackage(packagePath, versionId);
+                            // 整合包内容在安装完成后由 InstallBedrockPackage 的回调铺放；
+                            // 这里只注册回收逻辑。
+                            _modpackPending = (sourcePath, versionId, pack.Name);
+                            return;
+                        }
+                    }
+
+                    ApplyModpackContents(sourcePath, extractDir, versionId, pack.Name);
+                    ActivateGdkVersion(versionId, extractDir, launchAfterActivate: false);
+                    HintService.Hint(Lang.Text("Bedrock.Modpack.Success", pack.Name), HintType.Success);
+                }
+                catch (Exception ex)
+                {
+                    ModBase.Log(ex, "基岩版整合包导入失败", ModBase.LogLevel.Hint,
+                        userSummary: Lang.Text("Bedrock.Modpack.Failed", ex.Message));
+                    HintService.Hint(Lang.Text("Bedrock.Modpack.Failed", ex.Message), HintType.Error);
+                    Status = Lang.Text("Bedrock.Import.Failed");
+                    Detail = ex.Message;
+                    NotifyStateChanged();
+                }
+                finally
+                {
+                    IsImporting = false;
+                    NotifyLibraryChanged();
+                    NotifyStateChanged();
+                }
+            }, "Bedrock Modpack Import");
+        };
+
+        ModLoader.LoaderTaskbarAdd(combo);
+        combo.Start();
+    }
+
+    private (string SourcePath, string VersionId, string Name)? _modpackPending;
+
+    /// <summary>UWP 安装完成后铺放整合包内容（由 InstallBedrockPackage 完成回调触发）。</summary>
+    private void ApplyModpackContents(string sourcePath, string versionDirectory, string versionId, string packName)
+    {
+        var worldsRoot = Path.Combine(
+            ModBedrockIsolation.GetIsolationRoot(versionId), "minecraftWorlds");
+        var (mods, packs, worlds) = BedrockModpackV2.ExtractContents(sourcePath, versionDirectory,
+            worldsRoot, null, CancellationToken.None);
+        HintService.Hint(Lang.Text("Bedrock.Modpack.Success", packName), HintType.Success);
+        ModBase.Log($"[Bedrock] 整合包内容已铺放：DLL {mods}、包 {packs}、存档 {worlds}",
+            ModBase.LogLevel.Normal);
     }
 
     /// <summary>
@@ -1201,6 +1356,30 @@ internal sealed class BedrockLaunchSession
         Detail = Lang.Text("Bedrock.Install.InstallingVersion", versionId);
 
         InstallBedrockPackage(filePath, versionId, migrateStore);
+
+        // 整合包内容在版本安装完成后铺放（仅由 ImportModpackV2 发起的安装会设置此字段）：
+        // InstallBedrockPackage 在后台线程运行，轮询 installingVersions 等它退出。
+        if (_modpackPending is { } pending && pending.VersionId == versionId)
+        {
+            _modpackPending = null;
+            _ = Task.Run(async () =>
+            {
+                while (installingVersions.Contains(versionId)) await Task.Delay(500).ConfigureAwait(false);
+                try
+                {
+                    // UWP 注册式安装完成后的目标目录就是版本目录；注册失败时安装流程已报错，这里只铺内容。
+                    var extractDir = ModBedrockUwp.GetVersionDirectory(BedrockVersionsDir, versionId);
+                    if (Directory.Exists(extractDir))
+                        ApplyModpackContents(pending.SourcePath, extractDir, versionId, pending.Name);
+                }
+                catch (Exception ex)
+                {
+                    ModBase.Log(ex, "铺放整合包内容失败", ModBase.LogLevel.Hint,
+                        userSummary: Lang.Text("Bedrock.Modpack.Failed", ex.Message));
+                    HintService.Hint(Lang.Text("Bedrock.Modpack.Failed", ex.Message), HintType.Error);
+                }
+            });
+        }
     }
 
     /// <summary>

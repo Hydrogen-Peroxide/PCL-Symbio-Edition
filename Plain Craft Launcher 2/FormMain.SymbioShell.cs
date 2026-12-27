@@ -66,6 +66,21 @@ public partial class FormMain
         BedrockLaunchSession.Current.ImportPackage(dialog.FileName);
     }
 
+    internal void ImportBedrockModpack()
+    {
+        if (BedrockLaunchSession.Current.IsImporting) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Lang.Text("Bedrock.Modpack.DialogTitle"),
+            Filter = Lang.Text("Bedrock.Modpack.Filter"),
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        BedrockLaunchSession.Current.ImportModpackV2(dialog.FileName);
+    }
+
     private void LaunchSelectedEdition()
     {
         if (BedrockMode)
@@ -81,6 +96,75 @@ public partial class FormMain
         PCL.Core.UI.Theme.ThemeService.CurrentTheme == ColorTheme.HmclBlue ? 4 : (int)Config.Preference.WindowTitleType,
         Config.Preference.WindowTitleCustomText, Config.Preference.TopBarLeftAlign, alternateBrand);
     internal void LoadBrandImage(string? path) => shell?.LoadBrandImage(path);
+
+    private void StartWorkspaceWarmup(object? sender, EventArgs e)
+    {
+        ContentRendered -= StartWorkspaceWarmup;
+        if (Config.Preference.LowUsageMode) return;
+
+        var steps = new Queue<Action>(
+        [
+            () =>
+            {
+                if (Config.Preference.Hide.PageDownload) return;
+                (ModMain.frmDownloadLeft ??= new DownloadNavigation()).PrepareJavaInstaller();
+            },
+            () =>
+            {
+                if (Config.Preference.Hide.PageSetup) return;
+                (ModMain.frmSetupLeft ??= new SettingsNavigation()).PageGet(PageSubType.SetupLaunch);
+            },
+            () =>
+            {
+                if (Config.Preference.Hide.PageTools || Config.Preference.Hide.ToolsTest) return;
+                (ModMain.frmToolsLeft ??= new ToolsNavigation()).PageGet(PageSubType.ToolsTest);
+            },
+            () => multiplayerLobby ??= new MultiplayerLobbyView(),
+            () => skinLibraryPage ??= new SkinLibraryView()
+        ]);
+
+        // 仅构造控件，分开排队给首页留出渲染和响应输入的时间。
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(420)
+        };
+        void Stop()
+        {
+            timer.Stop();
+            PreviewMouseDown -= Postpone;
+            PreviewKeyDown -= Postpone;
+            Closed -= OnClosed;
+        }
+        void OnClosed(object? _, EventArgs args) => Stop();
+        void Postpone(object? _, System.Windows.Input.InputEventArgs args)
+        {
+            timer.Stop();
+            timer.Start();
+        }
+
+        timer.Tick += (_, _) =>
+        {
+            if (Config.Preference.LowUsageMode)
+            {
+                Stop();
+                return;
+            }
+            if (!IsShellHome || !IsVisible || WindowState == WindowState.Minimized) return;
+            try
+            {
+                steps.Dequeue()();
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log(ex, "[Control] 页面预初始化失败", ModBase.LogLevel.Debug);
+            }
+            if (steps.Count == 0) Stop();
+        };
+        PreviewMouseDown += Postpone;
+        PreviewKeyDown += Postpone;
+        Closed += OnClosed;
+        timer.Start();
+    }
 
     private void AttachShell()
     {
@@ -160,6 +244,7 @@ public partial class FormMain
         SystemParameters.StaticPropertyChanged += RefreshContrast;
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= RefreshContrast;
 
+        ContentRendered += StartWorkspaceWarmup;
         view.TitleHelpRequested += BtnTitleHelp_Click;
         PanForm.Children.Remove(PanMain);
         Grid.SetRow(view, 0);
@@ -279,7 +364,7 @@ public partial class FormMain
         };
 
         var direction = Order(pageCurrent.page) >= Order(pageLast.page) ? 1 : -1;
-        SymbioMotion.EnterDepth(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
+        SymbioMotion.EnterPage(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
     }
 
     private void LeaveAccountPage()

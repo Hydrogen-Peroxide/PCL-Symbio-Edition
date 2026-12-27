@@ -989,6 +989,9 @@ public partial class BedrockManagementView
     /// </summary>
     private void ImportPackage_Click(object sender, System.Windows.RoutedEventArgs e) => ModMain.frmMain.ImportBedrockPackage();
 
+    private void ImportModpack_Click(object sender, System.Windows.RoutedEventArgs e) =>
+        ModMain.frmMain.ImportBedrockModpack();
+
     private static TextBlock CreateHintText(string text)
     {
         var hint = new TextBlock
