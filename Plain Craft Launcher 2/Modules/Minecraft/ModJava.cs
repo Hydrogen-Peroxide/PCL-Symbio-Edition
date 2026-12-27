@@ -421,6 +421,14 @@ public static class ModJava
         "84d2102ad171863db04e7ee22a259d1f6c5de4a5"
     }.ToHashSet();
 
+    /// <summary>从「java-runtime-delta」这类运行时名里解析 Java 主版本；解析失败返回 null。</summary>
+    private static int? ParseJavaMajor(string runtimeName)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(runtimeName, @"(\d+)");
+        return match.Success && int.TryParse(match.Groups[1].Value, out var value) && value is >= 8 and <= 99
+            ? value : null;
+    }
+
     private static void JavaFileList(ModLoader.LoaderTask<string, List<DownloadFile>> loader)
     {
         ModBase.Log("[Java] 开始获取 Java 下载信息");
@@ -439,6 +447,25 @@ public static class ModJava
         JsonNode? targetValue = null;
         var components =
             (JsonObject)((JsonObject)ModBase.GetJson(indexFileStr))[$"windows-x{(SystemInfo.Is32BitSystem ? "86" : "64")}"];
+        // Mojang 运行时列表没有该版本时回退 foojay（Temurin / Liberica / Corretto 等发行版）。
+        if (!components.ContainsKey(loader.input) &&
+            !components.Any(c => c.Value?.AsArray().FirstOrDefault()?["version"]?["name"]?.ToString().StartsWithF(loader.input) ?? false))
+        {
+            ModLaunch.McLaunchLog($"Mojang 未提供 Java {loader.input}，尝试 foojay 目录");
+            var major = ParseJavaMajor(loader.input);
+            var installed = major is null ? null : ModJavaFoojay.DownloadJavaAsync(major.Value, loader.input)
+                .GetAwaiter().GetResult();
+            if (installed is not null)
+            {
+                // 目录已就绪且无需清理：置空 lastJavaBaseDir，避免失败清理逻辑误删完成的运行时。
+                lastJavaBaseDir = null;
+                loader.output = [];
+                ModBase.Log($"[Java] foojay 安装完成：{installed}", ModBase.LogLevel.Normal);
+                return;
+            }
+            throw new Exception($"未能找到所需的 Java {loader.input}（Mojang 与 foojay 目录均未提供）");
+        }
+
         if (components.ContainsKey(loader.input)) // 精确匹配
         {
             targetName = loader.input;
