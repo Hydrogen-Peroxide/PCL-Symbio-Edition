@@ -484,13 +484,39 @@ public partial class FormMain
         var userWallpaper = ImgBack.Visibility == Visibility.Visible && ImgBack.Background is ImageBrush brush
             ? brush.ImageSource
             : null;
-        var isVideo = ImgBack.Visibility == Visibility.Visible && VideoBack.Source is not null;
+        var videoSource = ImgBack.Visibility == Visibility.Visible ? VideoBack.Source : null;
+        var isVideo = videoSource is not null;
         var videoOpacity = userWallpaper is null && isVideo ? Config.Preference.Background.WallpaperOpacity / 1000d : 0;
+
+        // 视频模式：shell 内部的 MediaElement 播放视频，旧 MediaElement 暂停避免双份解码；
+        // ModVideoBack 的播放/暂停/停止通过 ShellPlay/ShellPause/ShellStop 委托同时驱动两边。
+        ModVideoBack.ShellPlay = () => view.ShellVideoPlay();
+        ModVideoBack.ShellPause = () => view.ShellVideoPause();
+        ModVideoBack.ShellStop = () =>
+        {
+            view.ShellVideoStop();
+            RefreshShellBackdrop(view);
+        };
+
+        if (isVideo)
+        {
+            // 视频在 shell 内部播放：旧画布不再渲染视频避免双份解码。
+            ImgBack.Opacity = 0;
+            VideoBack.Pause();
+            view.SetVideoBackdrop(videoSource, videoOpacity, !Config.Preference.LowUsageMode);
+            return;
+        }
+
+        ModVideoBack.ShellPlay = null;
+        ModVideoBack.ShellPause = null;
+        ModVideoBack.ShellStop = null;
+
         if (ImgBack.Opacity != videoOpacity) ImgBack.Opacity = videoOpacity;
+        view.SetVideoBackdrop(null, 0, false);
 
         ImageSource? backdrop = userWallpaper;
         var opacity = userWallpaper is null ? 1 : Config.Preference.Background.WallpaperOpacity / 1000d;
-        if (backdrop is null && !isVideo)
+        if (backdrop is null)
             backdrop = SymbioBackdrop.Create(SymbioPalette.AccentHue(), SymbioPalette.IsDark, SymbioPalette.BackdropChroma);
 
         // Frosted glass is the shell's base material (LF-style), not tied to PCL's old "advanced material" switch.

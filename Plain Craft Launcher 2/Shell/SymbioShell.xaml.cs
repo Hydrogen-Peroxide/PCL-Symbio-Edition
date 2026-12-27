@@ -90,6 +90,8 @@ public partial class SymbioShell : UserControl
         foreach (var button in _dockButtons) InitializeDockIconMotion(button);
         _applyDockPointer = ApplyDockPointer;
 
+        GlassSurface.PinBackdrop(SheetLayer, SheetLayer.RenderTransform);
+        GlassSurface.PinBackdrop(HeroHost, HeroHost.RenderTransform);
         _sheetMotion = new SpringMotion(this, 0, ApplySheet, EntranceSpring);
         _heroMotion = new SpringMotion(this, 0, ApplyHeroContent, EntranceSpring);
         _accountFlip = new SpringMotion(AccountFace, 1, ApplyAccountFace, new SpringParameters(.36, 1, .001, .01));
@@ -444,6 +446,69 @@ public partial class SymbioShell : UserControl
         GlassMaterial.SetWallpaperHost(ShellRoot, !materialEnabled || wallpaper is null ? null : WallpaperImage);
         if (!materialEnabled) WallpaperBlurCache.Release(WallpaperImage);
     }
+
+    private Action? _videoEnded;
+
+    /// <summary>把视频背景桥接进 shell：视频作为壁纸层直接播放，玻璃面使用纯色 fallback tint。</summary>
+    public void SetVideoBackdrop(Uri? source, double opacity, bool materialEnabled)
+    {
+        opacity = Math.Clamp(opacity, 0, 1);
+        WallpaperImage.Visibility = Visibility.Collapsed;
+        WallpaperImage.Source = null;
+        WallpaperBlurCache.Release(WallpaperImage);
+        _materialEnabled = materialEnabled;
+
+        if (source is null)
+        {
+            WallpaperVideo.Stop();
+            WallpaperVideo.Source = null;
+            WallpaperVideo.Visibility = Visibility.Collapsed;
+            GlassMaterial.SetWallpaperSource(ShellRoot, null);
+            GlassMaterial.SetWallpaperHost(ShellRoot, null);
+            GlassMaterial.SetIsEnabled(ShellRoot, false);
+            ShellRoot.Background = (Brush)FindResource("SyWindowFallback");
+            return;
+        }
+
+        var isNewSource = !ReferenceEquals(WallpaperVideo.Source, source);
+        if (isNewSource)
+        {
+            WallpaperVideo.Stop();
+            WallpaperVideo.Source = source;
+        }
+        WallpaperVideo.Visibility = Visibility.Visible;
+        WallpaperVideo.Opacity = opacity;
+        if (isNewSource) WallpaperVideo.Play();
+
+        // 视频模式下毛玻璃不对视频取样（MediaElement 渲染到中间位图会得到黑帧），
+        // 玻璃面使用纯色 fallback tint；ShellRoot 透明让下层视频画面透出。
+        GlassMaterial.SetIsEnabled(ShellRoot, false);
+        GlassMaterial.SetWallpaperHost(ShellRoot, null);
+        GlassMaterial.SetWallpaperSource(ShellRoot, null);
+        ShellRoot.Background = Brushes.Transparent;
+    }
+
+    /// <summary>由 ModVideoBack 驱动的播放控制（游戏启动暂停、最小化暂停等）。</summary>
+    public void ShellVideoPlay() => WallpaperVideo.Play();
+    public void ShellVideoPause() => WallpaperVideo.Pause();
+    public void ShellVideoStop()
+    {
+        WallpaperVideo.Stop();
+        WallpaperVideo.Source = null;
+        WallpaperVideo.Visibility = Visibility.Collapsed;
+        WallpaperVideo.Position = TimeSpan.Zero;
+        ShellRoot.Background = (Brush)FindResource("SyWindowFallback");
+    }
+
+    private void WallpaperVideo_MediaEnded(object sender, RoutedEventArgs e)
+    {
+        WallpaperVideo.Position = TimeSpan.Zero;
+        WallpaperVideo.Play();
+        VideoEnded?.Invoke();
+    }
+
+    /// <summary>视频播放到结尾时通知宿主（与旧版 MediaEnded 行为一致：从头循环）。</summary>
+    public event Action? VideoEnded;
 
     public void SetMaterialFallback(Color color)
     {

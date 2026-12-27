@@ -43,6 +43,9 @@
           MouseLeftButtonDown="ShellRoot_MouseLeftButtonDown">
         <Image x:Name="WallpaperImage" Stretch="UniformToFill" IsHitTestVisible="False"
                RenderOptions.BitmapScalingMode="HighQuality" />
+        <MediaElement x:Name="WallpaperVideo" Stretch="UniformToFill" IsHitTestVisible="False"
+                      LoadedBehavior="Manual" UnloadedBehavior="Stop" Volume="0"
+                      MediaEnded="WallpaperVideo_MediaEnded" Visibility="Collapsed" />
 
         <Grid x:Name="Stage">
             <Grid.RowDefinitions>
@@ -160,7 +163,7 @@
                                 <TranslateTransform x:Name="HeroTranslation" />
                             </TransformGroup>
                         </Grid.RenderTransform>
-                        <Border Style="{StaticResource SyElevationHost}" />
+                        <Border Style="{StaticResource SyElevationHost}" CacheMode="BitmapCache" />
                         <glass:GlassSurface x:Name="HeroSurface" Style="{StaticResource SyAcrylic}" Padding="20">
                             <StackPanel x:Name="HeroContent">
                                 <StackPanel.RenderTransform>
@@ -262,8 +265,13 @@
                             <TranslateTransform x:Name="SheetTranslation" />
                         </TransformGroup>
                     </Grid.RenderTransform>
-                    <Border Style="{StaticResource SyElevationHost}" />
-                    <glass:GlassSurface x:Name="SheetSurface" Style="{StaticResource SyAcrylic}" Background="{DynamicResource SyVeil}" BlurRadius="32">
+                    <!-- 玻璃和阴影共用一张缓存，卡片进场或滚动时不再重绘整个底板。 -->
+                    <Grid CacheMode="BitmapCache" IsHitTestVisible="False">
+                        <Border Style="{StaticResource SyElevationHost}" />
+                        <glass:GlassSurface x:Name="SheetSurface" Style="{StaticResource SyAcrylic}"
+                                            Background="{DynamicResource SyVeil}" BlurRadius="32" />
+                    </Grid>
+                    <Border BorderThickness="{Binding BorderThickness, ElementName=SheetSurface}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -296,7 +304,7 @@
                                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                             </Border>
                         </Grid>
-                    </glass:GlassSurface>
+                    </Border>
                 </Grid>
 
                 <!-- Taskbar-style dock -->
