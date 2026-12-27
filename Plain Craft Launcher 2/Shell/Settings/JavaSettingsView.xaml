@@ -21,6 +21,11 @@
                 <glass:GlassSurface Style="{StaticResource SyFrostPanel}">
                     <StackPanel Margin="4" Orientation="Vertical" x:Name="PanContent" />
                 </glass:GlassSurface>
+                <local:SettingsCard Icon="lucide/folder-search" Header="{DynamicResource Setup.Java.ScanDirs.Label}"
+                                    Description="{DynamicResource Setup.Java.ScanDirs.ToolTip}" Margin="0,16,0,0">
+                    <local:SymbioTextField x:Name="TextJavaScanDirs" MinWidth="320"
+                                           TextChanged="TextJavaScanDirs_TextChanged" />
+                </local:SettingsCard>
             </StackPanel>
             <local:WorkspaceCard x:Name="CardLoad" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <local:LoadingIndicator Text="{DynamicResource Setup.Java.Loading}" x:Name="PanLoad" Margin="12" />

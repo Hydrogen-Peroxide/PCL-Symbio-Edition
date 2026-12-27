@@ -3205,6 +3205,8 @@
     <!-- Setup.Java -->
 
     <sys:String x:Key="Setup.Java.Add">Add</sys:String>
+    <sys:String x:Key="Setup.Java.ScanDirs.Label">Custom scan directories</sys:String>
+    <sys:String x:Key="Setup.Java.ScanDirs.ToolTip">Java installations outside the registry and PATH (e.g. manually extracted zip distributions) are searched here. Separate multiple folders with semicolons; the scan reruns automatically after saving.</sys:String>
     <sys:String x:Key="Setup.Java.AddFailed">Failed to add Java to the list.</sys:String>
     <sys:String x:Key="Setup.Java.Added">Java added!</sys:String>
     <sys:String x:Key="Setup.Java.AlreadyExists">This Java already exists, so it does not need to be added again...</sys:String>

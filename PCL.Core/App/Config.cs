@@ -574,6 +574,12 @@ public static partial class Config
         [ConfigItem<string>("LaunchArgumentJavaSelect", "")] public partial string SelectedJava { get; set; }
 
         /// <summary>
+        /// Java 额外扫描目录，分号分隔。注册表与 PATH 之外的 zip 发行版（Temurin zip、
+        /// 手动解包的 JDK 等）位于标准扫描范围之外，用户可在此指定要搜索的文件夹。
+        /// </summary>
+        [ConfigItem<string>("LaunchArgumentJavaScanDirs", "")] public partial string JavaScanDirs { get; set; }
+
+        /// <summary>
         /// 版本隔离 V2。
         /// </summary>
         [ConfigItem<int>("LaunchArgumentIndieV2", 4, ConfigSource.Local)] public partial int IndieSolutionV2 { get; set; }

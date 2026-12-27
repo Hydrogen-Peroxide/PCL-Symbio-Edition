@@ -20,6 +20,27 @@ public partial class PageSetupJava
         InitializeComponent();
         loader = new ModLoader.LoaderTask<bool, List<JavaEntry>>("JavaPageLoader", Load_GetJavaList);
         Loaded += PageSetupLaunch_Loaded;
+        TextJavaScanDirs.Text = Config.Launch.JavaScanDirs;
+        TextJavaScanDirs.TextChanged += TextJavaScanDirs_TextChanged;
+    }
+
+    private DateTime _scanDirsSaveTime = DateTime.MinValue;
+
+    /// <summary>保存自定义扫描目录并在停止输入 800ms 后强制重新扫描。</summary>
+    private void TextJavaScanDirs_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        Config.Launch.JavaScanDirs = TextJavaScanDirs.Text;
+        _scanDirsSaveTime = DateTime.Now;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(800);
+            if (DateTime.Now - _scanDirsSaveTime < TimeSpan.FromMilliseconds(750)) return;
+            await JavaService.JavaManager.ScanJavaAsync(force: true);
+            ModBase.RunInUi(() =>
+            {
+                if (IsLoaded) loader.Start(true, true);
+            });
+        });
     }
 
     private void PageSetupLaunch_Loaded(object sender, RoutedEventArgs e)

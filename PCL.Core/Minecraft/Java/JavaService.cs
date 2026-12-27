@@ -21,10 +21,11 @@ public sealed partial class JavaService
         Context.Info("Initializing Java Manager...");
 
         _javaManager = new JavaManager(
-            new PeHeaderParser(), 
+            new PeHeaderParser(),
             [
             new RegistryJavaScanner(),
             new DefaultPathsScanner(),
+            new CustomJavaPathsScanner(),
             new PathEnvironmentScanner(),
             new MicrosoftStoreJavaScanner(),
             new WhereCommandScanner()
