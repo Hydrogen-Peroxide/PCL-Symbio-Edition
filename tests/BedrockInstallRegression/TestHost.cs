@@ -5,6 +5,16 @@ namespace PCL;
 
 public static class ModBase
 {
+    public enum LoadState { Waiting, Loading, Finished, Failed, Aborted }
+    public sealed class SafeList<T> : List<T>
+    {
+        public SafeList() { }
+        public SafeList(IEnumerable<T> items) : base(items) { }
+    }
+
+    public static Task LastWorker { get; private set; } = Task.CompletedTask;
+    public static void RunInNewThread(Action action, string name) => LastWorker = Task.Run(action);
+
     public enum LogLevel { Normal, Debug }
     internal static readonly Queue<string> Responses = new();
     internal static readonly Queue<(bool Register, ProcessExecutionResult? Result)> Deployments = new();

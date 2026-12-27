@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PCL.Core.Utils;
@@ -28,7 +27,7 @@ public class LoaderDownload : ModLoader.LoaderBase
 
     public void RefreshStat() { }
 
-    public override void Start(object input = null, bool isForceRestart = false)
+    public override void Start(object? input = null, bool isForceRestart = false)
     {
         if (input is List<PCL.Network.DownloadFile> inputFiles)
             files = new ModBase.SafeList<PCL.Network.DownloadFile>(inputFiles);
@@ -78,7 +77,6 @@ public class LoaderDownload : ModLoader.LoaderBase
                 catch (Exception ex)
                 {
                     file.AddError(ex);
-                    file.State = PCL.Network.NetState.Interrupted;
                     exceptions.Enqueue(ex);
                     _cancellationTokenSource?.Cancel();
                 }
@@ -115,33 +113,27 @@ public class LoaderDownload : ModLoader.LoaderBase
 
         if (State >= ModBase.LoadState.Finished)
             return;
-        file.State = PCL.Network.NetState.Connecting;
         var enableParallelChunks = files.Count <= 1;
-        for (var retry = 0; retry < 4; retry++)
+        const int maxRetries = 3;
+        for (var retry = 0; retry <= maxRetries; retry++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await FileDownloader.DownloadForLoaderAsync(file, cancellationToken, enableParallelChunks).ConfigureAwait(false);
+                await FileDownloader.DownloadForLoaderAsync(file, cancellationToken, enableParallelChunks,
+                    willRetry: retry < maxRetries).ConfigureAwait(false);
                 break;
             }
             catch (OperationCanceledException)
             {
                 throw;
             }
-            catch (Exception ex) when (retry < 3)
+            catch (Exception ex) when (retry < maxRetries)
             {
-                ModBase.Log(ex, $"[Download] 重试 {retry + 1}/3：{file.LocalPath}", ModBase.LogLevel.Debug);
+                ModBase.Log(ex, $"[Download] 重试 {retry + 1}/{maxRetries}：{file.LocalPath}", ModBase.LogLevel.Debug);
                 await Task.Delay(RandomUtils.NextInt(300, 500 + retry * 300), cancellationToken).ConfigureAwait(false);
             }
         }
-        try { file.TotalSize = new FileInfo(file.LocalPath).Length; }
-        catch (IOException) { file.TotalSize = -1; }
-        file.IsUnknownSize = file.TotalSize < 0;
-        file.DownloadedBytes = Math.Max(0, file.TotalSize);
-        file.Speed = 0;
-        file.ActiveThreads = 0;
-        file.State = PCL.Network.NetState.Finished;
         OnFileFinish(file);
     }
 
@@ -189,14 +181,6 @@ public class LoaderDownload : ModLoader.LoaderBase
         }
 
         FailCount += exList.Count;
-        foreach (var file in files.Where(file => file.State < PCL.Network.NetState.Finished))
-        {
-            file.State = PCL.Network.NetState.Interrupted;
-            file.Speed = 0;
-            file.ActiveThreads = 0;
-            file.AddErrors(exList);
-        }
-
         ModNet.NetManager.Finish(this);
     }
 
@@ -210,13 +194,6 @@ public class LoaderDownload : ModLoader.LoaderBase
         }
 
         _cancellationTokenSource?.Cancel();
-        foreach (var file in files.Where(file => file.State < PCL.Network.NetState.Finished))
-        {
-            file.State = PCL.Network.NetState.Interrupted;
-            file.Speed = 0;
-            file.ActiveThreads = 0;
-        }
-
         ModNet.NetManager.Finish(this);
     }
 }

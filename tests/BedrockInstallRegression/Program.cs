@@ -2,6 +2,7 @@ using PCL;
 using PCL.Core.IO.Net;
 using PCL.Core.Utils.OS;
 using PCL.Network;
+using PCL.Network.Loaders;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text;
@@ -813,6 +814,29 @@ try
     new Random(42).NextBytes(data);
     var digest = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(data));
     const string host = "https://download.invalid/";
+    Check("Bedrock package reports actual bytes throughout the first five percent", () =>
+    {
+        var file = BedrockDownload.CreatePackage([host + "package"], Path.Combine(sandbox.FullName, "large.msixvc"), null);
+        file.TotalSize = 4L * 1024 * 1024 * 1024;
+        file.State = NetState.Downloading;
+        foreach (var mib in new[] { 0, 1, 8, 48, 128, 204, 205, 2048, 4096, 4097 })
+        {
+            file.DownloadedBytes = mib * 1024L * 1024;
+            var expected = Math.Min(mib / 4096d, 1);
+            Require(file.Progress == expected, $"At {mib} MiB expected {expected:P4}, got {file.Progress:P4}");
+        }
+    });
+
+    Check("connection setup does not claim downloaded bytes before the first block", () =>
+    {
+        var file = BedrockDownload.CreatePackage([host + "package"], Path.Combine(sandbox.FullName, "game.appx"), null);
+        foreach (var state in new[] { NetState.WaitingToDownload, NetState.Connecting, NetState.Reading })
+        {
+            file.State = state;
+            Require(file.Progress == 0, $"Unexpected progress during {state}: {file.Progress:P2}");
+        }
+    });
+
     foreach (var (mode, threads, parallel) in new[]
     {
         ("package", 8, 8), ("package", 1, 1), ("package", 64, 8),
@@ -846,6 +870,41 @@ try
         });
     }
 
+    Check("cancelling a queued loader preserves the shared transfer and its speed", () =>
+    {
+        var path = Path.Combine(sandbox.FullName, "shared-progress.appx");
+        using var lease = DownloadPathLock.AcquireAsync(path, CancellationToken.None).GetAwaiter().GetResult();
+        var file = BedrockDownload.CreatePackage([host + "serial"], path, digest);
+        var owner = new LoaderDownload("owner", [file]) { State = ModBase.LoadState.Loading };
+        var waiting = new LoaderDownload("waiting", [file]);
+        ModNet.NetManager.Start(owner);
+        file.RegisterLoader(owner);
+        file.State = NetState.Downloading;
+        file.TotalSize = 1024;
+        file.DownloadedBytes = 384;
+        file.Speed = 128;
+        file.ActiveThreads = 2;
+        try
+        {
+            waiting.Start();
+            Require(SpinWait.SpinUntil(() => file.Loaders.Contains(waiting), TimeSpan.FromSeconds(5)),
+                "Second loader did not reach the shared file");
+            var progress = owner.Progress;
+            waiting.Abort();
+            ModBase.LastWorker.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Require(progress == 0.375, "Queued loader reset the active transfer");
+            Require(file.State == NetState.Downloading && owner.Progress == 0.375, "Waiter cancelled the active transfer");
+            Require(ModNet.NetManager.Speed == 128 && ModNet.NetManager.ThreadCount == 2 &&
+                    ModNet.NetManager.FileRemain == 1, "Waiter removed the active download statistics");
+        }
+        finally
+        {
+            waiting.Abort();
+            ModNet.NetManager.Finish(owner);
+        }
+        Require(ModNet.NetManager.FileRemain == 0 && ModNet.NetManager.Speed == 0, "Owner statistics leaked after finish");
+    });
+
     Check("four installations share one verified library", () =>
     {
         var server = NetworkService.Server = new PackageServer(data);
@@ -855,6 +914,8 @@ try
         var tasks = files.Select(file => FileDownloader.DownloadForLoaderAsync(file, CancellationToken.None, false));
         Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
         Require(server.Peak == 1 && files.Count(file => file.IsCopy) == 3, "Shared destination was downloaded twice");
+        Require(files.All(file => file.State == NetState.Finished && file.DownloadedBytes == data.Length &&
+            file.TotalSize == data.Length && file.Speed == 0 && file.ActiveThreads == 0), "Incomplete transfer or reuse statistics");
         Require(File.ReadAllBytes(path).SequenceEqual(data), "Shared library was damaged");
         Require(!File.Exists(path + ModNet.netDownloadEnd), "Leftover shared temporary file");
     });

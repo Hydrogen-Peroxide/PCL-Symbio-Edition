@@ -137,6 +137,10 @@ internal static class Program
         task.Progress = 0.5;
         rows.Refresh([task]);
         Require(rows.Children[0] is TextBlock text && text.Text.Contains("50"), "download progress");
+        task.Progress = 0.0125;
+        rows.Refresh([task]);
+        Require(((TextBlock)rows.Children[0]).Text == PCL.Core.App.Localization.Lang.Number(0.0125, "P2"),
+            "show fractional early download progress");
         rows.ShowFailure("test <error>");
         Require(((TextBlock)rows.Children[1]).Text == "test <error>", "download failure");
         rows.Refresh([task, new ModLoader.LoaderBase()]);
