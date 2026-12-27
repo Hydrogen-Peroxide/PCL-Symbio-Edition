@@ -97,75 +97,6 @@ public partial class FormMain
         Config.Preference.WindowTitleCustomText, Config.Preference.TopBarLeftAlign, alternateBrand);
     internal void LoadBrandImage(string? path) => shell?.LoadBrandImage(path);
 
-    private void StartWorkspaceWarmup(object? sender, EventArgs e)
-    {
-        ContentRendered -= StartWorkspaceWarmup;
-        if (Config.Preference.LowUsageMode) return;
-
-        var steps = new Queue<Action>(
-        [
-            () =>
-            {
-                if (Config.Preference.Hide.PageDownload) return;
-                (ModMain.frmDownloadLeft ??= new DownloadNavigation()).PrepareJavaInstaller();
-            },
-            () =>
-            {
-                if (Config.Preference.Hide.PageSetup) return;
-                (ModMain.frmSetupLeft ??= new SettingsNavigation()).PageGet(PageSubType.SetupLaunch);
-            },
-            () =>
-            {
-                if (Config.Preference.Hide.PageTools || Config.Preference.Hide.ToolsTest) return;
-                (ModMain.frmToolsLeft ??= new ToolsNavigation()).PageGet(PageSubType.ToolsTest);
-            },
-            () => multiplayerLobby ??= new MultiplayerLobbyView(),
-            () => skinLibraryPage ??= new SkinLibraryView()
-        ]);
-
-        // 仅构造控件，分开排队给首页留出渲染和响应输入的时间。
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(420)
-        };
-        void Stop()
-        {
-            timer.Stop();
-            PreviewMouseDown -= Postpone;
-            PreviewKeyDown -= Postpone;
-            Closed -= OnClosed;
-        }
-        void OnClosed(object? _, EventArgs args) => Stop();
-        void Postpone(object? _, System.Windows.Input.InputEventArgs args)
-        {
-            timer.Stop();
-            timer.Start();
-        }
-
-        timer.Tick += (_, _) =>
-        {
-            if (Config.Preference.LowUsageMode)
-            {
-                Stop();
-                return;
-            }
-            if (!IsShellHome || !IsVisible || WindowState == WindowState.Minimized) return;
-            try
-            {
-                steps.Dequeue()();
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, "[Control] 页面预初始化失败", ModBase.LogLevel.Debug);
-            }
-            if (steps.Count == 0) Stop();
-        };
-        PreviewMouseDown += Postpone;
-        PreviewKeyDown += Postpone;
-        Closed += OnClosed;
-        timer.Start();
-    }
-
     private void AttachShell()
     {
         var view = new SymbioShell();
@@ -244,7 +175,6 @@ public partial class FormMain
         SystemParameters.StaticPropertyChanged += RefreshContrast;
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= RefreshContrast;
 
-        ContentRendered += StartWorkspaceWarmup;
         view.TitleHelpRequested += BtnTitleHelp_Click;
         PanForm.Children.Remove(PanMain);
         Grid.SetRow(view, 0);
@@ -364,7 +294,7 @@ public partial class FormMain
         };
 
         var direction = Order(pageCurrent.page) >= Order(pageLast.page) ? 1 : -1;
-        SymbioMotion.EnterPage(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
+        SymbioMotion.EnterDepth(PanMainRight, 9 * direction, .99, SymbioMotion.PageEntrance);
     }
 
     private void LeaveAccountPage()
