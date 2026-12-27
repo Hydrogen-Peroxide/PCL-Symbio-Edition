@@ -142,7 +142,7 @@ public partial class DownloadTasksView
                 dismiss.SetResourceReference(AutomationProperties.NameProperty, "Common.Action.Cancel");
                 foreach (var step in steps)
                 {
-                    var status = new TextBlock { Width = 55, TextAlignment = TextAlignment.Center };
+                    var status = new TextBlock { MinWidth = 72, TextAlignment = TextAlignment.Center };
                     status.SetResourceReference(TextBlock.ForegroundProperty, "SyAccentText");
                     var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
                     row.Children.Add(status);
@@ -158,7 +158,7 @@ public partial class DownloadTasksView
                 statuses[i].Text = step.State switch
                 {
                     ModBase.LoadState.Waiting => "…",
-                    ModBase.LoadState.Loading => Lang.Number(step.Progress, "P0"),
+                    ModBase.LoadState.Loading => Lang.Number(step.Progress, "P2"),
                     ModBase.LoadState.Finished => "✓",
                     _ => "×"
                 };

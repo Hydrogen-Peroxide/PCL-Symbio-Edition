@@ -13,7 +13,7 @@ internal sealed class DownloadTaskRows : Grid
     internal DownloadTaskRows()
     {
         Margin = new Thickness(14, 40, 15, 10);
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 72 });
         ColumnDefinitions.Add(new ColumnDefinition());
     }
 
@@ -48,7 +48,7 @@ internal sealed class DownloadTaskRows : Grid
                 Children.Insert(index, status);
             }
 
-            if (status is TextBlock progress) progress.Text = Lang.Number(task.Progress, "P0");
+            if (status is TextBlock progress) progress.Text = Lang.Number(task.Progress, "P2");
             ((TextBlock)Children[index + 1]).Text = task.name;
         }
     }

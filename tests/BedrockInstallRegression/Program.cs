@@ -813,6 +813,29 @@ try
     new Random(42).NextBytes(data);
     var digest = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(data));
     const string host = "https://download.invalid/";
+    Check("Bedrock package reports actual bytes throughout the first five percent", () =>
+    {
+        var file = BedrockDownload.CreatePackage([host + "package"], Path.Combine(sandbox.FullName, "large.msixvc"), null);
+        file.TotalSize = 4L * 1024 * 1024 * 1024;
+        file.State = NetState.Downloading;
+        foreach (var mib in new[] { 0, 1, 8, 48, 128, 204, 205, 2048, 4096, 4097 })
+        {
+            file.DownloadedBytes = mib * 1024L * 1024;
+            var expected = Math.Min(mib / 4096d, 1);
+            Require(file.Progress == expected, $"At {mib} MiB expected {expected:P4}, got {file.Progress:P4}");
+        }
+    });
+
+    Check("connection setup does not claim downloaded bytes before the first block", () =>
+    {
+        var file = BedrockDownload.CreatePackage([host + "package"], Path.Combine(sandbox.FullName, "game.appx"), null);
+        foreach (var state in new[] { NetState.WaitingToDownload, NetState.Connecting, NetState.Reading })
+        {
+            file.State = state;
+            Require(file.Progress == 0, $"Unexpected progress during {state}: {file.Progress:P2}");
+        }
+    });
+
     foreach (var (mode, threads, parallel) in new[]
     {
         ("package", 8, 8), ("package", 1, 1), ("package", 64, 8),

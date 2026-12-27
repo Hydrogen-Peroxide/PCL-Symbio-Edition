@@ -63,13 +63,12 @@ public class DownloadFile
     {
         get
         {
+            // 大型安装包的前几个百分点可能需要几分钟，预设进度会掩盖实际传输量。
+            var total = TotalSize;
             return State switch
             {
-                NetState.WaitingToCheck => 0,
-                NetState.WaitingToDownload => 0.01,
-                NetState.Connecting => 0.02,
-                NetState.Reading => 0.04,
-                NetState.Downloading when TotalSize > 0 => Math.Clamp((double)DownloadedBytes / TotalSize, 0.05, 1),
+                NetState.WaitingToCheck or NetState.WaitingToDownload or NetState.Connecting or NetState.Reading => 0,
+                NetState.Downloading when total > 0 => Math.Clamp((double)DownloadedBytes / total, 0d, 1d),
                 NetState.Downloading => 0.5,
                 NetState.Merging => 0.99,
                 NetState.Finished or NetState.Interrupted => 1,
