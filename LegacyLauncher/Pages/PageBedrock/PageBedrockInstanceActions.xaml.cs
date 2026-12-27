@@ -14,6 +14,7 @@ public partial class PageBedrockInstanceActions : IRefreshable
         InitializeComponent();
         BtnOpenFolder.Click += BtnOpenFolder_Click;
         BtnCopy.Click += BtnCopy_Click;
+        BtnExportLight.Click += BtnExportLight_Click;
         BtnDelete.Click += BtnDelete_Click;
         Loaded += (_, _) => RefreshData();
     }
@@ -37,6 +38,7 @@ public partial class PageBedrockInstanceActions : IRefreshable
         var enabled = VersionId is not null;
         BtnOpenFolder.IsEnabled = enabled;
         BtnCopy.IsEnabled = enabled;
+        BtnExportLight.IsEnabled = enabled;
         BtnDelete.IsEnabled = enabled;
     }
 
@@ -72,6 +74,33 @@ public partial class PageBedrockInstanceActions : IRefreshable
         catch (Exception ex)
         {
             HintService.Hint(Lang.Text("Bedrock.Instance.Actions.CopyFailed", ex.Message), HintType.Error);
+        }
+    }
+
+    /// <summary>导出轻量实例清单，等价于新 UI 实例操作页的导出。</summary>
+    private void BtnExportLight_Click(object sender, MouseButtonEventArgs e)
+    {
+        var version = VersionId;
+        if (version is null) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = Lang.Text("Bedrock.InstanceExport.SelectSaveTitle"),
+            Filter = Lang.Text("Bedrock.InstanceExport.ZipFilter"),
+            FileName = $"PCL-Bedrock-Lite-{version}.zip"
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var summary = ModBedrockInstanceExport.Create(dialog.FileName,
+                Lang.Text("Bedrock.InstanceExport.DefaultName", version), version);
+            HintService.Hint(Lang.Text("Bedrock.InstanceExport.Success", dialog.FileName), HintType.Success);
+            ModBase.Log($"[Bedrock] 已导出轻量实例：{dialog.FileName}（附加包 {summary.Addons}，插件 {summary.Plugins}）",
+                ModBase.LogLevel.Normal);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"导出轻量实例失败：{version}", ModBase.LogLevel.Hint);
+            HintService.Hint(Lang.Text("Bedrock.InstanceExport.Failed", ex.Message), HintType.Error);
         }
     }
 

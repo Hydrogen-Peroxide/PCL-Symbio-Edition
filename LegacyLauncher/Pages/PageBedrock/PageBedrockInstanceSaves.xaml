@@ -14,6 +14,12 @@
                         <local:MyButton x:Name="BtnRefresh" Height="35" MinWidth="140" Padding="13,0"
                                         Margin="0,5,20,0"
                                         Text="{DynamicResource Common.Action.Refresh}" />
+                        <local:MyButton x:Name="BtnBackupWorld" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,5,20,0"
+                                        Text="{DynamicResource Bedrock.World.Backup}" />
+                        <local:MyButton x:Name="BtnRestoreBackup" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,5,20,0"
+                                        Text="{DynamicResource Bedrock.World.Restore}" />
                     </WrapPanel>
                     <TextBlock x:Name="LabSavesPath" FontSize="11.5" Opacity="0.5" Margin="0,2,0,12"
                                TextTrimming="CharacterEllipsis" />

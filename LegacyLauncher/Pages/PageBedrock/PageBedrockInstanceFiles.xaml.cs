@@ -186,6 +186,12 @@ public partial class PageBedrockInstanceFiles : IRefreshable
                 if (Directory.Exists(path)) OpenFolder(path);
                 else if (File.Exists(path)) OpenFolder(Path.GetDirectoryName(path) ?? "");
             };
+            // 附加包安装包原来只能打开所在目录；接入导入服务后可直接安装。
+            if (Mode == 0 && File.Exists(path) && ModBedrockAddons.IsAddonFile(path))
+            {
+                var addonFile = path;
+                item.Click += (_, _) => BedrockAddonImportService.Import([addonFile], RefreshData);
+            }
             PanList.Children.Add(item);
         }
     }
