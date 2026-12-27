@@ -2636,17 +2636,19 @@ public static class ModDownload
         var variations = verData["Variations"] as JsonArray;
         if (variations is null || variations.Count == 0) return null;
 
-        // 优先 x64
+        // 优先 x64；部分老版本（如 0.14.3）只有个别架构残留有效数据，
+        // 首选架构的 MetaData 为空时回退到其它架构，而不是直接判定地址解析失败。
         JsonObject? selectedVar = null;
-        foreach (var v in variations)
+        foreach (var candidate in variations.OfType<JsonObject>()
+                     .OrderByDescending(v => (string?)v["Arch"] == "x64"))
         {
-            if (v is JsonObject vo && (string)vo["Arch"] == "x64")
+            var meta = candidate["MetaData"] as JsonArray;
+            if (meta is { Count: > 0 } && !string.IsNullOrEmpty((string?)meta[^1]))
             {
-                selectedVar = vo;
+                selectedVar = candidate;
                 break;
             }
         }
-        selectedVar ??= variations[0] as JsonObject;
         if (selectedVar is null) return null;
 
         var md5 = (string)selectedVar["MD5"];

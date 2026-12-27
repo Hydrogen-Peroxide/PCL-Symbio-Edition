@@ -1520,6 +1520,11 @@ internal sealed class BedrockLaunchSession
         ModBedrockUwp.EditManifest(extractDir, $"Minecraft {versionId}");
         ModBase.Log("[Bedrock] 已改写 AppxManifest.xml 以支持旧版本安装", ModBase.LogLevel.Normal);
 
+        // 切换已下载版本的路径不会经过 InstallBedrockPackage 的依赖检查，
+        // 而 0.15.x 等旧版包要求比本机已装版本更高的 VCLibs，注册与直接安装都会报 0x80073CF3。
+        // 本方法在工作线程同步执行，依赖补齐是异步接口：等待完成后再继续。
+        ModBedrockUwp.EnsureDependenciesAsync(filePath).GetAwaiter().GetResult();
+
         // 补全 .msixvc 增量更新包可能缺失的资源文件
         var splashPath = Path.Combine(extractDir, "MCSplashScreen.png");
         if (!File.Exists(splashPath))
