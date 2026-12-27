@@ -35,6 +35,7 @@
 
     <sys:String x:Key="Bedrock.Account.AutoRefreshed">Xbox account updated</sys:String>
     <sys:String x:Key="Bedrock.Account.Hint">Bedrock uses the Xbox account signed in to Windows</sys:String>
+    <sys:String x:Key="Bedrock.Account.DeviceCode">Code {0} copied. Finish Xbox verification in your browser.</sys:String>
     <sys:String x:Key="Bedrock.Account.InstallXbox">Install now</sys:String>
     <sys:String x:Key="Bedrock.Account.Loading">Loading account…</sys:String>
     <sys:String x:Key="Bedrock.Account.MicrosoftAccount">Microsoft account</sys:String>

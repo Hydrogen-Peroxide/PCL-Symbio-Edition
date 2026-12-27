@@ -23,12 +23,7 @@ public static class ModBedrockGdk
     // 内容密钥（CIK）不写入源码，构建时通过 PCL_BEDROCK_RELEASE_CIK / PCL_BEDROCK_PREVIEW_CIK 注入，
     // 存放于 Secrets，详见 PCL.Core/App/Secrets.cs
 
-    public static bool IsGdkPackage(string filePath)
-    {
-        var ext = Path.GetExtension(filePath);
-        return ext.Equals(".msixvc", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".xvc", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsGdkPackage(string filePath) => BedrockLibraryScanner.IsGdkPackage(filePath);
 
     /// <summary>目录内是否已有可运行的 GDK 版（存在 Minecraft.Windows.exe）。</summary>
     public static bool IsInstalled(string directory)
@@ -36,29 +31,7 @@ public static class ModBedrockGdk
         return FindExecutable(directory) is not null;
     }
 
-    /// <summary>
-    ///     目录是否为 GDK（Windows 桌面）构建。
-    ///     GDK 解包目录带 MicrosoftGame.Config（部分版本带 Installers），可以直接运行主程序；
-    ///     UWP 版同样有 Minecraft.Windows.exe，但只有 AppxMetadata，必须注册成系统包才能启动。
-    ///     只看主程序是否存在会把 UWP 版误判成便携版，所以必须按清单外的文件区分。
-    /// </summary>
-    public static bool IsGdkBuild(string directory)
-    {
-        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return false;
-
-        try
-        {
-            if (FindExecutable(directory) is null) return false;
-            if (Directory.Exists(Path.Combine(directory, "AppxMetadata"))) return false;
-            return File.Exists(Path.Combine(directory, "MicrosoftGame.Config")) ||
-                   File.Exists(Path.Combine(directory, "MicrosoftGame.Config.xml")) ||
-                   Directory.Exists(Path.Combine(directory, "Installers"));
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    public static bool IsGdkBuild(string directory) => BedrockLibraryScanner.IsGdkDirectory(directory);
 
     /// <summary>在解包目录中查找游戏主程序。</summary>
     public static string? FindExecutable(string directory)
@@ -73,6 +46,78 @@ public static class ModBedrockGdk
                 return file;
         }
         catch { }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     收集一次启动需要注入的 DLL。
+    ///     逻辑同时供“直接创建进程”与“包激活后附加”使用，避免两条路径注入集不一致。
+    /// </summary>
+    public static IReadOnlyList<string> GetMods(string gameDirectory, string? versionId,
+        BLoaderXUserBridge.Session? xuserSession)
+    {
+        var loader = ModBedrockLoader.GetLoader(versionId);
+        var mods = new List<string>();
+
+        var useBLoader = loader == ModBedrockLoader.BLoader || xuserSession is not null;
+        if (useBLoader)
+        {
+            var bLoaderPath = ModBedrockBLoader.GetDllPath();
+            if (File.Exists(bLoaderPath))
+            {
+                mods.Add(bLoaderPath);
+            }
+            else if (xuserSession is not null)
+            {
+                throw new FileNotFoundException("基岩版登录会话需要 BLoader.dll，但文件尚未准备完成。", bLoaderPath);
+            }
+            else
+            {
+                ModBase.Log($"[Bedrock] 版本 {versionId} 需要 BLoader，但 BLoader.dll 尚未就绪，本次按原版启动",
+                    ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Loader.BLoader.Missing"));
+            }
+        }
+
+        mods.AddRange(ModBedrockMods.GetPreloadFiles(gameDirectory));
+        return mods;
+    }
+
+    /// <summary>按解包目录查找已经启动的 Minecraft 进程。</summary>
+    public static Process? FindProcessByPath(string gameDirectory, TimeSpan timeout)
+    {
+        var exePath = FindExecutable(gameDirectory);
+        if (exePath is null) return null;
+
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            foreach (var name in new[] { "Minecraft.Windows", "Minecraft.Win10.DX11" })
+            {
+                foreach (var process in Process.GetProcessesByName(name))
+                {
+                    var matched = false;
+                    try
+                    {
+                        matched = string.Equals(process.MainModule?.FileName, exePath,
+                            StringComparison.OrdinalIgnoreCase);
+                        if (matched)
+                            return process;
+                    }
+                    catch
+                    {
+                        // 主模块尚未完全加载时先跳过，下一轮再查。
+                    }
+                    finally
+                    {
+                        // 返回的进程由调用方持有，其余候选先释放。
+                        if (!matched) process.Dispose();
+                    }
+                }
+            }
+
+            Thread.Sleep(50);
+        }
 
         return null;
     }
@@ -113,35 +158,22 @@ public static class ModBedrockGdk
     ///     LeviLamina 通过 lip 给 exe 打补丁后自行加载，这里不再重复注入 mods 目录，否则会重复装载。
     ///     返回游戏进程，供调用方在游戏退出后做清理（例如还原版本隔离）；找不到主程序时返回 null。
     /// </summary>
-    public static Process? Launch(string gameDirectory, string? arguments = null, string? versionId = null)
+    public static Process? Launch(string gameDirectory, string? arguments = null, string? versionId = null,
+        BLoaderXUserBridge.Session? xuserSession = null)
     {
         var exePath = FindExecutable(gameDirectory);
         if (exePath is null) return null;
 
         var workingDirectory = Path.GetDirectoryName(exePath) ?? gameDirectory;
         var loader = ModBedrockLoader.GetLoader(versionId);
-        var mods = new List<string>();
-
-        // BLoader 需要最先进入进程，后续原生 Mod 由它接管装载
-        if (loader == ModBedrockLoader.BLoader)
-        {
-            var bLoaderPath = ModBedrockBLoader.GetDllPath();
-            if (File.Exists(bLoaderPath))
-                mods.Add(bLoaderPath);
-            else
-                ModBase.Log($"[Bedrock] 版本 {versionId} 已选择 BLoader，但 BLoader.dll 尚未就绪，本次按原版启动",
-                    ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Loader.BLoader.Missing"));
-        }
-
-        var preloads = ModBedrockMods.GetPreloadFiles(gameDirectory);
-        mods.AddRange(preloads);
+        var mods = GetMods(gameDirectory, versionId, xuserSession);
 
         if (mods.Count > 0)
             ModBase.Log(
-                $"[Bedrock] 检测到 {mods.Count} 个待注入 DLL（preload {preloads.Length} 个，加载器 {loader}）: {ModBedrockMods.GetPreloadDirectory(gameDirectory)}",
+                $"[Bedrock] 检测到 {mods.Count} 个待注入 DLL（加载器 {loader}）: {ModBedrockMods.GetPreloadDirectory(gameDirectory)}",
                 ModBase.LogLevel.Normal);
 
-        return ModBedrockMods.Launch(exePath, workingDirectory, arguments, mods);
+        return ModBedrockMods.Launch(exePath, workingDirectory, arguments, mods, xuserSession);
     }
 
     /// <summary>结束正在运行的 GDK 版进程（解包前释放文件占用）。</summary>

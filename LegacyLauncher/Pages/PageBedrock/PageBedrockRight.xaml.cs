@@ -978,6 +978,27 @@ public partial class PageBedrockRight
                     // preload 目录内有 DLL 时同样必须裸跑，注册式启动由 explorer 拉起进程，无法注入。
                     var loader = ModBedrockLoader.GetLoader(version);
 
+                    // 启动前按「已选中的基岩版账号」准备会话。内存里的会话只在本次运行有效，
+                    // 重启启动器后会为空，必须用保存的 refresh_token 续期；
+                    // 否则注入链路不会启用，游戏会退回系统登录的 Xbox 账号。
+                    SetLaunchStage(0.14, Lang.Text("Bedrock.Account.Preparing"));
+                    BLoaderXUserBridge.Session? xuserSession;
+                    try
+                    {
+                        xuserSession = ModBedrockAccounts.EnsureActiveSessionAsync().GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        // 明确失败，而不是悄然用系统账号启动——那正是「进游戏还是本机账号」的原因
+                        ModBase.Log(ex, "准备基岩版账号会话失败", ModBase.LogLevel.Hint,
+                            userSummary: Lang.Text("Bedrock.Account.SessionExpired"));
+                        EndLaunchProgress(false, Lang.Text("Bedrock.Status.LaunchFailed"),
+                            Lang.Text("Bedrock.Account.SessionExpired"));
+                        return;
+                    }
+
+                    var useBLoader = loader == ModBedrockLoader.BLoader || xuserSession is not null;
+
                     // LeviLamina 需要按游戏版本通过 lip 安装（会给 Minecraft.Windows.exe 打补丁）
                     if (loader == ModBedrockLoader.LeviLamina)
                     {
@@ -994,8 +1015,8 @@ public partial class PageBedrockRight
                         }
                     }
 
-                    // BLoader 按需释放并校验 DLL；失败时退回原版启动，不阻断游戏
-                    if (loader == ModBedrockLoader.BLoader)
+                    // BLoader 按需释放并校验 DLL；登录会话存在时即使用户选的是原版加载器也必须启用。
+                    if (useBLoader)
                     {
                         SetLaunchStage(0.18, Lang.Text("Bedrock.Loader.BLoader.Preparing"));
                         try
@@ -1012,11 +1033,21 @@ public partial class PageBedrockRight
 
                     var cancelLaunch = false;
                     var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
-                    var register = !hasPreload && loader == ModBedrockLoader.Vanilla;
+                    // 有登录会话时注册式启动拿不到进程句柄（explorer 拉起），无法注入会话，必须裸跑。
+                    var register = !hasPreload && loader == ModBedrockLoader.Vanilla && xuserSession is null;
                     string? registeredAppId = null;
                     var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
-                    if (register && TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId))
+                    var registeredProcess = register
+                        ? TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId)
+                        : null;
+                    if (registeredProcess is not null)
                     {
+                        // 注册式启动的进程按路径轮询获得；对它做延迟附加（登录会话 / DLL 注入）。
+                        var registeredMods = ModBedrockGdk.GetMods(installPath, version, xuserSession);
+                        if (registeredMods.Count > 0)
+                            registeredProcess = ModBedrockMods.AttachToExistingProcess(
+                                registeredProcess, registeredMods, xuserSession);
+
                         SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
                     else if (cancelLaunch)
@@ -1026,7 +1057,7 @@ public partial class PageBedrockRight
                     }
                     else
                     {
-                        process = ModBedrockGdk.Launch(installPath, null, version)
+                        process = ModBedrockGdk.Launch(installPath, null, version, xuserSession)
                                   ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
                         SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                     }
@@ -1135,7 +1166,7 @@ public partial class PageBedrockRight
     ///     直接运行 Minecraft.Windows.exe 没有包身份与商店授权，游戏会按试用版处理并要求解锁完整游戏；
     ///     注册后的包以开发部署身份运行，可直接进入完整游戏。无法注册时返回 false，由调用方退回直接启动。
     /// </summary>
-    private bool TryLaunchGdkRegistered(string extractDir, string? versionId, out bool cancelLaunch, out string? registeredAppId)
+    private Process? TryLaunchGdkRegistered(string extractDir, string? versionId, out bool cancelLaunch, out string? registeredAppId)
     {
         registeredAppId = null;
         cancelLaunch = false;
@@ -1145,14 +1176,14 @@ public partial class PageBedrockRight
             if (!File.Exists(manifestPath))
             {
                 ModBase.Log("[Bedrock] 解包目录内没有 AppxManifest.xml，改用直接启动", ModBase.LogLevel.Hint);
-                return false;
+                return null;
             }
 
             var identityName = ReadManifestIdentity(manifestPath);
             if (string.IsNullOrEmpty(identityName))
             {
                 ModBase.Log("[Bedrock] 无法从清单读取包名，改用直接启动", ModBase.LogLevel.Hint);
-                return false;
+                return null;
             }
 
             // 已按该目录注册过就直接启动，避免每次启动都跑一次耗时的 PowerShell 注册
@@ -1164,10 +1195,10 @@ public partial class PageBedrockRight
                 if (NeedsUnvirtualizedResources(manifestPath))
                 {
                     ModBase.Log("[Bedrock] 该 GDK 清单不支持注册式启动，直接运行主程序", ModBase.LogLevel.Debug);
-                    return false;
+                    return null;
                 }
 
-                if (!BedrockDeveloperModePrompt.CanRegister(out cancelLaunch)) return false;
+                if (!BedrockDeveloperModePrompt.CanRegister(out cancelLaunch)) return null;
 
                 SetLaunchStage(0.35, Lang.Text("Bedrock.Launch.Stage.Register"));
 
@@ -1187,7 +1218,7 @@ public partial class PageBedrockRight
                 {
                     ModBase.Log($"[Bedrock] 注册 GDK 版本失败或未能确认注册位置，改用直接启动: {result.Error}",
                         ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Register.Failed"));
-                    return false;
+                    return null;
                 }
 
                 ModBase.Log($"[Bedrock] 已注册版本 {versionId}，以开发部署身份启动可避免「解锁完整游戏」提示",
@@ -1197,16 +1228,25 @@ public partial class PageBedrockRight
             if (!ModBedrockUwp.LaunchPackage(identityName, out registeredAppId, out _))
             {
                 ModBase.Log("[Bedrock] 已注册但无法通过 AppsFolder 启动，改用直接启动", ModBase.LogLevel.Hint);
-                return false;
+                return null;
+            }
+
+            // 包激活由 explorer 拉起进程，没有句柄；按路径轮询找到实际进程后返回，
+            // 供调用方对它做延迟附加（登录会话 / DLL 注入）。
+            var packageProcess = ModBedrockGdk.FindProcessByPath(extractDir, TimeSpan.FromSeconds(30));
+            if (packageProcess is null)
+            {
+                ModBase.Log("[Bedrock] 包激活后未按路径匹配到进程，继续核对应用标识", ModBase.LogLevel.Hint);
+                return null;
             }
 
             ModBase.Log($"[Bedrock] 正在以注册方式启动 GDK 版本 {versionId}", ModBase.LogLevel.Normal);
-            return true;
+            return packageProcess;
         }
         catch (Exception ex) when (ex is not BedrockAppxDeployment.DeploymentTimeoutException)
         {
             ModBase.Log(ex, "以注册方式启动 GDK 版本失败，改用直接启动", ModBase.LogLevel.Hint);
-            return false;
+            return null;
         }
     }
 

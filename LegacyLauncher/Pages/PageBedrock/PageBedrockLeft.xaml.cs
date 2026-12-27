@@ -28,10 +28,6 @@ public partial class PageBedrockLeft
     private const string XboxAppStoreUri = "ms-windows-store://pdp/?ProductId=9MV0B5HZVK9Z";
     private const string XboxAppStoreWebsite = "https://apps.microsoft.com/detail/9MV0B5HZVK9Z";
 
-    // 登录等待的轮询间隔与总时长：Xbox 登录可能包含二步验证，留足时间
-    private static readonly TimeSpan SignInWatchInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan SignInWatchTimeout = TimeSpan.FromMinutes(5);
-
     private static readonly string[] BedrockPackageFamilies =
     [
         "Microsoft.MinecraftUWP_8wekyb3d8bbwe",
@@ -43,8 +39,8 @@ public partial class PageBedrockLeft
     // 状态行展示「点击复制安装路径」时保存可复制的路径
     private string? _detailCopyPath;
 
-    // 等待 Xbox 登录时的轮询任务；重复点击、手动刷新或离开页面时取消
-    private CancellationTokenSource? _signInWatch;
+    // 设备码登录互斥标记：浏览器验证期间禁止再次发起登录
+    private int _loginRunning;
 
     // 宿主窗口，用于在从 Xbox 应用切回时刷新账号
     private Window? _hostWindow;
@@ -53,6 +49,7 @@ public partial class PageBedrockLeft
     public PageBedrockLeft()
     {
         InitializeComponent();
+        ModBedrockAccounts.AvatarChanged += OnLauncherAvatarChanged;
         // 面板收起后把输入区的缩放与透明度还原（与 Java 版一致）
         PanLaunching.Hidden += (_, _) => RestoreLaunchInput();
         Loaded += PageBedrockLeft_Loaded;
@@ -79,7 +76,7 @@ public partial class PageBedrockLeft
 
     private void PageBedrockLeft_Unloaded(object sender, RoutedEventArgs e)
     {
-        CancelSignInWatch();
+        ModBedrockAccounts.AvatarChanged -= OnLauncherAvatarChanged;
         if (_hostWindow is null) return;
         _hostWindow.Activated -= HostWindow_Activated;
         _hostWindow = null;
@@ -93,10 +90,6 @@ public partial class PageBedrockLeft
         RefreshAccount();
         RefreshStatus();
 
-        // 仍在等待登录时保留等待提示，账号变化后由轮询收尾
-        if (_signInWatch is null) return;
-        BtnSwitchAccount.ToolTip = Lang.Text("Bedrock.Account.Waiting");
-        LabAccountHint.Text = Lang.Text("Bedrock.Account.WaitingSignIn");
     }
 
     private void AttachHostWindow()
@@ -128,6 +121,20 @@ public partial class PageBedrockLeft
     /// </summary>
     private void RefreshAccount()
     {
+        // 启动器里登录并选中的基岩版账号优先：启动时注入游戏的就是它；
+        // 这里若继续显示系统 Xbox 账号，会让人以为切换压根没生效。
+        var launcherAccount = ModBedrockAccounts.Active;
+        if (launcherAccount is not null)
+        {
+            LabAvatar.Text = GetAvatarText(launcherAccount.Gamertag);
+            ApplyLauncherAvatar(launcherAccount);
+            LabGamertag.Text = launcherAccount.Gamertag;
+            LabAccountMail.Text = Lang.Text("Symbio.Account.Xuid", launcherAccount.Xuid);
+            BtnSwitchAccount.ToolTip = Lang.Text("Bedrock.Account.SwitchShort");
+            LabAccountHint.Text = Lang.Text("Bedrock.Account.LauncherSelectedHint");
+            return;
+        }
+
         var account = DetectXboxAccount();
         ApplyAvatar(account?.Gamertag ?? account?.Xuid);
         if (account is null)
@@ -214,6 +221,34 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
             ShapeAvatar.Fill = (System.Windows.Media.Brush)FindResource("ColorBrush3");
             LabAvatar.Visibility = Visibility.Visible;
         }
+    }
+
+    /// <summary>显示启动器保存的 Xbox 头像；取不到时回退到系统头像的首字母显示。</summary>
+    private void ApplyLauncherAvatar(ModBedrockAccounts.Entry entry)
+    {
+        ModBedrockAccounts.QueueAvatar(entry);
+        if (entry.Avatar is not null)
+        {
+            ShapeAvatar.Fill = new System.Windows.Media.ImageBrush(entry.Avatar)
+            {
+                Stretch = System.Windows.Media.Stretch.UniformToFill
+            };
+            LabAvatar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ShapeAvatar.Fill = (System.Windows.Media.Brush)FindResource("ColorBrush3");
+        LabAvatar.Text = GetAvatarText(entry.Gamertag);
+        LabAvatar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>头像下载完成后刷新正在显示的账号。</summary>
+    private void OnLauncherAvatarChanged(ModBedrockAccounts.Entry entry)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (IsLoaded && ModBedrockAccounts.IsActive(entry)) RefreshAccount();
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>
@@ -562,52 +597,28 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
     #endregion
     private void RefreshAccount_Click(object sender, EventArgs e)
     {
-        CancelSignInWatch();
         RefreshAccount();
         RefreshStatus();
     }
 
     private void BtnSwitchAccount_Click(object sender, ModBase.RouteEventArgs e)
     {
-        // 已保存多个基岩版账号时优先弹切换列表（与新 UI 账号面板一致）；
-        // 没有保存账号或只有一个时维持原行为：打开 Xbox 应用并等待登录。
-        var saved = ModBedrockAccounts.All.ToList();
-        if (saved.Count > 1 || (saved.Count == 1 && ModBedrockAccounts.Active is not null &&
-                                saved.Any(x => x.Xuid != ModBedrockAccounts.Active?.Xuid)))
-        {
-            ShowSavedAccountSwitcher(saved);
-            return;
-        }
-        if (saved.Count == 1 && ModBedrockAccounts.Active is null)
-        {
-            // 只有一个已保存账号且尚未激活：直接切换过去，不再打开 Xbox 应用。
-            ActivateSavedAccount(saved[0]);
-            return;
-        }
-
-        // 打开应用前先记下当前账号，避免 Xbox 应用瞬间完成登录时被当成“没有变化”
-        var baseline = AccountSignature(DetectXboxAccount());
-
-        if (!OpenXboxApp())
-        {
-            // 未安装 Xbox 应用时不能再交给 explorer，否则它会把“文档”文件夹打开，看起来像跳转到了文档
-            LabAccountHint.Text = Lang.Text("Bedrock.Account.XboxNotInstalledHint");
-            PromptInstallXboxApp();
-            return;
-        }
-
-        BeginSignInWatch(baseline);
+        // 账号由启动器接管：弹已保存账号列表（含移除），「登录新账号」走设备码直登，
+        // 不再依赖 Xbox 应用与系统注册表登录——那是「进游戏还是本机账号」的根源。
+        ShowSavedAccountSwitcher();
     }
 
     /// <summary>弹出已保存基岩版账号的选择列表，并切换到所选账号。</summary>
-    private void ShowSavedAccountSwitcher(List<ModBedrockAccounts.Entry> saved)
+    private void ShowSavedAccountSwitcher()
     {
+        var saved = ModBedrockAccounts.All.ToList();
         var options = saved.Select((entry, index) => (IMyRadio)new MyListItem
         {
-            Title = entry.Gamertag ?? entry.Xuid,
-            Info = entry.Xuid,
+            Title = entry.Gamertag,
+            Info = Lang.Text("Symbio.Account.Xuid", entry.Xuid),
             SvgIcon = "lucide/user",
             Type = MyListItem.CheckType.RadioBox,
+            Checked = ModBedrockAccounts.IsActive(entry),
             Tag = index
         }).ToList();
         options.Add(new MyListItem
@@ -625,20 +636,72 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
 
         if (selected.Value < 0 || selected.Value >= saved.Count)
         {
-            // 选了「登录新账号」：走原有 Xbox 应用登录流程。
-            var baseline = AccountSignature(DetectXboxAccount());
-            if (OpenXboxApp()) BeginSignInWatch(baseline);
-            else PromptInstallXboxApp();
+            // 选了「登录新账号」：设备码直登，浏览器完成验证后自动保存并激活。
+            StartDeviceCodeLogin();
             return;
         }
 
         ActivateSavedAccount(saved[selected.Value]);
     }
 
+    /// <summary>设备码登录：复制验证码并打开验证页面，完成后自动写入账号列表。</summary>
+    private void StartDeviceCodeLogin()
+    {
+        // 设备码流程要等浏览器验证；并发调用会互相覆盖账号，按新 UI 的方式加互斥。
+        if (Interlocked.Exchange(ref _loginRunning, 1) == 1)
+        {
+            HintService.Hint(Lang.Text("Bedrock.Account.Waiting"), HintType.Info);
+            return;
+        }
+
+        BtnSwitchAccount.IsEnabled = false;
+        LabAccountHint.Text = Lang.Text("Bedrock.Account.WaitingSignIn");
+        ModBase.RunInNewThread(() =>
+        {
+            try
+            {
+                var result = BLoaderXUserLogin.LoginAsync((code, url) =>
+                {
+                    ModBase.ClipboardSet(code);
+                    ModBase.OpenWebsite(url);
+                    ModBase.RunInUi(() =>
+                        LabAccountHint.Text = Lang.Text("Bedrock.Account.DeviceCode", code));
+                }).GetAwaiter().GetResult();
+
+                var account = ModBedrockAccounts.SaveLogin(result);
+                ModBedrockAccounts.QueueAvatar(account, result.Session, refresh: true);
+                if (string.IsNullOrWhiteSpace(result.RefreshToken))
+                    ModBase.Log("[Bedrock] 本次登录未取得 refresh_token，账号将按票据有效期缓存，过期后需重新登录",
+                        ModBase.LogLevel.Debug);
+
+                ModBase.RunInUi(() =>
+                {
+                    HintService.Hint(Lang.Text("Bedrock.Account.Switched", result.Session.XblGamertag), HintType.Success);
+                    RefreshAccount();
+                    RefreshStatus();
+                });
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log(ex, "基岩版 Xbox 登录失败", ModBase.LogLevel.Hint,
+                    userSummary: $"基岩版 Xbox 登录失败：{ex.Message}");
+                ModBase.RunInUi(() =>
+                {
+                    HintService.Hint(Lang.Text("Symbio.Account.SwitchFailed", ex.Message), HintType.Error);
+                    RefreshAccount();
+                });
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _loginRunning, 0);
+                ModBase.RunInUi(() => BtnSwitchAccount.IsEnabled = true);
+            }
+        }, "Bedrock Xbox Login");
+    }
+
     /// <summary>切换到已保存的账号：写回活动标记并刷新显示；会话在下次启动时由模块自动续期。</summary>
     private void ActivateSavedAccount(ModBedrockAccounts.Entry entry)
     {
-        BtnSwitchAccount.IsEnabled = false;
         LabAccountHint.Text = Lang.Text("Bedrock.Account.Switching", entry.Gamertag ?? entry.Xuid);
         _ = Task.Run(async () =>
         {
@@ -654,7 +717,6 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
 
             ModBase.RunInUi(() =>
             {
-                BtnSwitchAccount.IsEnabled = true;
                 if (error is not null)
                 {
                     ModBase.Log(error, "切换基岩版账号失败", ModBase.LogLevel.Hint);
@@ -699,80 +761,6 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
             return false;
         }
     }
-
-    /// <summary>
-    ///     调起 Xbox 应用后开始等待登录：轮询注册表，检测到账号变化立即刷新页面。
-    /// </summary>
-    private void BeginSignInWatch(string baseline)
-    {
-        CancelSignInWatch();
-
-        var cts = new CancellationTokenSource();
-        _signInWatch = cts;
-
-        BtnSwitchAccount.ToolTip = Lang.Text("Bedrock.Account.Waiting");
-        LabAccountHint.Text = Lang.Text("Bedrock.Account.WaitingSignIn");
-        ModBase.Log("[Bedrock] 已打开 Xbox 应用，开始等待账号变化");
-
-        _ = WatchSignInAsync(baseline, cts);
-    }
-
-    private void CancelSignInWatch()
-    {
-        var watch = _signInWatch;
-        if (watch is null) return;
-        _signInWatch = null;
-        watch.Cancel();
-    }
-
-    /// <summary>
-    ///     轮询 Xbox 账号信息，发生变化时自动刷新；超时或离开页面则恢复普通提示。
-    /// </summary>
-    private async Task WatchSignInAsync(string baseline, CancellationTokenSource cts)
-    {
-        var token = cts.Token;
-        try
-        {
-            var stopwatch = Stopwatch.StartNew();
-            while (!token.IsCancellationRequested && stopwatch.Elapsed < SignInWatchTimeout)
-            {
-                await Task.Delay(SignInWatchInterval, token).ConfigureAwait(false);
-
-                if (AccountSignature(DetectXboxAccount(false)) == baseline) continue;
-
-                ModBase.Log("[Bedrock] 检测到 Xbox 账号变化，自动刷新账号信息");
-                ModBase.RunInUi(() =>
-                {
-                    if (!ReferenceEquals(_signInWatch, cts)) return;
-                    CancelSignInWatch();
-                    RefreshAccount();
-                    HintService.Hint(Lang.Text("Bedrock.Account.AutoRefreshed"), HintType.Success);
-                });
-                return;
-            }
-
-            if (token.IsCancellationRequested) return;
-
-            ModBase.Log("[Bedrock] 等待 Xbox 登录超时，恢复普通提示", ModBase.LogLevel.Normal);
-            ModBase.RunInUi(() =>
-            {
-                if (!ReferenceEquals(_signInWatch, cts)) return;
-                CancelSignInWatch();
-                RefreshAccount();
-            });
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            ModBase.Log($"[Bedrock] 等待 Xbox 登录失败：{ex.Message}", ModBase.LogLevel.Debug);
-        }
-    }
-
-    /// <summary>判断账号是否变化的特征值，不包含令牌等敏感内容。</summary>
-    private static string AccountSignature(XboxAccountInfo? account) =>
-        account is null ? "" : $"{account.Source}|{account.Gamertag}|{account.Mail}|{account.Xuid}";
 
     /// <summary>
     ///     读取当前用户已注册的 Xbox 应用 AUMID，未安装时返回 null。
