@@ -48,6 +48,9 @@
     <sys:String x:Key="Bedrock.Account.SignInHint">请先登录 Microsoft 账号</sys:String>
     <sys:String x:Key="Bedrock.Account.SwitchShort">切换账号</sys:String>
     <sys:String x:Key="Bedrock.Account.Switch">切换 Xbox 账号</sys:String>
+    <sys:String x:Key="Bedrock.Account.Switching">正在切换到账号「{0}」…</sys:String>
+    <sys:String x:Key="Bedrock.Account.Switched">已切换到账号「{0}」</sys:String>
+    <sys:String x:Key="Bedrock.Account.SwitchFailed">切换基岩版账号失败：{0}</sys:String>
     <sys:String x:Key="Bedrock.Account.SwitchHint">在 Xbox 应用中退出并登录其他账号，完成后会自动刷新；重新进入游戏即可切换</sys:String>
     <sys:String x:Key="Bedrock.Account.Waiting">等待登录…</sys:String>
     <sys:String x:Key="Bedrock.Account.WaitingSignIn">已打开 Xbox 应用，请在应用中完成登录，完成后会自动刷新</sys:String>

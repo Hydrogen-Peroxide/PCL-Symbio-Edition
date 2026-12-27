@@ -569,6 +569,22 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
 
     private void BtnSwitchAccount_Click(object sender, ModBase.RouteEventArgs e)
     {
+        // 已保存多个基岩版账号时优先弹切换列表（与新 UI 账号面板一致）；
+        // 没有保存账号或只有一个时维持原行为：打开 Xbox 应用并等待登录。
+        var saved = ModBedrockAccounts.All.ToList();
+        if (saved.Count > 1 || (saved.Count == 1 && ModBedrockAccounts.Active is not null &&
+                                saved.Any(x => x.Xuid != ModBedrockAccounts.Active?.Xuid)))
+        {
+            ShowSavedAccountSwitcher(saved);
+            return;
+        }
+        if (saved.Count == 1 && ModBedrockAccounts.Active is null)
+        {
+            // 只有一个已保存账号且尚未激活：直接切换过去，不再打开 Xbox 应用。
+            ActivateSavedAccount(saved[0]);
+            return;
+        }
+
         // 打开应用前先记下当前账号，避免 Xbox 应用瞬间完成登录时被当成“没有变化”
         var baseline = AccountSignature(DetectXboxAccount());
 
@@ -581,6 +597,76 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
         }
 
         BeginSignInWatch(baseline);
+    }
+
+    /// <summary>弹出已保存基岩版账号的选择列表，并切换到所选账号。</summary>
+    private void ShowSavedAccountSwitcher(List<ModBedrockAccounts.Entry> saved)
+    {
+        var options = saved.Select((entry, index) => (IMyRadio)new MyListItem
+        {
+            Title = entry.Gamertag ?? entry.Xuid,
+            Info = entry.Xuid,
+            SvgIcon = "lucide/user",
+            Type = MyListItem.CheckType.RadioBox,
+            Tag = index
+        }).ToList();
+        options.Add(new MyListItem
+        {
+            Title = Lang.Text("Bedrock.Account.SignIn"),
+            Info = Lang.Text("Bedrock.Account.SignInHint"),
+            SvgIcon = "lucide/user-plus",
+            Type = MyListItem.CheckType.RadioBox,
+            Tag = -1
+        });
+
+        var selected = ModMain.MyMsgBoxSelect(options, Lang.Text("Bedrock.Account.Switch"),
+            button1: Lang.Text("Common.Action.Confirm"), button2: Lang.Text("Common.Action.Cancel"));
+        if (selected is null) return;
+
+        if (selected.Value < 0 || selected.Value >= saved.Count)
+        {
+            // 选了「登录新账号」：走原有 Xbox 应用登录流程。
+            var baseline = AccountSignature(DetectXboxAccount());
+            if (OpenXboxApp()) BeginSignInWatch(baseline);
+            else PromptInstallXboxApp();
+            return;
+        }
+
+        ActivateSavedAccount(saved[selected.Value]);
+    }
+
+    /// <summary>切换到已保存的账号：写回活动标记并刷新显示；会话在下次启动时由模块自动续期。</summary>
+    private void ActivateSavedAccount(ModBedrockAccounts.Entry entry)
+    {
+        BtnSwitchAccount.IsEnabled = false;
+        LabAccountHint.Text = Lang.Text("Bedrock.Account.Switching", entry.Gamertag ?? entry.Xuid);
+        _ = Task.Run(async () =>
+        {
+            Exception? error = null;
+            try
+            {
+                await ModBedrockAccounts.SetActiveAsync(entry.Xuid).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+
+            ModBase.RunInUi(() =>
+            {
+                BtnSwitchAccount.IsEnabled = true;
+                if (error is not null)
+                {
+                    ModBase.Log(error, "切换基岩版账号失败", ModBase.LogLevel.Hint);
+                    HintService.Hint(Lang.Text("Bedrock.Account.SwitchFailed", error.Message), HintType.Error);
+                    return;
+                }
+
+                HintService.Hint(Lang.Text("Bedrock.Account.Switched", entry.Gamertag ?? entry.Xuid), HintType.Success);
+                RefreshAccount();
+                RefreshStatus();
+            });
+        });
     }
 
     /// <summary>

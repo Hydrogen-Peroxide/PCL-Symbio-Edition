@@ -48,6 +48,9 @@
     <sys:String x:Key="Bedrock.Account.SignInHint">Please sign in to a Microsoft account first</sys:String>
     <sys:String x:Key="Bedrock.Account.SwitchShort">Switch</sys:String>
     <sys:String x:Key="Bedrock.Account.Switch">Switch Xbox account</sys:String>
+    <sys:String x:Key="Bedrock.Account.Switching">Switching to account "{0}"…</sys:String>
+    <sys:String x:Key="Bedrock.Account.Switched">Switched to account "{0}"</sys:String>
+    <sys:String x:Key="Bedrock.Account.SwitchFailed">Failed to switch Bedrock account: {0}</sys:String>
     <sys:String x:Key="Bedrock.Account.SwitchHint">Sign out and sign in with another account in the Xbox app — this page will refresh automatically; re-enter the game to switch</sys:String>
     <sys:String x:Key="Bedrock.Account.Waiting">Waiting for sign-in…</sys:String>
     <sys:String x:Key="Bedrock.Account.WaitingSignIn">The Xbox app is open. Complete the sign-in there and this page will refresh automatically.</sys:String>
