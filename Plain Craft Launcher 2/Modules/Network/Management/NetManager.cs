@@ -57,7 +57,7 @@ public sealed class NetManager
             Tasks.Remove(task);
             Tasks.Add(task);
             foreach (var file in task.files)
-                Files[file.LocalPath] = file;
+                Files.TryAdd(file.LocalPath, file);
         }
     }
 
@@ -65,9 +65,17 @@ public sealed class NetManager
     {
         lock (LockFiles)
         {
-            Tasks.Remove(task);
+            if (!Tasks.Remove(task)) return;
             foreach (var file in task.files)
-                Files.Remove(file.LocalPath);
+            {
+                if (Files.TryGetValue(file.LocalPath, out var current) && ReferenceEquals(file, current))
+                    Files.Remove(file.LocalPath);
+            }
+
+            // 同一路径可能仍由其他加载器使用，取消排队任务不能让活动下载从统计中消失。
+            foreach (var active in Tasks)
+                foreach (var file in active.files)
+                    Files.TryAdd(file.LocalPath, file);
         }
     }
 }

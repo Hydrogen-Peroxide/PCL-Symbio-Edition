@@ -15,7 +15,7 @@ public static class FileDownloader
         string customUserAgent = "", CancellationToken cancellationToken = default,
         bool enableParallelChunks = true, DownloadFile? trackedFile = null)
     {
-        await DownloadCoreAsync([url], localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
+        await DownloadAsync([url], localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
             enableParallelChunks, trackedFile).ConfigureAwait(false);
     }
 
@@ -23,6 +23,7 @@ public static class FileDownloader
         string customUserAgent = "", CancellationToken cancellationToken = default,
         bool enableParallelChunks = true, DownloadFile? trackedFile = null)
     {
+        using var lease = await DownloadPathLock.AcquireAsync(localPath, cancellationToken).ConfigureAwait(false);
         await DownloadCoreAsync(urls, localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
             enableParallelChunks, trackedFile).ConfigureAwait(false);
     }
@@ -39,24 +40,54 @@ public static class FileDownloader
         DownloadAsync(urls, localPath, useBrowserUserAgent, customUserAgent).GetAwaiter().GetResult();
     }
 
-    internal static Task DownloadForLoaderAsync(DownloadFile file, CancellationToken token, bool enableParallelChunks) =>
-        DownloadCoreAsync(file.Urls, file.LocalPath, file.UseBrowserUserAgent, file.CustomUserAgent,
-            token, enableParallelChunks, file, checkExisting: true);
+    internal static async Task DownloadForLoaderAsync(DownloadFile file, CancellationToken token,
+        bool enableParallelChunks, bool willRetry = false)
+    {
+        var path = file.LocalPath;
+        // 两个加载器可能共享同一文件对象，排队和取消等待都不能改写当前下载的进度。
+        using var lease = await DownloadPathLock.AcquireAsync(path, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            // 前一个任务可能已写入可复用文件，校验通过时保留已完成的进度。
+            file.IsCopy = file.Check is { canUseExistsFile: true } checker && checker.Check(path) is null;
+            token.ThrowIfCancellationRequested();
+            if (!file.IsCopy)
+            {
+                file.State = NetState.Connecting;
+                await DownloadCoreAsync(file.Urls, path, file.UseBrowserUserAgent, file.CustomUserAgent,
+                    token, enableParallelChunks, file).ConfigureAwait(false);
+            }
+
+            try
+            {
+                file.TotalSize = new FileInfo(path).Length;
+            }
+            catch (IOException)
+            {
+                file.TotalSize = -1;
+            }
+            file.IsUnknownSize = file.TotalSize < 0;
+            file.DownloadedBytes = Math.Max(0, file.TotalSize);
+            file.State = NetState.Finished;
+        }
+        catch (Exception ex)
+        {
+            file.State = willRetry && ex is not OperationCanceledException
+                ? NetState.WaitingToDownload : NetState.Interrupted;
+            throw;
+        }
+        finally
+        {
+            file.Speed = 0;
+            file.ActiveThreads = 0;
+        }
+    }
 
     private static async Task DownloadCoreAsync(IEnumerable<string> urls, string localPath, bool useBrowserUserAgent,
-        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile,
-        bool checkExisting = false)
+        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
     {
-        using var lease = await DownloadPathLock.AcquireAsync(localPath, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        // 等待期间其他实例可能已完成同一文件；须按本次任务的校验规则决定能否复用。
-        if (checkExisting && trackedFile?.Check is { canUseExistsFile: true } checker && checker.Check(localPath) is null)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            trackedFile.IsCopy = true;
-            return;
-        }
-
         var urlList = urls.Select(url => RequestSigning.SecretCdnSign(url.Trim())).Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct().ToList();
         if (urlList.Count == 0)

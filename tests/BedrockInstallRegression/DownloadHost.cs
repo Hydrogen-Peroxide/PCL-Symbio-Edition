@@ -1,15 +1,30 @@
 using System.Net;
 using System.Net.Http.Headers;
 
-namespace PCL.Network.Loaders
+namespace PCL
 {
-    public sealed class LoaderDownload;
+    public static class ModLoader
+    {
+        public abstract class LoaderBase
+        {
+            protected readonly object lockState = new();
+            public string name = "";
+            public int Uuid => 1;
+            public Exception? Error { get; set; }
+            public ModBase.LoadState State { get; set; }
+            public abstract double Progress { get; set; }
+            public abstract void Start(object? input = null, bool isForceRestart = false);
+            public abstract void Abort();
+            protected void RaisePreviewFinish() { }
+        }
+    }
 }
 
 namespace PCL.Network
 {
     internal static class ModNet
     {
+        public static NetManager NetManager { get; } = new();
         public const string netDownloadEnd = ".PCLDownloading";
         public static int NetTaskThreadLimit = 8;
         public static long NetTaskSpeedLimitHigh => -1;
