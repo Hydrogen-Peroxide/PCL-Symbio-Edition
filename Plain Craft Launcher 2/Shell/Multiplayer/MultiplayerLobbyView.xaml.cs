@@ -9,12 +9,18 @@ public partial class MultiplayerLobbyView
     private readonly PaperConnectWorkspaceView bedrockView;
     private FrameworkElement? activeEditionView;
 
-    public MultiplayerLobbyView(bool initialBedrock)
+    internal MultiplayerLobbyView()
     {
         InitializeComponent();
         javaView = new LanWorkspaceView();
         bedrockView = new PaperConnectWorkspaceView();
-        SelectEdition(initialBedrock);
+    }
+
+    public MultiplayerLobbyView(bool initialBedrock) : this() => SelectEdition(initialBedrock);
+
+    internal void EnsureInitialEdition(bool bedrock)
+    {
+        if (activeEditionView is null) SelectEdition(bedrock);
     }
 
     internal static (FrameworkElement View, Action<bool> SelectEdition) CreateForLegacy(bool initialBedrock)

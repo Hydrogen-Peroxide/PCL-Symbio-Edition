@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using PCLLF.Wpf.Motion;
 using System.Windows.Threading;
 using static PCL.ModLoader;
 
@@ -24,6 +25,10 @@ public class WorkspacePage : AdornerDecorator
     public event Action? PageEnter;
     public event Action? PageExit;
 
+    // 进场期间以整页位图代替真实控件树合成，落位后立即切回。捕捉失败只影响该次动画。
+    private Image? entranceBitmap;
+    private FrameworkElement? entranceSource;
+
     public WorkspacePage() => lifecycle = new(() => pageLoader?.State, Render, Schedule, Cancel);
 
     private void Cancel()
@@ -31,6 +36,7 @@ public class WorkspacePage : AdornerDecorator
         transition++;
         timer?.Stop();
         timer = null;
+        EndEntranceBitmap();
     }
 
     private void Schedule(int ms, Action completed)
@@ -173,6 +179,8 @@ public class WorkspacePage : AdornerDecorator
 
     private void TriggerEnterAnimation(params FrameworkElement[] elements)
     {
+        foreach (var element in elements.OfType<StackPanel>()) (element as SettingsGroupPanel ?? FindGroupPanel(element))?.Regroup();
+        BeginEntranceBitmap(elements);
         var animated = new List<UIElement>();
         foreach (var element in elements)
         {
@@ -197,6 +205,69 @@ public class WorkspacePage : AdornerDecorator
         SymbioMotion.Stagger(animated);
         var finish = (int)Math.Ceiling(SymbioMotion.StaggerDuration(animated.Count).TotalMilliseconds);
         Schedule(finish, lifecycle.Entered);
+        // 位图在卡片落位后撤掉；进场被打断时由 ShowSections/Cancel 兜底。
+        Schedule(finish + 80, EndEntranceBitmap);
+    }
+
+    private static SettingsGroupPanel? FindGroupPanel(System.Windows.DependencyObject root)
+    {
+        var queue = new Queue<System.Windows.DependencyObject>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+            if (node is SettingsGroupPanel panel) return panel;
+            var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++) queue.Enqueue(System.Windows.Media.VisualTreeHelper.GetChild(node, i));
+        }
+        return null;
+    }
+
+    private void BeginEntranceBitmap(FrameworkElement[] elements)
+    {
+        EndEntranceBitmap();
+        if (!MotionPreferences.AllowsAnimation) return;
+        var target = elements.OfType<FrameworkElement>().FirstOrDefault(e => e?.Visibility == Visibility.Visible)
+            ?? Child as FrameworkElement;
+        if (target is not { IsLoaded: true } || target.ActualWidth < 40 || target.ActualHeight < 40) return;
+        if (target is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 40 }) return; // 长页首屏外的内容无法一次捕捉
+        try
+        {
+            double dpi = VisualTreeHelper.GetDpi(target).DpiScaleX;
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)Math.Ceiling(target.ActualWidth * dpi), (int)Math.Ceiling(target.ActualHeight * dpi),
+                96 * dpi, 96 * dpi, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(target);
+            bitmap.Freeze();
+            var image = new Image { Source = bitmap, Stretch = Stretch.None };
+            entranceSource = target;
+            entranceBitmap = image;
+            target.Opacity = 0;
+            target.IsHitTestVisible = false;
+            Child = image;
+            SymbioMotion.EnterPage(image, 9, .99, SymbioMotion.PageEntrance, cache: true);
+        }
+        catch
+        {
+            // 捕捉失败不影响切页，只放弃这一次位图进场。
+            EndEntranceBitmap();
+        }
+    }
+
+    private void EndEntranceBitmap()
+    {
+        if (entranceBitmap is null) return;
+        var image = entranceBitmap;
+        entranceBitmap = null;
+        var source = entranceSource;
+        entranceSource = null;
+        SymbioMotion.Reset(image);
+        if (ReferenceEquals(Child, image)) Child = source;
+        if (source is not null)
+        {
+            source.Opacity = 1;
+            source.IsHitTestVisible = true;
+        }
     }
 
     // 退出动画：the whole page drifts up a little, shrinks and fades on a quick spring (LF page exit)
@@ -243,7 +314,8 @@ public class WorkspacePage : AdornerDecorator
         visible &= element.Visibility != Visibility.Collapsed;
         if (!includeCollapsed && !visible) return;
 
-        if (element is WorkspaceCard or SymbioNotice or ProminentAction or TextBlock or SymbioButton or ShellStylePicker)
+        if (element is WorkspaceCard or SettingsCard or SettingsExpander or SymbioNotice or ProminentAction
+            or TextBlock or SymbioButton or ShellStylePicker)
         {
             if (!disabledPageAnimControls.Contains(element)) visit(element, visible);
         }

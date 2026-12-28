@@ -269,6 +269,8 @@ public partial class DownloadNavigation : IRefreshable
         return page;
     }
 
+    internal JavaInstallView PrepareJavaInstaller() => javaInstaller ??= new JavaInstallView();
+
     public object PageGet(FormMain.PageSubType id)
     {
         if (id == default)
@@ -277,7 +279,9 @@ public partial class DownloadNavigation : IRefreshable
         {
             case FormMain.PageSubType.DownloadInstall:
             {
-                return javaInstaller ??= new JavaInstallView();
+                var page = PrepareJavaInstaller();
+                page.EnsureLoaderInitialized();
+                return page;
             }
             case FormMain.PageSubType.DownloadMod:
             {

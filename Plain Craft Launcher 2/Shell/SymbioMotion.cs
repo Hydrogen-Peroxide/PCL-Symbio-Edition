@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using PCLLF.Wpf.Motion;
+using PCLLF.Wpf.Glass;
 
 namespace PCL;
 
@@ -33,6 +34,13 @@ internal static class SymbioMotion
     {
         var state = States.GetValue(element, e => new DepthState(e));
         state.Run(rise, fromScale, true, spring ?? Depth, completed);
+    }
+
+    internal static void EnterPage(FrameworkElement element, double rise, double scale, SpringParameters spring,
+        bool cache = false)
+    {
+        var state = States.GetValue(element, e => new DepthState(e));
+        state.Run(rise, scale, true, spring, null, page: true, cache: cache);
     }
 
     /// <summary>Plays a depth exit; the element ends transparent and the callback runs once it is gone.</summary>
@@ -280,8 +288,17 @@ internal static class SymbioMotion
         input.LostMouseCapture += (_, _) => { if (held) Release(); };
     }
 
-    /// <summary>Cascades the items in with LF's staggered entrance (scale 96 %, rise 14 DIP, 30 ms apart).</summary>
-    public static void Stagger(IEnumerable<UIElement> items) => StaggeredEntrance.Play(items);
+    public static void Stagger(IEnumerable<UIElement> items) =>
+        StaggeredEntrance.Play(items, new Vector(0, StaggeredEntrance.Rise), CacheCard);
+
+    private static bool CacheCard(UIElement item)
+    {
+        // 超长卡片只露出一小部分时，缓存整张卡片反而会浪费显存。
+        if (item is not (WorkspaceCard or SettingsCard or SettingsExpander)) return false;
+        var size = item.RenderSize;
+        return size.Width > 0 && size.Height > 0 && Window.GetWindow(item) is { } window &&
+               size.Width <= window.ActualWidth && size.Height <= window.ActualHeight;
+    }
 
     /// <summary>Total time a stagger of <paramref name="count" /> items needs to finish.</summary>
     public static TimeSpan StaggerDuration(int count)
@@ -299,12 +316,14 @@ internal static class SymbioMotion
         private readonly TranslateTransform _offset = new();
         private readonly TransformGroup _group = new();
         private Transform? _restingTransform;
+        private BitmapCache? _cache;
         private Point _restingOrigin;
         private int _generation;
 
         public DepthState(FrameworkElement element) => _element = element;
 
-        public void Run(double distance, double scale, bool entering, SpringParameters spring, Action? completed)
+        public void Run(double distance, double scale, bool entering, SpringParameters spring, Action? completed,
+            bool page = false, bool cache = false)
         {
             var generation = ++_generation;
             if (!ReferenceEquals(_element.RenderTransform, _group))
@@ -318,6 +337,12 @@ internal static class SymbioMotion
                 _element.RenderTransformOrigin = new Point(.5, .5);
                 _element.RenderTransform = _group;
             }
+
+            if (page && (_restingTransform is null || _restingTransform.IsFrozen && _restingTransform.Value.IsIdentity))
+                GlassSurface.PinBackdrop(_element, _group);
+            if (cache && MotionPreferences.AllowsAnimation && _element.CacheMode is null &&
+                _element.ReadLocalValue(UIElement.CacheModeProperty) == DependencyProperty.UnsetValue)
+                _element.CacheMode = _cache = new BitmapCache();
 
             // 起始姿态必须每次都重置：之前只在"首次挂上 TransformGroup"时设置，
             // 若上一次进场被后续切换打断、Settled 没跑完，元素就停在终态附近，
@@ -337,8 +362,12 @@ internal static class SymbioMotion
                 completed?.Invoke();
             }
 
+            // 位移的单位是 DIP，原有万分之一的误差用于透明度。页面移动到百分之一 DIP 内就可落到终点。
+            var travel = page
+                ? new SpringParameters(spring.ResponseSeconds, spring.DampingRatio, .01, .15)
+                : spring;
             Spring(_element, "depthY", () => _offset.Y, v => _offset.Y = v,
-                entering ? 0 : distance, spring, completed: Settled);
+                entering ? 0 : distance, travel, completed: Settled);
             Spring(_element, "depthScale", () => _scale.ScaleX, v => _scale.ScaleX = _scale.ScaleY = v,
                 entering ? 1 : scale, spring, completed: Settled);
             Spring(_element, "depthOpacity", () => _element.Opacity, v => _element.Opacity = Math.Clamp(v, 0, 1),
@@ -361,6 +390,9 @@ internal static class SymbioMotion
 
         private void RestoreTransform()
         {
+            if (_cache is not null && ReferenceEquals(_element.ReadLocalValue(UIElement.CacheModeProperty), _cache))
+                _element.ClearValue(UIElement.CacheModeProperty);
+            _cache = null;
             if (!ReferenceEquals(_element.RenderTransform, _group)) return;
             _element.RenderTransform = _restingTransform;
             _element.RenderTransformOrigin = _restingOrigin;

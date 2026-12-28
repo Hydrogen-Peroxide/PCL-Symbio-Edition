@@ -30,14 +30,17 @@ public partial class SkinLibraryView
     public SkinLibraryView()
     {
         InitializeComponent();
+        PanBack.ScrollChanged += ViewerCurrent.UpdateWalking;
         // 模型是按皮肤单独记录的，选中皮肤时再读，这里先按经典模型显示账号皮肤
         UpdateModelSelection(false);
         Loaded += (_, _) =>
         {
             Reload();
             if (!MotionPreferences.AllowsAnimation) return;
-            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-                SymbioMotion.EnterDepth(PanBack, 12, .985, SymbioMotion.Pop)));
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (IsLoaded) SymbioMotion.EnterPage(PanBack, 12, .985, SymbioMotion.Pop, cache: true);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
         };
     }
 

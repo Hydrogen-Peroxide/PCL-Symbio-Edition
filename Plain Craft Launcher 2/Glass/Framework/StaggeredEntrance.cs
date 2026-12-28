@@ -30,9 +30,12 @@ public static class StaggeredEntrance {
     /// <summary>True while any entrance is still playing.</summary>
     public static bool IsPlaying => Active.Count > 0;
 
+    internal static bool PinsBackdrop(UIElement element) =>
+        IsPlaying && ByElement.TryGetValue(element, out var entry) && entry.PinsBackdrop;
+
     public static void Play(IEnumerable<UIElement> items) => Play(items, new Vector(0, Rise));
 
-    internal static void Play(IEnumerable<UIElement> items, Vector offset) {
+    internal static void Play(IEnumerable<UIElement> items, Vector offset, Predicate<UIElement>? cacheItem = null) {
         if (!MotionPreferences.AllowsAnimation) return;
         int index = 0;
         foreach (UIElement item in items) {
@@ -40,7 +43,7 @@ public static class StaggeredEntrance {
             if (ByElement.Remove(item, out Entry? previous)) { previous.Restore(); Active.Remove(previous); }
             if (ScrollViewport.IsOutside(item)) continue;
             // Long lists only stagger the first screenful; later items enter with the last step.
-            var entry = new Entry(item, Step.TotalSeconds * Math.Min(index, MaxSteps), offset);
+            var entry = new Entry(item, Step.TotalSeconds * Math.Min(index, MaxSteps), offset, cacheItem?.Invoke(item) == true);
             Active.Add(entry); ByElement[item] = entry;
             index++;
         }
@@ -94,31 +97,40 @@ public static class StaggeredEntrance {
     }
 
     private sealed class Entry {
+        private readonly BitmapCache? _cache;
         private readonly object _localOpacity;
         private readonly double _targetOpacity;
-        private readonly Transform _transform;
+        private readonly Transform? _transform;
         private readonly Point _origin;
         private readonly TransformGroup _group = new();
-        private readonly ScaleTransform _scale = new(StartScale, StartScale);
-        private readonly TranslateTransform _translation;
+        private readonly MatrixTransform _motion;
         private readonly Vector _offset;
         private readonly double _delay;
         private double _elapsed;
         private bool _done;
         internal UIElement Element { get; }
 
-        internal Entry(UIElement element, double delay, Vector offset) {
+        // 只有位移和缩放完全由本次进场控制时，才能按卡片的最终位置采样。
+        internal bool PinsBackdrop => !_done && _cache is not null && ReferenceEquals(Element.CacheMode, _cache)
+            && ReferenceEquals(Element.RenderTransform, _group) && (_transform is null || _transform.Value.IsIdentity)
+            && (Element is not FrameworkElement owner || owner.LayoutTransform?.Value.IsIdentity != false);
+
+        internal Entry(UIElement element, double delay, Vector offset, bool cache) {
             Element = element;
             _delay = delay;
             _offset = offset;
-            _translation = new TranslateTransform(offset.X, offset.Y);
+            _motion = new MatrixTransform(StartScale, 0, 0, StartScale, offset.X, offset.Y);
             _localOpacity = element.ReadLocalValue(UIElement.OpacityProperty);
             _targetOpacity = element.Opacity; // disabled or dimmed items keep their own resting opacity
             _transform = element.RenderTransform;
             _origin = element.RenderTransformOrigin;
+            // 只在缩放、位移和淡入期间复用卡片图层，不接管控件自带的缓存或绑定。
+            if (cache && element.CacheMode is null && element.ReadLocalValue(UIElement.CacheModeProperty) == DependencyProperty.UnsetValue) {
+                _cache = new BitmapCache();
+                element.CacheMode = _cache;
+            }
             if (_transform is not null && !_transform.Value.IsIdentity) _group.Children.Add(_transform);
-            _group.Children.Add(_scale);
-            _group.Children.Add(_translation);
+            _group.Children.Add(_motion);
             element.RenderTransformOrigin = new Point(.5, .5);
             element.RenderTransform = _group;
             element.Opacity = 0;
@@ -132,21 +144,23 @@ public static class StaggeredEntrance {
             if (_done) return false;
             if (!ReferenceEquals(Element.RenderTransform, _group)) { Restore(); return false; }
             _elapsed += step;
-            double t = Math.Clamp((_elapsed - _delay) / Duration.TotalSeconds, 0, 1);
-            double eased = 1 - Math.Pow(1 - t, 3);
-            Element.Opacity = _targetOpacity * eased;
-            _scale.ScaleX = _scale.ScaleY = StartScale + (1 - StartScale) * eased;
-            _translation.X = _offset.X * (1 - eased);
-            _translation.Y = _offset.Y * (1 - eased);
-            if (t < 1) return true;
-            Restore();
-            return false;
+            if (_elapsed <= _delay) return true;
+            double t = (_elapsed - _delay) / Duration.TotalSeconds;
+            if (t >= 1) { Restore(); return false; }
+            double remaining = (1 - t) * (1 - t) * (1 - t);
+            Element.Opacity = _targetOpacity * (1 - remaining);
+            // 每帧只通知一次变换，避免玻璃层分别响应两个缩放轴和位移。
+            double scale = 1 - (1 - StartScale) * remaining;
+            _motion.Matrix = new Matrix(scale, 0, 0, scale, _offset.X * remaining, _offset.Y * remaining);
+            return true;
         }
 
         internal void Restore() {
             if (_done) return;
             _done = true;
             if (Element is FrameworkElement framework) framework.Unloaded -= OnUnloaded;
+            if (_cache is not null && ReferenceEquals(Element.ReadLocalValue(UIElement.CacheModeProperty), _cache))
+                Element.ClearValue(UIElement.CacheModeProperty);
             if (_localOpacity == DependencyProperty.UnsetValue) Element.ClearValue(UIElement.OpacityProperty);
             else if (_localOpacity is System.Windows.Data.BindingExpressionBase binding)
                 System.Windows.Data.BindingOperations.SetBinding(Element, UIElement.OpacityProperty, binding.ParentBindingBase);

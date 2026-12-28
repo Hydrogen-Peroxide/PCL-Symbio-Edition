@@ -9,6 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="../../PCL.Core/PCL.Core.csproj" />
     <Compile Include="../../Plain Craft Launcher 2/Shell/SymbioPalette.cs" Link="SymbioPalette.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Glass/Framework/ScrollViewport.cs" Link="ScrollViewport.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Glass/Framework/SpringMotion.cs" Link="SpringMotion.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Glass/Framework/SpringValue.cs" Link="SpringValue.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Glass/Framework/StaggeredEntrance.cs" Link="StaggeredEntrance.cs" />
     <EmbeddedResource Include="../../LegacyLauncher/Pages/PageInstance/ServerCard.xaml" LogicalName="ServerCard.xaml" />
     <Compile Include="../../LegacyLauncher/Controls/MyMenuItem.cs" Link="MyMenuItem.cs" />
     <Compile Include="../../LegacyLauncher/Pages/DownloadTaskRows.cs" Link="DownloadTaskRows.cs" />

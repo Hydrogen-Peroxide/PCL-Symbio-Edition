@@ -19,7 +19,6 @@ public partial class JavaInstallView : IWorkspaceBackAction
 
     public JavaInstallView()
     {
-        Initialized += (_, _) => LoaderInit();
         Loaded += (_, _) => Init();
         InitializeComponent();
         Loaded += (_, _) =>
@@ -90,11 +89,15 @@ public partial class JavaInstallView : IWorkspaceBackAction
     }
     private static void OnLanguageChanged(JavaInstallView page) => page._OnLanguageChanged();
 
-    private void LoaderInit()
+    private bool _loaderInitialized;
+
+    internal void EnsureLoaderInitialized()
     {
+        if (_loaderInitialized) return;
         disabledPageAnimControls.Add(BtnStart);
         PageLoaderInit(LoadMinecraft, PanLoad, PanAllBack, null, ModDownload.dlClientListLoader,
             _ => LoadMinecraft_OnFinish());
+        _loaderInitialized = true;
     }
 
     private void Init()

@@ -53,6 +53,32 @@ public class SettingsCard : GlassSurface
     /// <summary>Puts the control on its own row under the text (wide editors such as text boxes or lists).</summary>
     public bool Stacked { get => (bool)GetValue(StackedProperty); set => SetValue(StackedProperty, value); }
 
+    /// <summary>所在分组已提供玻璃底板时置真：卡片只画描边和内容，不再自己取样壁纸。</summary>
+    public static bool GetSharesGroupGlass(GlassSurface surface) =>
+        surface is SettingsCard { SharesGroupGlass: true } or SettingsRow { SharesGroupGlass: true };
+
+    public bool SharesGroupGlass
+    {
+        get => field;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            PaintsWallpaper = !value;
+            Background = value ? Brushes.Transparent : null;
+            if (value)
+            {
+                SetResourceReference(Border.BackgroundProperty, "SyFrostFill");
+                BlurRadius = 0;
+            }
+            else
+            {
+                SetResourceReference(BackgroundProperty, "SyFrostFill");
+                BlurRadius = 24;
+            }
+        }
+    }
+
     public SettingsCard()
     {
         CornerRadius = new CornerRadius(4);
@@ -168,8 +194,8 @@ public class SettingsExpander : StackPanel
     public static readonly DependencyProperty IsExpandedProperty = DependencyProperty.Register(nameof(IsExpanded), typeof(bool),
         typeof(SettingsExpander), new PropertyMetadata(false, (d, e) => ((SettingsExpander)d).ApplyExpanded(true)));
 
-    private readonly SettingsCard card = new() { Margin = new Thickness(0), Cursor = Cursors.Hand, Focusable = true };
-    private readonly GlassSurface body = new()
+    internal readonly SettingsCard card = new() { Margin = new Thickness(0), Cursor = Cursors.Hand, Focusable = true };
+    internal readonly GlassSurface body = new()
     {
         BorderThickness = new Thickness(1, 0, 1, 1), CornerRadius = new CornerRadius(0, 0, 4, 4), Visibility = Visibility.Collapsed,
         BlurRadius = 24, TintOpacity = 1, HighlightOpacity = 0

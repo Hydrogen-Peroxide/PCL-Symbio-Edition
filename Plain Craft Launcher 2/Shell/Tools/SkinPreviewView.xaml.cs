@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +8,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
+using PCLLF.Wpf;
+using PCLLF.Wpf.Motion;
 
 namespace PCL;
 
@@ -25,7 +28,8 @@ public partial class SkinPreviewView : UserControl
     private readonly AxisAngleRotation3D _rightLegSwing = new(new Vector3D(1d, 0d, 0d), 0d);
     private readonly AxisAngleRotation3D _leftLegSwing = new(new Vector3D(1d, 0d, 0d), 0d);
     private DispatcherTimer? _walkTimer;
-    private double _walkPhase;
+    private long _walkStart;
+    private Window? _window;
     private BitmapSource? _skin;
     private Point _lastPoint;
     private bool _dragging;
@@ -37,8 +41,23 @@ public partial class SkinPreviewView : UserControl
         Viewport.Camera = _camera;
         Cursor = Cursors.Hand;
         SizeChanged += (_, _) => UpdateCamera();
-        Loaded += (_, _) => StartWalking();
-        Unloaded += (_, _) => StopWalking();
+        Loaded += (_, _) =>
+        {
+            _window = Window.GetWindow(this);
+            if (_window is not null) _window.StateChanged += UpdateWalking;
+            StartWalking();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_window is not null) _window.StateChanged -= UpdateWalking;
+            _window = null;
+            StopWalking();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) StartWalking();
+            else StopWalking();
+        };
     }
 
     /// <summary>设置要预览的皮肤，传 Nothing 或无效文件时清空预览。</summary>
@@ -83,6 +102,8 @@ public partial class SkinPreviewView : UserControl
         if (_skin is not null)
             Viewport.Children.Add(new ModelVisual3D { Content = BuildModel(_skin) });
         UpdateCamera();
+        StopWalking();
+        StartWalking();
     }
 
     /// <summary>是否为纤细模型（手臂宽 3 像素，对应 Alex）；否则为经典模型（手臂宽 4 像素，对应 Steve）。</summary>
@@ -338,11 +359,23 @@ public partial class SkinPreviewView : UserControl
         _camera.FarPlaneDistance = distance * 4d;
     }
 
-    /// <summary>开始走路动作；页面隐藏后停止，避免在不可见时持续重绘。</summary>
+    private bool CanWalk => _skin is not null && IsLoaded && IsVisible && MotionPreferences.AllowsAnimation &&
+                            Window.GetWindow(this)?.WindowState != WindowState.Minimized && !ScrollViewport.IsOutside(this);
+
+    internal void UpdateWalking(object? sender, EventArgs e)
+    {
+        if (CanWalk) StartWalking();
+        else StopWalking();
+    }
+
     private void StartWalking()
     {
-        if (_walkTimer is not null) return;
-        _walkTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16d) };
+        if (_walkTimer is not null || !CanWalk) return;
+        _walkStart = Stopwatch.GetTimestamp();
+        _walkTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1d / Math.Min(60, MotionPreferences.FrameRateLimit))
+        };
         _walkTimer.Tick += WalkTimer_Tick;
         _walkTimer.Start();
     }
@@ -353,14 +386,23 @@ public partial class SkinPreviewView : UserControl
         _walkTimer.Stop();
         _walkTimer.Tick -= WalkTimer_Tick;
         _walkTimer = null;
+        SetSwing(0);
     }
 
-    /// <summary>正弦摆动：同侧手脚反向，左右腿相反，周期约 1.5 秒。</summary>
     private void WalkTimer_Tick(object? sender, EventArgs e)
     {
-        _walkPhase += 0.065d;
-        if (_walkPhase > Math.PI * 2d) _walkPhase -= Math.PI * 2d;
-        var swing = Math.Sin(_walkPhase) * 24d;
+        // 用实际时间推进步态，滚出可见区域时停止调度。
+        var cycles = Stopwatch.GetElapsedTime(_walkStart).TotalSeconds / 1.55;
+        if (!CanWalk)
+        {
+            StopWalking();
+            return;
+        }
+        SetSwing(Math.Sin(cycles * Math.Tau) * 24d);
+    }
+
+    private void SetSwing(double swing)
+    {
         _rightLegSwing.Angle = swing;
         _leftLegSwing.Angle = -swing;
         _rightArmSwing.Angle = -swing * 0.85d;

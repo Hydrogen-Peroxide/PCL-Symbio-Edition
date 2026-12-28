@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using PCLLF.Wpf.Motion;
 
 namespace PCLLF.Wpf.Glass;
 
@@ -129,6 +130,20 @@ public class GlassSurface : Border {
         _material.Update();
     }
 
+    // 叠层底色（借鉴 PCLLF 分层底色的思路，本地按视觉树实时判定）：
+    // 玻璃正下方紧邻的也是玻璃时，底板已经铺过完整不透明底，上面这层可以降低 tint 强度，
+    // 避免每块卡片再混一次大面积底色。只对纯色 tint 生效，自定义画刷保持原样。
+    private static bool SitsOnGlass(GlassSurface surface)
+    {
+        for (var node = System.Windows.Media.VisualTreeHelper.GetParent(surface); node is not null;
+             node = System.Windows.Media.VisualTreeHelper.GetParent(node))
+        {
+            if (node is GlassSurface below) return below.IsVisible && below.CanUseTransparency && below.TintOpacity >= 0.999;
+            if (node is Window) return false;
+        }
+        return false;
+    }
+
     internal void InvalidateMaterialPaint(bool includeBackdrop) => _material?.InvalidatePaint(includeBackdrop);
 
     private static void OnPaintPropertyChanged(DependencyObject element, DependencyPropertyChangedEventArgs args) {
@@ -219,7 +234,7 @@ public class GlassSurface : Border {
         if (_watchedImage is { IsFrozen: false }) _watchedImage.Changed -= WallpaperSourceChanged;
         _watchedImage = null;
         _watchedHost = null; _watchedEffect = null; _sharedAncestor = null;
-        foreach (TransformWatch watch in _transformWatches) watch.Release();
+        foreach (TransformWatch watch in _transformWatches) watch.Release(this);
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
     }
     private void HostEffectPropertyChanged(object? sender, EventArgs args) {
@@ -259,7 +274,7 @@ public class GlassSurface : Border {
     }
     private void WatchRelativeTransforms(FrameworkElement? host) {
         if (host is not null && SamePath(this, _surfacePath) && SamePath(host, _hostPath)) return;
-        foreach (TransformWatch watch in _transformWatches) watch.Release();
+        foreach (TransformWatch watch in _transformWatches) watch.Release(this);
         _transformWatches.Clear(); _surfacePath.Clear(); _hostPath.Clear();
         _sharedAncestor = null;
         if (host is null) return;
@@ -280,8 +295,19 @@ public class GlassSurface : Border {
     {
         for (int i = 0; i < count; i++)
             if (path[i] is UIElement element)
-                _transformWatches.Add(TransformWatch.Acquire(element));
+                _transformWatches.Add(TransformWatch.Acquire(element, this));
     }
+
+    // 入场时玻璃随面板一起移动。只忽略指定的渲染变换，布局、滚动及后来替换的变换仍参与壁纸定位。
+    private static readonly ConditionalWeakTable<UIElement, Transform> PinnedTransforms = new();
+
+    internal static void PinBackdrop(UIElement owner, Transform transform) =>
+        PinnedTransforms.AddOrUpdate(owner, transform);
+
+    private static bool PinsBackdrop(UIElement element) =>
+        StaggeredEntrance.PinsBackdrop(element) ||
+        (PinnedTransforms.TryGetValue(element, out var pinned) && ReferenceEquals(element.RenderTransform, pinned) &&
+         element is FrameworkElement owner && owner.LayoutTransform?.Value.IsIdentity != false);
 
     private sealed class TransformWatch
     {
@@ -291,11 +317,14 @@ public class GlassSurface : Border {
         private static readonly DependencyPropertyDescriptor? OriginProperty = DependencyPropertyDescriptor.FromProperty(UIElement.RenderTransformOriginProperty, typeof(UIElement));
         private readonly UIElement _element;
         private int _references;
+        private readonly HashSet<GlassSurface> _surfaces = new();
         private Transform? _transform;
-        internal static TransformWatch Acquire(UIElement element)
+
+        internal static TransformWatch Acquire(UIElement element, GlassSurface surface)
         {
             var watch = Watches.GetValue(element, static e => new TransformWatch(e));
             watch._references++;
+            watch._surfaces.Add(surface);
             return watch;
         }
 
@@ -313,12 +342,15 @@ public class GlassSurface : Border {
         private void Changed(object? sender, EventArgs args)
         {
             AttachTransform();
-            // LayoutUpdated 是整个调度器共享的，等本帧变换生效后统一校准可见卡片。
-            _element.InvalidateArrange();
+            if (PinsBackdrop(_element)) return;
+            // 渲染变换不改布局尺寸。把同一帧里受影响的玻璃收集起来，在渲染回调里只更新画刷取样，
+            // 不再对每条变换通知做一次整页 InvalidateArrange（借鉴 PCLLF 的共享取样，按帧合并的本地实现）。
+            SampleRefresh.For(_element.Dispatcher).Queue(_surfaces);
         }
 
-        internal void Release()
+        internal void Release(GlassSurface surface)
         {
+            _surfaces.Remove(surface);
             if (--_references != 0) return;
             Watches.Remove(_element);
             TransformProperty?.RemoveValueChanged(_element, Changed); OriginProperty?.RemoveValueChanged(_element, Changed);
@@ -326,6 +358,37 @@ public class GlassSurface : Border {
             _transform = null;
         }
     }
+
+    // 同帧合并的取样刷新：渲染回调时统一按新变换更新各玻璃的画刷，避免逐条通知触发重排。
+    private sealed class SampleRefresh
+    {
+        private static readonly ConditionalWeakTable<Dispatcher, SampleRefresh> Queues = new();
+        private readonly HashSet<GlassSurface> _pending = new();
+        private bool _scheduled;
+
+        internal static SampleRefresh For(Dispatcher dispatcher) =>
+            Queues.GetValue(dispatcher, static _ => new SampleRefresh());
+
+        internal void Queue(IEnumerable<GlassSurface> surfaces)
+        {
+            _pending.UnionWith(surfaces);
+            if (_scheduled) return;
+            _scheduled = true;
+            CompositionTarget.Rendering += Flush;
+        }
+
+        private void Flush(object? sender, EventArgs args)
+        {
+            CompositionTarget.Rendering -= Flush;
+            _scheduled = false;
+            var batch = _pending.ToArray();
+            _pending.Clear();
+            foreach (var surface in batch)
+                if (surface.IsLoaded && surface.IsVisible && surface._layoutSubscribed)
+                    surface._material.RefreshViewport();
+        }
+    }
+
     private void OnLayoutUpdated(object? sender, EventArgs args) {
         if (_layoutSubscribed && !ScrollViewport.IsOutside(this))
             _material.RefreshViewport();
@@ -362,7 +425,9 @@ public class GlassSurface : Border {
             if (VisualTreeHelper.GetParent(visual) is not Visual parent ||
                 VisualTreeHelper.GetEffect(visual) is not (null or BlurEffect or DropShadowEffect))
                 return false;
-            if (VisualTreeHelper.GetTransform(visual) is { } transform)
+            // 进场中的缓存卡片连同玻璃一起移动。保留滚动偏移和其余祖先变换，避免每帧改写画刷使缓存失效。
+            if (VisualTreeHelper.GetTransform(visual) is { } transform &&
+                (visual is not UIElement element || !PinsBackdrop(element)))
                 matrix.Append(transform.Value);
             var offset = VisualTreeHelper.GetOffset(visual);
             matrix.Translate(offset.X, offset.Y);
@@ -675,7 +740,9 @@ public class GlassSurface : Border {
                 background = SystemParameters.HighContrast ? SystemColors.WindowBrush :
                     (Brush?)GlassMaterial.GetFallbackBrush(owner) ?? OpaqueBrush(GlassMaterial.GetFallbackColor(owner));
             }
-            double opacity = transparent ? owner.TintOpacity * GlassMaterial.GetOpacityMultiplier(owner) : 1;
+            // 叠在已铺满底色的玻璃上的卡片，底板已经保证不透明，这里按半强度铺 tint 即可。
+            var tintScale = transparent && SitsOnGlass(owner) ? 0.5 : 1;
+            double opacity = transparent ? owner.TintOpacity * GlassMaterial.GetOpacityMultiplier(owner) * tintScale : 1;
             if (opacity < 0.999) drawingContext.PushOpacity(opacity);
             drawingContext.DrawGeometry(background, null, outer);
             if (opacity < 0.999) drawingContext.Pop();

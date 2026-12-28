@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Xml.Linq;
 using PCL.Core.App;
 using PCL.Core.Minecraft;
+using PCLLF.Wpf.Motion;
 using Path = System.Windows.Shapes.Path;
 
 namespace PCL;
@@ -29,6 +30,60 @@ internal static class Program
         TestDependencyScan();
         TestLegacyPalette();
         TestShellStylePicker();
+        TestEntranceCache();
+    }
+
+    private static void TestEntranceCache()
+    {
+        var card = new Border { Opacity = .8 };
+        var existing = new BitmapCache();
+        var custom = new Border { CacheMode = existing };
+        var label = new TextBlock();
+        void Play() => StaggeredEntrance.Play([card, custom, label], new Vector(0, 6), item => item is Border);
+        static void Unload(FrameworkElement item) => item.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+
+        MotionPreferences.SetDisableAllMotion(true);
+        Play();
+        Require(!StaggeredEntrance.IsPlaying && card.CacheMode is null && card.Opacity == .8,
+            "disabled entrances leave cards unchanged");
+
+        MotionPreferences.SetDisableAllMotion(false);
+        if (!MotionPreferences.AllowsAnimation) return;
+        Play();
+        Require(card.CacheMode is BitmapCache && card.Opacity == 0 && StaggeredEntrance.PinsBackdrop(card) &&
+                !StaggeredEntrance.PinsBackdrop(custom) && label.CacheMode is null &&
+                ReferenceEquals(custom.CacheMode, existing), "only opted-in cards without a cache get a temporary bitmap");
+        Play();
+        Unload(card);
+        Unload(custom);
+        Unload(label);
+        Require(!StaggeredEntrance.IsPlaying && !StaggeredEntrance.PinsBackdrop(card) &&
+                card.ReadLocalValue(UIElement.CacheModeProperty) == DependencyProperty.UnsetValue &&
+                card.Opacity == .8 && ReferenceEquals(custom.CacheMode, existing),
+            "restarting then unloading an entrance releases its cache and restores opacity");
+
+        Play();
+        var replacement = new BitmapCache();
+        card.CacheMode = replacement;
+        Unload(card);
+        Unload(custom);
+        Unload(label);
+        Require(ReferenceEquals(card.CacheMode, replacement), "an interrupted entrance preserves a replacement cache");
+
+        var translated = new Border { RenderTransform = new TranslateTransform(4, 8) };
+        var scaled = new Border { LayoutTransform = new ScaleTransform(1.5, 1.5) };
+        var bound = new Border();
+        bound.SetBinding(UIElement.CacheModeProperty, new System.Windows.Data.Binding(nameof(Border.CacheMode)) { Source = label });
+        StaggeredEntrance.Play([translated, scaled, bound], new Vector(0, 6), _ => true);
+        Require(!StaggeredEntrance.PinsBackdrop(translated) && !StaggeredEntrance.PinsBackdrop(scaled),
+            "existing transforms keep live backdrop coordinates");
+        Require(bound.CacheMode is null && bound.GetBindingExpression(UIElement.CacheModeProperty) is not null,
+            "a cache binding is preserved even when its current value is null");
+        Unload(translated);
+        Unload(scaled);
+        Unload(bound);
+        Require(translated.RenderTransform.Value.OffsetY == 8 && !StaggeredEntrance.IsPlaying,
+            "unloading restores the original transform and stops the animation clock");
     }
 
     private static void TestShellStylePicker()

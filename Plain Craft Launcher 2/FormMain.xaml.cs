@@ -1735,6 +1735,9 @@ public partial class FormMain
     /// </summary>
     private void PageChangeActual(PageStackData stack, PageSubType subType)
     {
+        // Dock 点击没有指定皮肤或披风页。先解析当前标签，避免把重复点击当成切页。
+        if (stack.page == PageType.SkinLibrary && subType == PageSubType.Default)
+            subType = ShellNavigation.Selected(PageType.SkinLibrary);
         if (pageCurrent == stack && (PageCurrentSub == subType || (int)subType == -1))
             return;
         if (PanMainRight.Child is ResourceDetailsView resource && ReferenceEquals(resource.Route, pageCurrent))
@@ -1830,7 +1833,9 @@ public partial class FormMain
                     break;
                 case PageType.Lan: // 联机大厅
                     {
-                        PageChangeAnim(null, multiplayerLobby ??= new MultiplayerLobbyView(BedrockMode));
+                        multiplayerLobby ??= new MultiplayerLobbyView();
+                        multiplayerLobby.EnsureInitialEdition(BedrockMode);
+                        PageChangeAnim(null, multiplayerLobby);
                         break;
                     }
                 case PageType.InstanceSelect:
