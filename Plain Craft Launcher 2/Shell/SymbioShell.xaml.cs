@@ -90,6 +90,8 @@ public partial class SymbioShell : UserControl
         foreach (var button in _dockButtons) InitializeDockIconMotion(button);
         _applyDockPointer = ApplyDockPointer;
 
+        GlassSurface.PinBackdrop(SheetLayer, SheetLayer.RenderTransform);
+        GlassSurface.PinBackdrop(HeroHost, HeroHost.RenderTransform);
         _sheetMotion = new SpringMotion(this, 0, ApplySheet, EntranceSpring);
         _heroMotion = new SpringMotion(this, 0, ApplyHeroContent, EntranceSpring);
         _accountFlip = new SpringMotion(AccountFace, 1, ApplyAccountFace, new SpringParameters(.36, 1, .001, .01));
