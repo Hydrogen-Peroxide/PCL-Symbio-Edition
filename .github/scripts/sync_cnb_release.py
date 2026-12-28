@@ -216,29 +216,53 @@ def check_auth() -> None:
     raise SyncError(f"访问 CNB 失败：HTTP {resp.status} {resp.preview()}")
 
 
-def _tag_exists_on_cnb(tag: str, remote: str) -> bool:
+def _cnb_tag_sha(tag: str, remote: str) -> str:
     proc = run(["git", "ls-remote", "--tags", remote, f"refs/tags/{tag}"], check=False)
     if proc.returncode != 0:
         log(f"ls-remote 没成功（仓库为空或网络问题），直接尝试推送：{(proc.stderr or '').strip()[:200]}")
-        return False
-    return f"refs/tags/{tag}" in proc.stdout.split()
+        return ""
+    lines = [line.split("\t") for line in proc.stdout.splitlines()]
+    for sha, ref in lines:
+        if ref == f"refs/tags/{tag}" and sha:
+            # 轻量标签直接返回提交；若 CNB 上是附注标签，再查解引用后的提交
+            for dsha, dref in lines:
+                if dref == f"refs/tags/{tag}^{{}}":
+                    return dsha
+            return sha
+    return ""
 
 
 def ensure_tag(tag: str) -> None:
     remote = f"https://cnb:{CNB_TOKEN}@{CNB_HOST}/{CNB_REPO}"
-    if _tag_exists_on_cnb(tag, remote):
-        log(f"CNB 上已有 tag {tag}")
-        return
-
-    log(f"CNB 上没有 tag {tag}，先从 GitHub 推过去（首次会带上这段历史，之后都是增量）")
-    if run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], check=False).returncode != 0:
+    force = False
+    if run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"], check=False).returncode != 0:
         run(
             ["git", "fetch", "--no-tags", "origin", f"refs/tags/{tag}:refs/tags/{tag}"],
             check=False,
         )
+        run(
+            ["git", "fetch", "--no-tags", "--force", "origin", f"refs/tags/{tag}:refs/tags/{tag}"],
+            check=False,
+        )
+    local_sha = ""
+    local_proc = run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"], check=False)
+    if local_proc.returncode == 0 and local_proc.stdout:
+        local_sha = local_proc.stdout.strip().splitlines()[0].strip()
+
+    cnb_sha = _cnb_tag_sha(tag, remote)
+    if cnb_sha and cnb_sha == local_sha:
+        log(f"CNB 上已有 tag {tag} 且指向同一提交 {local_sha[:8]}")
+        return
+    if cnb_sha and local_sha and cnb_sha != local_sha:
+        log(f"CNB 上的 tag {tag} 指向 {cnb_sha[:8]}，与 GitHub 的 {local_sha[:8]} 不一致，强制对齐（同名重发）")
+        force = True
+    else:
+        log(f"CNB 上没有 tag {tag}，先从 GitHub 推过去（首次会带上这段历史，之后都是增量）")
+
     last_error = ""
+    spec = f"+refs/tags/{tag}:refs/tags/{tag}" if force else f"refs/tags/{tag}:refs/tags/{tag}"
     for attempt in range(1, 4):
-        proc = run(["git", "push", "--quiet", remote, f"refs/tags/{tag}:refs/tags/{tag}"], check=False)
+        proc = run(["git", "push", "--quiet", remote, spec], check=False)
         if proc.returncode == 0:
             log(f"tag {tag} 已推送到 CNB")
             time.sleep(3)
