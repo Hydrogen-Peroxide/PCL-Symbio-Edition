@@ -3,48 +3,41 @@
                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                      xmlns:local="clr-namespace:PCL"
                      PanScroll="{Binding ElementName=PanBack}">
-    <Grid>
-        <ScrollViewer x:Name="PanBack" local:ScrollInput.Enabled="True"
-                      Style="{StaticResource SyScrollViewer}"
-                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="25,10,25,65">
-            <local:WorkspaceCard Margin="0,15" Title="{DynamicResource Bedrock.InstanceExport.Title}">
-                <Grid Margin="22,15,25,15">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="1*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="0.3*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0"
-                               Text="{DynamicResource Bedrock.InstanceExport.Name}" />
-                    <local:SymbioTextField Grid.Column="1" x:Name="TextName" MaxLength="100" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="30,0,20,0"
-                               Text="{DynamicResource Bedrock.InstanceExport.Version}" />
-                    <local:SymbioTextField Grid.Column="3" x:Name="TextVersion" MaxLength="100" />
-                </Grid>
+    <ScrollViewer x:Name="PanBack" local:ScrollInput.Enabled="True"
+                  Style="{StaticResource SyScrollViewer}"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="{StaticResource SePageScrollMargin}">
+            <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Bedrock.InstanceExport.Title}">
+                <StackPanel Margin="20,44,20,16">
+                    <TextBlock Margin="0,0,0,5" Text="{DynamicResource Bedrock.InstanceExport.Name}"
+                               TextWrapping="Wrap" />
+                    <local:SymbioTextField x:Name="TextName" MaxLength="100"
+                                           AutomationProperties.Name="{DynamicResource Bedrock.InstanceExport.Name}" />
+                    <TextBlock Margin="0,12,0,5" Text="{DynamicResource Bedrock.InstanceExport.Version}"
+                               TextWrapping="Wrap" />
+                    <local:SymbioTextField x:Name="TextVersion" MaxLength="100"
+                                           AutomationProperties.Name="{DynamicResource Bedrock.InstanceExport.Version}" />
+                </StackPanel>
             </local:WorkspaceCard>
 
-            <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Bedrock.InstanceExport.SummaryTitle}">
-                <StackPanel Margin="25,38,25,15">
+            <local:WorkspaceCard UseAnimation="False" Title="{DynamicResource Bedrock.InstanceExport.SummaryTitle}">
+                <StackPanel Margin="20,44,20,16">
                     <local:SymbioNotice Theme="Blue"
-                                        Text="{DynamicResource Bedrock.InstanceExport.LightweightHint}" />
+                                        Text="{DynamicResource Bedrock.InstanceExport.ContentHint}" />
                     <StackPanel x:Name="PanSummary" Margin="0,12,0,0" />
-                    <WrapPanel Margin="0,12,-20,0">
-                        <local:SymbioButton x:Name="BtnImport" Height="35" MinWidth="150" Padding="13,0"
-                                           Margin="0,5,20,0"
-                                           Text="{DynamicResource Bedrock.InstanceExport.Import}" />
-                        <local:SymbioButton x:Name="BtnRefresh" Height="35" MinWidth="150" Padding="13,0"
-                                           Margin="0,5,20,0"
+                    <WrapPanel Margin="0,12,0,0">
+                        <local:SymbioButton x:Name="BtnExport" Height="35" Padding="13,0"
+                                           Margin="0,0,8,8" ColorType="Highlight"
+                                           Text="{DynamicResource Bedrock.InstanceExport.Export}" />
+                        <local:SymbioButton x:Name="BtnImport" Height="35" Padding="13,0"
+                                           Margin="0,0,8,8"
+                                           Text="{DynamicResource Bedrock.Modpack.Import}" />
+                        <local:SymbioButton x:Name="BtnRefresh" Height="35" Padding="13,0"
+                                           Margin="0,0,8,8"
                                            Text="{DynamicResource Common.Action.Refresh}" />
                     </WrapPanel>
                 </StackPanel>
             </local:WorkspaceCard>
-            </StackPanel>
-        </ScrollViewer>
-
-        <local:ProminentAction HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                               x:Name="BtnExport" Text="{DynamicResource Bedrock.InstanceExport.Export}"
-                               SvgIcon="lucide/package" LogoScale="1.1" />
-    </Grid>
+        </StackPanel>
+    </ScrollViewer>
 </local:WorkspacePage>

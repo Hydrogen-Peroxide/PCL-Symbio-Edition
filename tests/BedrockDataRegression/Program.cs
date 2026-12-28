@@ -28,6 +28,7 @@ if (selectedSuite is "all" or "data")
     BedrockGameWindowTests.Run(suite);
     InstallTransactionTests.Run(suite);
     BedrockModsTests.Run(suite);
+    ModpackExportTests.Run(suite);
 }
 if (selectedSuite is "all" or "registration") PackageRegistrationTests.Run(suite);
 return suite.Finish();

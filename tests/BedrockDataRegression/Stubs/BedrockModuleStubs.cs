@@ -5,6 +5,7 @@ internal static class ModBase
     internal enum LogLevel { Debug, Normal, Hint }
 
     internal static void Log(string message, LogLevel level = LogLevel.Normal) { }
+    internal static void Log(Exception exception, string message, LogLevel level) { }
 }
 
 internal static class ModBedrockInstance
@@ -23,8 +24,10 @@ internal static class ModBedrockGdk
 
 internal static class ModBedrockIsolation
 {
+    internal static string? OverrideIsolationRootForTests { get; set; }
     internal static bool IsAnyGameRunning() => false;
-    internal static string GetIsolationRoot(string versionId) => "";
+    internal static string GetIsolationRoot(string versionId) => OverrideIsolationRootForTests is { } root
+        ? Path.Combine(root, versionId) : "";
     internal static string GetSharedRoot(string gameDirectory) => "";
 }
 

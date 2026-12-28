@@ -7,19 +7,19 @@
         <StackPanel x:Name="PanMain" Margin="{StaticResource SePageScrollMargin}">
 
             <!-- 常用操作 -->
-            <local:WorkspaceCard Margin="0,15" Title="{DynamicResource Bedrock.Instance.Actions.Title}">
-                <StackPanel Margin="25,40,25,15">
-                    <WrapPanel Margin="0,-5,-20,7">
+            <local:WorkspaceCard Margin="0,15" UseAnimation="False" Title="{DynamicResource Bedrock.Instance.Actions.Title}">
+                <StackPanel Margin="25,44,25,15">
+                    <WrapPanel>
                         <local:SymbioButton x:Name="BtnOpenFolder" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
+                                        Margin="0,0,8,8"
                                         Text="{DynamicResource Bedrock.Instance.Overall.OpenFolder}" />
                         <local:SymbioButton x:Name="BtnCopy" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
+                                        Margin="0,0,8,8"
                                         Text="{DynamicResource Bedrock.Instance.Actions.Copy}" />
-                        <local:SymbioButton x:Name="BtnExportLight" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
-                                        Text="{DynamicResource Bedrock.Instance.ExportLight}"
-                                        ToolTip="{DynamicResource Bedrock.Instance.ExportLightHint}" />
+                        <local:SymbioButton x:Name="BtnExportPack" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,0,8,8"
+                                        Text="{DynamicResource Bedrock.InstanceExport.Export}"
+                                        ToolTip="{DynamicResource Bedrock.InstanceExport.ContentHint}" />
                     </WrapPanel>
                     <TextBlock Text="{DynamicResource Bedrock.Instance.Actions.Hint}" FontSize="11.5"
                                Opacity="0.5" Margin="0,8,0,0" TextWrapping="Wrap" />

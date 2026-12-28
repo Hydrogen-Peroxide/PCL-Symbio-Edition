@@ -2600,7 +2600,7 @@ public static class ModDownload
         }
     }
 
-    private static JsonObject? LoadBedrockDataCache()
+    internal static JsonObject? LoadBedrockDataCache()
     {
         try
         {

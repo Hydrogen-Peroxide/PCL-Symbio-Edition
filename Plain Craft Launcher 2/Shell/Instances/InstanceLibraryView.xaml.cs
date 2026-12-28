@@ -23,6 +23,9 @@ public partial class InstanceLibraryView : IRefreshable
     private const int quickDelay = 50;
     private readonly DispatcherTimer reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(normalDelay) };
 
+    // 目录栏和实例列表各自刷新，进场截图会在结果出现时保留旧布局。
+    protected override bool UseEntranceBitmap => false;
+
     public InstanceLibraryView()
     {
         InitializeComponent();

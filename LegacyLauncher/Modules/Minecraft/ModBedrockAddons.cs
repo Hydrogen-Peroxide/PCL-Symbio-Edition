@@ -57,54 +57,59 @@ public static class ModBedrockAddons
         {
             var versionId = Config.Launch.BedrockSelectedVersion;
             if (string.IsNullOrWhiteSpace(versionId)) versionId = ModBedrockInstance.SelectedVersionId;
-
-            if (!string.IsNullOrWhiteSpace(versionId))
-            {
-                var instanceDirectory = ModBedrockInstance.GetInstanceFolder(ModBedrockInstance.VersionsDirectory,
-                    versionId);
-                if (Directory.Exists(instanceDirectory))
-                {
-                    var local = FindBestMojangRoot([
-                        Path.Combine(instanceDirectory, "games", "com.mojang"),
-                        Path.Combine(instanceDirectory, "data", "games", "com.mojang"),
-                        Path.Combine(instanceDirectory, "com.mojang"),
-                        instanceDirectory
-                    ]);
-                    if (local is not null) return local;
-
-                    if (ModBedrockGdk.IsGdkBuild(instanceDirectory))
-                    {
-                        if (Config.Launch.BedrockVersionIsolation)
-                            return Path.Combine(ModBedrockIsolation.GetIsolationRoot(versionId), "games", "com.mojang");
-
-                        var shared = ModBedrockIsolation.GetSharedRoot(instanceDirectory);
-                        var sharedMojang = Path.Combine(shared, "games", "com.mojang");
-                        var profile = FindBestMojangRoot(UserProfileCandidates(shared));
-                        return profile ?? sharedMojang;
-                    }
-                }
-            }
-
-            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var candidates = new List<string>();
-            foreach (var family in PackageFamilies)
-            {
-                var package = Path.Combine(localAppData, "Packages", family);
-                candidates.Add(Path.Combine(package, "LocalState", "games", "com.mojang"));
-                candidates.Add(Path.Combine(package, "RoamingState", "games", "com.mojang"));
-            }
-
-            foreach (var profile in new[] { "Minecraft Bedrock", "Minecraft Bedrock Preview" })
-                candidates.AddRange(UserProfileCandidates(Path.Combine(roaming, profile)));
-
-            return FindBestMojangRoot(candidates) ?? candidates[0];
+            return GetDataDirectory(versionId);
         }
     }
 
-    public static IReadOnlyList<BedrockAddonEntry> Scan()
+    internal static string GetDataDirectory(string? versionId)
     {
-        var root = DataDirectory;
+        if (!string.IsNullOrWhiteSpace(versionId))
+        {
+            var instanceDirectory = ModBedrockInstance.GetInstanceFolder(ModBedrockInstance.VersionsDirectory,
+                versionId);
+            if (Directory.Exists(instanceDirectory))
+            {
+                var local = FindBestMojangRoot([
+                    Path.Combine(instanceDirectory, "games", "com.mojang"),
+                    Path.Combine(instanceDirectory, "data", "games", "com.mojang"),
+                    Path.Combine(instanceDirectory, "com.mojang"),
+                    instanceDirectory
+                ]);
+                if (local is not null) return local;
+
+                if (ModBedrockGdk.IsGdkBuild(instanceDirectory))
+                {
+                    if (Config.Launch.BedrockVersionIsolation)
+                        return Path.Combine(ModBedrockIsolation.GetIsolationRoot(versionId), "games", "com.mojang");
+
+                    var shared = ModBedrockIsolation.GetSharedRoot(instanceDirectory);
+                    var sharedMojang = Path.Combine(shared, "games", "com.mojang");
+                    var profile = FindBestMojangRoot(UserProfileCandidates(shared));
+                    return profile ?? sharedMojang;
+                }
+            }
+        }
+
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var candidates = new List<string>();
+        foreach (var family in PackageFamilies)
+        {
+            var package = Path.Combine(localAppData, "Packages", family);
+            candidates.Add(Path.Combine(package, "LocalState", "games", "com.mojang"));
+            candidates.Add(Path.Combine(package, "RoamingState", "games", "com.mojang"));
+        }
+
+        foreach (var profile in new[] { "Minecraft Bedrock", "Minecraft Bedrock Preview" })
+            candidates.AddRange(UserProfileCandidates(Path.Combine(roaming, profile)));
+
+        return FindBestMojangRoot(candidates) ?? candidates[0];
+    }
+
+    public static IReadOnlyList<BedrockAddonEntry> Scan() => Scan(DataDirectory);
+
+    internal static IReadOnlyList<BedrockAddonEntry> Scan(string root)
+    {
         var result = new List<BedrockAddonEntry>();
         foreach (var kind in Enum.GetValues<BedrockAddonKind>())
         foreach (var location in GetLocations(root, kind))

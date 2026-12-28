@@ -8,17 +8,18 @@
 
             <!-- 常用操作 -->
             <local:MyCard Margin="0,15" Title="{DynamicResource Bedrock.Instance.Actions.Title}">
-                <StackPanel Margin="25,40,25,15">
-                    <WrapPanel Margin="0,-5,-20,7">
+                <StackPanel Margin="25,44,25,15">
+                    <WrapPanel>
                         <local:MyButton x:Name="BtnOpenFolder" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
+                                        Margin="0,0,8,8"
                                         Text="{DynamicResource Bedrock.Instance.Overall.OpenFolder}" />
                         <local:MyButton x:Name="BtnCopy" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
+                                        Margin="0,0,8,8"
                                         Text="{DynamicResource Bedrock.Instance.Actions.Copy}" />
-                        <local:MyButton x:Name="BtnExportLight" Height="35" MinWidth="140" Padding="13,0"
-                                        Margin="0,5,20,0"
-                                        Text="{DynamicResource Bedrock.Instance.ExportLight}" />
+                        <local:MyButton x:Name="BtnExportPack" Height="35" MinWidth="140" Padding="13,0"
+                                        Margin="0,0,8,8"
+                                        Text="{DynamicResource Bedrock.InstanceExport.Export}"
+                                        ToolTip="{DynamicResource Bedrock.InstanceExport.ContentHint}" />
                     </WrapPanel>
                     <TextBlock Text="{DynamicResource Bedrock.Instance.Actions.Hint}" FontSize="11.5"
                                Opacity="0.5" Margin="0,8,0,0" TextWrapping="Wrap" />

@@ -633,14 +633,14 @@ internal static class BedrockModpackV2
             packageVersion = $"{parts[0]}.{parts[1]}.{int.Parse(parts[2]) * 100 + int.Parse(parts[3])}";
         }
 
-        if (packageVersion is not null)
+        var manifestId = parts.Length == 4 && parts[3] == "0" ? string.Join('.', parts.Take(3)) : null;
+        foreach (var pair in catalog)
         {
-            foreach (var pair in catalog)
-            {
-                if (pair.Value is JsonObject obj &&
-                    string.Equals(obj["ID"]?.ToString(), packageVersion, StringComparison.OrdinalIgnoreCase))
-                    return pair.Key;
-            }
+            if (pair.Value is not JsonObject obj || obj["ID"]?.ToString() is not { } id) continue;
+            if (id.Equals(normalized, StringComparison.OrdinalIgnoreCase) ||
+                id.Equals(packageVersion, StringComparison.OrdinalIgnoreCase) ||
+                id.Equals(manifestId, StringComparison.OrdinalIgnoreCase))
+                return pair.Key;
         }
 
         // mcappx 新版 key 也可能省略尾部的 .0（1.26.60.05 对应 key 1.26.60.5）或 key 是 1.26.60（不精确匹配，

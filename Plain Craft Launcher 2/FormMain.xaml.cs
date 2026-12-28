@@ -869,9 +869,9 @@ public partial class FormMain
                 return;
             }
 
-            if (files.All(ModBedrockInstanceExport.IsExportFile))
+            if (files.Length == 1 && files[0].EndsWith(".mcpint", StringComparison.OrdinalIgnoreCase))
             {
-                ImportBedrockLightInstance(files);
+                BedrockLaunchSession.Current.ImportModpackV2(files[0]);
                 return;
             }
 
@@ -1177,49 +1177,6 @@ public partial class FormMain
                 ShowWindowToTop();
             }
         }
-    }
-
-    private void ImportBedrockLightInstance(IReadOnlyCollection<string> files)
-    {
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                if (ModBedrockIsolation.IsAnyGameRunning())
-                {
-                    ModBase.RunInUi(() => HintService.Hint(
-                        Lang.Text("Bedrock.InstanceExport.GameRunning"), HintType.Error));
-                    return;
-                }
-
-                var results = new List<string>();
-                var hasFailure = false;
-                foreach (var file in files)
-                {
-                    var manifest = ModBedrockInstanceExport.GetSummary(file);
-                    var result = await ModBedrockInstanceExport.ImportAsync(file,
-                        stage => ModBase.RunInUi(() => HintService.Hint(
-                            Lang.Text("Bedrock.InstanceExport.Downloading", stage), log: false))).ConfigureAwait(false);
-                    results.Add(Lang.Text("Bedrock.InstanceExport.ImportLine", manifest.Name,
-                        result.PluginsInstalled, result.AddonsInstalled, result.Failed));
-                    if (result.Failed > 0) hasFailure = true;
-                }
-                ModBase.RunInUi(() =>
-                {
-                    HintService.Hint(string.Join("\n", results),
-                        hasFailure ? HintType.Warning : HintType.Success);
-                    RefreshBedrockAddonViews();
-                    ModMain.frmBedrockInstanceLeft?.Refresh(FormMain.PageSubType.BedrockDllMods);
-                    ModMain.frmBedrockInstanceLeft?.Refresh(FormMain.PageSubType.BedrockExport);
-                });
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, "导入基岩版轻量实例失败", ModBase.LogLevel.Hint);
-                ModBase.RunInUi(() => HintService.Hint(
-                    Lang.Text("Bedrock.Instance.ExportLightFailed", ex.Message), HintType.Error));
-            }
-        });
     }
 
     // 解决龙猫的非通用实现史山

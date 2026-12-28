@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
-using PCL.Core.UI;
 
 namespace PCL;
 
@@ -28,8 +27,11 @@ public partial class BedrockInstanceExportView : IRefreshable
         var addons = ModBedrockAddons.Scan();
         var plugins = ModBedrockManagedMods.Scan(installDirectory);
 
-        TextName.HintText = Lang.Text("Bedrock.InstanceExport.DefaultName", version);
-        TextVersion.HintText = Lang.Text("Bedrock.InstanceExport.DefaultVersion");
+        TextName.HintText = string.IsNullOrWhiteSpace(version)
+            ? ""
+            : ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, version);
+        TextVersion.HintText = BedrockModpackExport.DefaultVersion;
+        BtnExport.IsEnabled = !string.IsNullOrWhiteSpace(version);
         PanSummary.Children.Clear();
         AddSummary(Lang.Text("Bedrock.InstanceExport.GameVersion"), version);
         AddSummary(Lang.Text("Bedrock.InstanceExport.Loader"),
@@ -44,112 +46,46 @@ public partial class BedrockInstanceExportView : IRefreshable
 
     private void AddSummary(string title, string value)
     {
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 7)
-        };
-        panel.Children.Add(new TextBlock
+        // 水平 StackPanel 会以无限宽度测量文字，长名称需要受卡片剩余宽度约束才能换行。
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star) });
+        row.Children.Add(new TextBlock
         {
             Text = title,
-            Width = 110,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 12, 0),
             Opacity = 0.65
         });
-        panel.Children.Add(new TextBlock
+        var valueText = new TextBlock
         {
             Text = value,
             TextWrapping = TextWrapping.Wrap
-        });
-        PanSummary.Children.Add(panel);
+        };
+        Grid.SetColumn(valueText, 1);
+        row.Children.Add(valueText);
+        PanSummary.Children.Add(row);
     }
 
-    private void BtnExport_Click(object sender, RoutedEventArgs e)
+    private async void BtnExport_Click(object sender, RoutedEventArgs e)
     {
+        var instanceId = GetSelectedVersion();
+        if (string.IsNullOrWhiteSpace(instanceId)) return;
         var name = string.IsNullOrWhiteSpace(TextName.Text) ? TextName.HintText : TextName.Text;
         var version = string.IsNullOrWhiteSpace(TextVersion.Text) ? TextVersion.HintText : TextVersion.Text;
-        var path = SystemDialogs.SelectSaveFile(
-            Lang.Text("Bedrock.InstanceExport.SelectSaveTitle"),
-            $"{name} {version}",
-            Lang.Text("Bedrock.InstanceExport.ZipFilter"));
-        if (string.IsNullOrWhiteSpace(path)) return;
 
         BtnExport.IsEnabled = false;
-        Task.Run(() =>
+        try
         {
-            try
-            {
-                ModBedrockInstanceExport.Create(path, name, version);
-                ModBase.RunInUi(() =>
-                {
-                    HintService.Hint(Lang.Text("Bedrock.InstanceExport.Success", path), HintType.Success);
-                    ModBase.OpenExplorer(path);
-                });
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, "导出基岩版轻量实例失败", ModBase.LogLevel.Feedback,
-                    userSummary: Lang.Text("Bedrock.InstanceExport.Failed", ex.Message));
-            }
-            finally
-            {
-                ModBase.RunInUi(() => BtnExport.IsEnabled = true);
-            }
-        });
-    }
-
-    private void BtnImport_Click(object sender, RoutedEventArgs e)
-    {
-        var files = SystemDialogs.SelectFiles(
-            Lang.Text("Bedrock.InstanceExport.ZipFilter"),
-            Lang.Text("Bedrock.InstanceExport.SelectImportTitle"));
-        if (files.Length == 0 || !ModBedrockInstanceExport.IsExportFile(files[0])) return;
-        Import(files[0]);
-    }
-
-    private void Import(string path)
-    {
-        var summary = ModBedrockInstanceExport.GetSummary(path);
-        if (ModMain.MyMsgBox(
-                Lang.Text("Bedrock.InstanceExport.ImportConfirm", summary.Name, summary.GameVersion,
-                    summary.Addons, summary.Plugins),
-                Lang.Text("Bedrock.InstanceExport.Import"),
-                Lang.Text("Common.Action.Continue"),
-                Lang.Text("Common.Action.Cancel"), isWarn: true) != 1)
-            return;
-
-        BtnImport.IsEnabled = false;
-        Task.Run(async () =>
+            await BedrockModpackExport.ExportWithDialogAsync(instanceId, name, version);
+        }
+        finally
         {
-            try
-            {
-                var result = await ModBedrockInstanceExport.ImportAsync(path,
-                        name => ModBase.RunInUi(() => HintService.Hint(
-                            Lang.Text("Bedrock.InstanceExport.Downloading", name), log: false)))
-                    .ConfigureAwait(false);
-                ModBase.RunInUi(() =>
-                {
-                    HintService.Hint(
-                        result.Failed == 0
-                            ? Lang.Text("Bedrock.InstanceExport.ImportSuccess", result.PluginsInstalled,
-                                result.AddonsInstalled)
-                            : Lang.Text("Bedrock.InstanceExport.ImportPartial", result.PluginsInstalled,
-                                result.AddonsInstalled, result.Failed,
-                                string.Join(Environment.NewLine, result.ManualRequired)),
-                        result.Failed == 0 ? HintType.Success : HintType.Warning);
-                    RefreshData();
-                });
-            }
-            catch (Exception ex)
-            {
-                ModBase.Log(ex, "导入基岩版轻量实例失败", ModBase.LogLevel.Feedback,
-                    userSummary: Lang.Text("Bedrock.InstanceExport.ImportFailed", ex.Message));
-            }
-            finally
-            {
-                ModBase.RunInUi(() => BtnImport.IsEnabled = true);
-            }
-        });
+            BtnExport.IsEnabled = !string.IsNullOrWhiteSpace(GetSelectedVersion());
+        }
     }
+
+    private void BtnImport_Click(object sender, RoutedEventArgs e) => ModMain.frmMain.ImportBedrockModpack();
 
     private static string GetSelectedVersion()
     {
