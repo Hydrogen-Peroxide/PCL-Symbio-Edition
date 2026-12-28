@@ -1,5 +1,5 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace PCL;
 
@@ -12,45 +12,27 @@ public static class ModSkinAvatar
     public static Bitmap Generate(Bitmap skin, int size)
     {
         var scale = Math.Max(1, skin.Width / 64);
-        var head = new Bitmap(size, size);
-
+        var head = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(head))
         {
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
 
             // 正脸：脸放大到 7/8，四周各留 1/16 的边距
             var faceSize = size - size / 8;
-            using var face = new Bitmap(faceSize, faceSize);
-            using (var gFace = Graphics.FromImage(face))
-            {
-                gFace.InterpolationMode = InterpolationMode.NearestNeighbor;
-                gFace.PixelOffsetMode = PixelOffsetMode.Half;
-                gFace.DrawImage(skin, new Rectangle(0, 0, faceSize, faceSize),
-                    new Rectangle(8 * scale, 8 * scale, 8 * scale, 8 * scale), GraphicsUnit.Pixel);
-            }
-
             var offset = size / 16;
-            g.DrawImage(face, offset, offset, faceSize, faceSize);
-        }
+            g.DrawImage(skin, new Rectangle(offset, offset, faceSize, faceSize),
+                new Rectangle(8 * scale, 8 * scale, 8 * scale, 8 * scale), GraphicsUnit.Pixel);
 
-        if (skin.Width < 64) return head;
-
-        // 帽子层：按整张头像大小绘制，只把不透明的像素盖到正脸上
-        using var hair = new Bitmap(size, size);
-        using (var gHair = Graphics.FromImage(hair))
-        {
-            gHair.InterpolationMode = InterpolationMode.NearestNeighbor;
-            gHair.PixelOffsetMode = PixelOffsetMode.Half;
-            gHair.DrawImage(skin, new Rectangle(0, 0, size, size),
-                new Rectangle(40 * scale, 8 * scale, 8 * scale, 8 * scale), GraphicsUnit.Pixel);
-        }
-
-        for (var x = 0; x < size; x++)
-        for (var y = 0; y < size; y++)
-        {
-            var pixel = hair.GetPixel(x, y);
-            if (pixel.A > 0) head.SetPixel(x, y, pixel);
+            // 帽子层：与正脸做标准的 source-over 透明混合。
+            // 不能用 SetPixel 直接覆盖：半透明像素（0 < A < 255）会把正脸的 alpha 替换掉，导致头像透底。
+            if (skin.Width >= 64)
+            {
+                g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+                g.DrawImage(skin, new Rectangle(0, 0, size, size),
+                    new Rectangle(40 * scale, 8 * scale, 8 * scale, 8 * scale), GraphicsUnit.Pixel);
+            }
         }
 
         return head;

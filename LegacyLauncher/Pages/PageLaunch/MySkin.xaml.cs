@@ -153,23 +153,7 @@ public partial class MySkin
             var cachePath = ModBase.pathTemp + $@"Cache\Skin\Head\{skinHeadId}.png";
             ModProfile.selectedProfile.SkinHeadId = skinHeadId;
             ModProfile.SaveProfile();
-            var completeHead = new Bitmap(56, 56);
-            using (var g = Graphics.FromImage(completeHead))
-            {
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                using (Bitmap faceBitmap = image.Clip(scale * 8, scale * 8, scale * 8, scale * 8))
-                {
-                    g.DrawImage(faceBitmap, new Rectangle(4, 4, 48, 48));
-                }
-
-                if (ImgFore.Source is not null)
-                {
-                    using Bitmap hairBitmap = image.Clip(scale * 40, scale * 8, scale * 8, scale * 8);
-                    g.DrawImage(hairBitmap, new Rectangle(0, 0, 56, 56));
-                }
-            }
-
+            using var completeHead = ModSkinAvatar.Generate(image.pic, 56);
             if (!Directory.Exists(ModBase.pathTemp + @"Cache\Skin\Head"))
                 Directory.CreateDirectory(ModBase.pathTemp + @"Cache\Skin\Head");
             completeHead.Save(cachePath, ImageFormat.Png);
