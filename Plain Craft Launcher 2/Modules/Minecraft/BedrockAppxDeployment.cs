@@ -13,6 +13,19 @@ namespace PCL;
 
 internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionInstalled)
 {
+    /// <summary>当前失败是否值得在卸载已安装版本后重试（包本身无法打开时不应重试）。</summary>
+    internal bool Retryable { get; init; } = true;
+
+    /// <summary>Windows 部署栈明确拒绝了安装包（带主错误码，可按需决定是否重试）。</summary>
+    internal sealed class DeploymentFailedException(string message, bool retryable = true)
+        : InvalidOperationException(message)
+    {
+        internal bool Retryable { get; } = retryable;
+    }
+
+    /// <summary>用户需要在 Windows 设置中完成操作（或主动取消），不是程序故障，不应上报为崩溃。</summary>
+    internal sealed class InstallCancelledException(string message) : OperationCanceledException(message);
+
     internal sealed class DeploymentTimeoutException(bool dependency, Exception? cause = null)
         : TimeoutException(Lang.Text("Bedrock.Install.DeploymentTimeout"), cause)
     {
@@ -55,7 +68,8 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         {
             install();
         }
-        catch (Exception ex) when (ex is not (DeploymentTimeoutException or DeploymentStartException))
+        catch (Exception ex) when (ex is not (DeploymentTimeoutException or DeploymentStartException or InstallCancelledException) &&
+                                    ex is not DeploymentFailedException { Retryable: false })
         {
             if (!canRetry()) throw;
             prepareRetry(ex);
@@ -120,8 +134,9 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
 
     internal static void Install(string path, TimeSpan? wait = null)
     {
-        if (Run(path, register: false, wait: wait).Error is { } message)
-            throw new InvalidOperationException(message);
+        var result = Run(path, register: false, wait: wait);
+        if (result.Error is { } message)
+            throw new DeploymentFailedException(message, result.Retryable);
     }
 
     internal static async Task InstallDependencyAsync(string path, Func<string, Task> download, TimeSpan? wait = null)
@@ -211,23 +226,47 @@ internal sealed record BedrockAppxDeployment(string? Error, bool NewerVersionIns
         if (result.Succeeded) return new(null, false);
 
         var detail = ReadError(result);
+        // 完整 PowerShell 输出（含内部堆栈、ActivityId）只写日志，界面与遥测只显示一条可读结论。
+        ModBase.Log($"[Bedrock] 部署失败（退出码 {result.ExitCode}），原始信息：{detail}", ModBase.LogLevel.Normal);
         // 包路径可能回显在报错中，不能把文件名或路径中的十六进制数字当成降级依据。
         var searchable = string.IsNullOrEmpty(path) ? detail :
             detail.Replace(path, new string(' ', path.Length), StringComparison.OrdinalIgnoreCase);
         var codes = Regex.Matches(searchable, @"(?i)(?<![\\/\w.-])0x8[0-9a-f]{7}(?![\\/\w-]|\.\w)");
         var downgrade = register ? codes.FirstOrDefault(match =>
             match.Value.Equals("0x80073D06", StringComparison.OrdinalIgnoreCase)) : null;
-        var code = downgrade ?? codes.FirstOrDefault();
-        // 先定位系统错误码再限制长度，避免长路径把真正的部署原因挤出弹窗。
-        if (detail.Length > 600)
+        var code = (downgrade ?? codes.FirstOrDefault())?.Value;
+        var reason = DescribeFailure(code);
+        return new BedrockAppxDeployment(Lang.Text("Bedrock.Install.DeploymentFailed", result.ExitCode, reason),
+            downgrade is not null)
         {
-            var start = Math.Max(0, (code?.Index ?? 0) - 80);
-            detail = (start > 0 ? "…" : "") + detail.Substring(start, Math.Min(600, detail.Length - start))
-                + (start + 600 < detail.Length ? "…" : "");
-        }
-        if (detail.Length == 0) detail = Lang.Text("Application.Control.Loading.UnknownError");
-        return new(Lang.Text("Bedrock.Install.DeploymentFailed", result.ExitCode, detail), downgrade is not null);
+            Retryable = IsRetryable(code)
+        };
     }
+
+    /// <summary>
+    ///     把 Windows 部署栈的多段错误收敛成一条可读结论。0x87EA0003 这类内部堆栈码与
+    ///     ActivityId 只留在日志里，不再和主错误码一起塞进弹窗。
+    /// </summary>
+    private static string DescribeFailure(string? code)
+    {
+        var normalized = code?.ToLowerInvariant();
+        var key = normalized switch
+        {
+            "0x80073cf0" => "Bedrock.Install.Error.OpenPackage",
+            "0x80073cf3" => "Bedrock.Install.Error.Dependency",
+            "0x80073cfb" => "Bedrock.Install.Error.Conflict",
+            "0x80073d06" => "Bedrock.Install.Error.NewerInstalled",
+            "0x80073cf9" or "0x80073cfa" or "0x800b0109" => "Bedrock.Install.Error.Signature",
+            "0x80080203" or "0x80080204" => "Bedrock.Install.Error.InvalidPackage",
+            _ => "Bedrock.Install.Error.Generic"
+        };
+        return Lang.Text(key, normalized ?? Lang.Text("Application.Control.Loading.UnknownError"));
+    }
+
+    /// <summary>包损坏、格式无效或签名问题在卸载旧版本后重试也不会成功。</summary>
+    private static bool IsRetryable(string? code) =>
+        code?.ToLowerInvariant() is not ("0x80073cf0" or "0x80080203" or "0x80080204"
+            or "0x80073cf9" or "0x80073cfa" or "0x800b0109");
 
     private static string ReadError(ModBase.ProcessExecutionResult result)
     {

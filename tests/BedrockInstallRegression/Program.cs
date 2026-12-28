@@ -439,7 +439,7 @@ Check("host timeout after confirmed package completion permits recovery", () =>
         "Launcher blocked even though the package deployment finished.");
 });
 
-Check("nonzero exit reports actual CLIXML error after long module progress", () =>
+Check("nonzero exit reports one primary reason instead of raw CLIXML", () =>
 {
     ModBase.Deployments.Enqueue((true, new(1, false, "", CliXml(
         "<S S=\"Warning\">warning</S><S S=\"Error\">HRESULT: 0x80073D06_x000D__x000A_</S><S S=\"Error\">A &amp; B</S>"))));
@@ -447,26 +447,31 @@ Check("nonzero exit reports actual CLIXML error after long module progress", () 
     Require(ModBase.Commands[^1] == ModBedrockUwp.GetAppxInstallArguments("AppxManifest.xml", register: true),
             "Registration did not use the requested manifest with -Register.");
     Require(result.NewerVersionInstalled && result.Error is { } error &&
-            error.Contains("0x80073D06") && error.Contains("A & B") &&
-            !error.Contains("CLIXML") && !error.Contains("正在准备") && !error.Contains("warning") && !error.Contains("_x000"),
-        "Lost deployment failure or leaked XML.");
+            error.Contains("0x80073d06") && error.Contains("Bedrock.Install.Error.NewerInstalled") &&
+            !error.Contains("A & B") && !error.Contains("CLIXML") && !error.Contains("正在准备") &&
+            !error.Contains("warning") && !error.Contains("_x000"),
+        "Lost the primary deployment error or leaked raw XML.");
+    Require(ModBase.Logs.Any(log => log.Contains("A & B")), "Raw deployment detail was not kept in the log.");
 });
 
-Check("CLIXML error objects use ToString or the nested exception message", () =>
+Check("secondary CLIXML errors are not crammed into the user-facing reason", () =>
 {
     var errors = """
-        <Obj S="Error"><ToString>HRESULT: 0x80070005 拒绝访问</ToString></Obj>
-        <Obj S="Error"><Props><Obj N="Exception"><Props><S N="Message">Cannot_x0020_read &amp; install</S></Props></Obj></Props></Obj>
-        <Obj S="progress"><ToString>HRESULT: 0x80073D06</ToString></Obj>
+        <Obj S="Error"><ToString>HRESULT: 0x80073CF0 无法打开包</ToString></Obj>
+        <Obj S="Error"><ToString>MsixvcStagingSession::GetManifestReader 失败，出现错误 0x87EA0003</ToString></Obj>
+        <Obj S="Error"><ToString>注意: 有关其他信息，请在事件日志中查找 [ActivityId] 4b20a281</ToString></Obj>
         """;
     ModBase.Deployments.Enqueue((true, new(1, false, "", CliXml(errors))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
     Require(!result.NewerVersionInstalled && result.Error is { } message &&
-            message.Contains("0x80070005 拒绝访问") && message.Contains("Cannot read & install") &&
-            !message.Contains("0x80073D06"), "Structured deployment error was discarded.");
+            message.Contains("0x80073cf0") && message.Contains("Bedrock.Install.Error.OpenPackage") &&
+            !message.Contains("0x87EA0003") && !message.Contains("MsixvcStagingSession") &&
+            !message.Contains("ActivityId"), "Deployment error was not reduced to one readable reason.");
+    Require(ModBase.Logs.Any(log => log.Contains("0x87EA0003") && log.Contains("ActivityId")),
+        "Secondary deployment diagnostics were not kept in the log.");
 });
 
-Check("deployment returns localized error with late HRESULT instead of progress", () =>
+Check("deployment reports one friendly reason for a late HRESULT instead of progress", () =>
 {
     var detail = new string('a', 800) + " HRESULT: 0x80070005 拒绝访问";
     var arguments = ModBedrockUwp.GetAppxInstallArguments("package.appx");
@@ -480,17 +485,20 @@ Check("deployment returns localized error with late HRESULT instead of progress"
     }
     catch (InvalidOperationException error)
     {
-        Require(error.Message.Contains("0x80070005 拒绝访问") && !error.Message.Contains("CLIXML") &&
-                !error.Message.Contains("PCL-APPX-ERROR:") && error.Message.Length < 700, "Failed to extract original error.");
+        Require(error.Message.Contains("0x80070005") && error.Message.Contains("Bedrock.Install.Error.Generic") &&
+                !error.Message.Contains("aaaa") && !error.Message.Contains("CLIXML") &&
+                !error.Message.Contains("PCL-APPX-ERROR:") && error.Message.Length < 700,
+            "Failed to summarize original error.");
     }
 });
 
-Check("failed command without Exception keyword reports text and exit code", () =>
+Check("failed command without Exception keyword reports exit code and generic reason", () =>
 {
     ModBase.Deployments.Enqueue((true, new(17, false, "Access denied", CliXml(""))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
-    Require(!result.NewerVersionInstalled && result.Error is { } error && error.Contains("Access denied") &&
-            error.Contains("17") && !error.Contains("CLIXML"), "Lost plain error.");
+    Require(!result.NewerVersionInstalled && result.Error is { } error && error.Contains("17") &&
+            error.Contains("Bedrock.Install.Error.Generic") && !error.Contains("Access denied") && !error.Contains("CLIXML"),
+        "Lost exit code or leaked raw error text.");
 });
 
 Check("progress and a code in a path cannot trigger downgrade", () =>
@@ -500,15 +508,16 @@ Check("progress and a code in a path cannot trigger downgrade", () =>
     Require(!result.Succeeded && !result.NewerVersionInstalled, "Unsafe downgrade decision.");
 });
 
-Check("keep a plain failure following incomplete CLIXML", () =>
+Check("a plain failure following incomplete CLIXML still yields its primary code", () =>
 {
     foreach (var suffix in new[] { "", CliXml("") })
     {
         var text = "#< CLIXML\r\n<Objs><Obj S=\"progress\"><MS><PR><AV>loading\r\nAccess denied (0x80070005)\r\n" + suffix;
         ModBase.Deployments.Enqueue((true, new(1, false, "", text)));
         var result = BedrockAppxDeployment.Register("AppxManifest.xml");
-        Require(result.Error is { } message && message.Contains("Access denied (0x80070005)") &&
-                !message.Contains("loading") && !message.Contains("<Obj"), "Plain error was lost in partial XML.");
+        Require(result.Error is { } message && message.Contains("0x80070005") &&
+                message.Contains("Bedrock.Install.Error.Generic") && !message.Contains("loading") &&
+                !message.Contains("<Obj"), "Primary code was lost or raw progress leaked.");
     }
 });
 
@@ -516,7 +525,8 @@ Check("downgrade code does not need an HRESULT label", () =>
 {
     ModBase.Deployments.Enqueue((true, new(1, false, "", new string('x', 750) + " 部署失败（0x80073d06）")));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
-    Require(result.NewerVersionInstalled && result.Error!.Contains("0x80073d06"), "Unlabelled downgrade code was lost.");
+    Require(result.NewerVersionInstalled && result.Error!.Contains("0x80073d06") &&
+            result.Error.Contains("Bedrock.Install.Error.NewerInstalled"), "Unlabelled downgrade code was lost.");
 });
 
 Check("code in manifest path, filename or longer token is not a downgrade", () =>
@@ -541,12 +551,37 @@ Check("truncated CLIXML and empty failures preserve exit status", () =>
     }
 });
 
-Check("successive CLIXML blocks preserve plain and structured errors", () =>
+Check("successive CLIXML blocks still yield a single readable reason", () =>
 {
     ModBase.Deployments.Enqueue((true, new(1, false, "", "plain error\r\n" + CliXml("") + CliXml("<S S=\"Error\">second error</S>"))));
     var result = BedrockAppxDeployment.Register("AppxManifest.xml");
-    Require(result.Error is { } text && text.Contains("plain error") && text.Contains("second error") &&
-            !text.Contains("CLIXML") && !text.Contains("<Objs"), "Output still contained progress records.");
+    Require(result.Error is { } text && text.Contains("Bedrock.Install.Error.Generic") &&
+            !text.Contains("plain error") && !text.Contains("second error") &&
+            !text.Contains("CLIXML") && !text.Contains("<Objs"), "Raw deployment output leaked into the summary.");
+});
+
+Check("a package that cannot be opened is not retried after removing an installed version", () =>
+{
+    var attempts = 0;
+    var fallback = 0;
+    ModBase.Deployments.Enqueue((false, new(1, false, "",
+        "部署失败，原因是 HRESULT: 0x80073CF0, 无法打开包。 MsixvcStagingSession 中的 GetManifestReader 失败，出现错误 0x87EA0003。 注意: 有关其他信息，请在事件日志中查找 [ActivityId] 4b20a281")));
+    try
+    {
+        BedrockAppxDeployment.InstallWithFallback(() =>
+        {
+            attempts++;
+            BedrockAppxDeployment.Install("broken.appx");
+        }, () => true, _ => fallback++);
+        throw new Exception("Broken package was accepted.");
+    }
+    catch (BedrockAppxDeployment.DeploymentFailedException ex)
+    {
+        Require(!ex.Retryable && attempts == 1 && fallback == 0 &&
+                ex.Message.Contains("0x80073cf0") && ex.Message.Contains("Bedrock.Install.Error.OpenPackage") &&
+                !ex.Message.Contains("0x87EA0003") && !ex.Message.Contains("ActivityId"),
+            "Open-package failure was retried or not summarized.");
+    }
 });
 
 Check("scan snapshots are invalid during a deployment and obsolete after it", () =>

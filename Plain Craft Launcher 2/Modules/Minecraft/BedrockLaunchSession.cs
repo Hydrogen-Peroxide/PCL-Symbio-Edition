@@ -1592,6 +1592,15 @@ internal sealed class BedrockLaunchSession
             {
                 await BedrockAppxDeployment.ExecuteInstallAsync(ShowDelayedDeployment, InstallAsync);
             }
+            catch (Exception ex) when (ex is BedrockAppxDeployment.InstallCancelledException)
+            {
+                ModBase.Log($"[Bedrock] 安装未继续：{ex.Message}", ModBase.LogLevel.Normal);
+                ModBase.RunInUi(() =>
+                {
+                    Status = Lang.Text("Bedrock.Install.Cancelled");
+                    Detail = ex.Message;
+                });
+            }
             catch (Exception ex)
             {
                 dependencyTimeout = ex is BedrockAppxDeployment.DeploymentTimeoutException { IsDependency: true };
@@ -1645,18 +1654,8 @@ internal sealed class BedrockLaunchSession
             Directory.Delete(extractDir, true);
         Directory.CreateDirectory(extractDir);
 
-        // 解压安装包（.appx / .msix / .msixvc / .appxbundle 本质都是 ZIP 格式）
-        try
-        {
-            ZipFile.ExtractToDirectory(filePath, extractDir);
-        }
-        catch (Exception ex)
-        {
-            // 解压失败说明是加密格式（如加密的 .msixvc），尝试直接安装
-            ModBase.Log($"[Bedrock] 解压失败，尝试直接安装: {ex.Message}", ModBase.LogLevel.Normal);
-            BedrockAppxDeployment.Install(filePath);
-            return;
-        }
+        // 解压安装包（.appx / .msix / .appxbundle 本质都是 ZIP 格式）
+        ExtractPackageOrThrow(filePath, extractDir);
 
         // 验证 AppxManifest.xml 存在；.appxbundle / .msixbundle 解压后只有内部包，需要再解一层
         var manifestPath = Path.Combine(extractDir, "AppxManifest.xml");
@@ -1668,40 +1667,39 @@ internal sealed class BedrockLaunchSession
                 .FirstOrDefault();
 
             if (innerPackage is null)
-                throw new Exception(Lang.Text("Bedrock.Install.ManifestMissing"));
+                throw new BedrockAppxDeployment.DeploymentFailedException(
+                    Lang.Text("Bedrock.Install.PackageUnreadable"), retryable: false);
 
             var innerDir = Path.Combine(extractDir, "inner");
             if (Directory.Exists(innerDir)) Directory.Delete(innerDir, true);
             Directory.CreateDirectory(innerDir);
-            ZipFile.ExtractToDirectory(innerPackage, innerDir);
+            ExtractPackageOrThrow(innerPackage, innerDir);
 
             manifestPath = Path.Combine(innerDir, "AppxManifest.xml");
             if (!File.Exists(manifestPath))
-                throw new Exception(Lang.Text("Bedrock.Install.ManifestMissing"));
+                throw new BedrockAppxDeployment.DeploymentFailedException(
+                    Lang.Text("Bedrock.Install.PackageUnreadable"), retryable: false);
 
             extractDir = innerDir;
             ModBase.Log($"[Bedrock] 已从包束中取出内部安装包: {Path.GetFileName(innerPackage)}",
                 ModBase.LogLevel.Normal);
         }
 
-        // 参考 BedrockBoot：删除签名文件，阻断 Microsoft Store 更新
+        // 参考 BedrockBoot：删除签名文件，阻止 Microsoft Store 更新
         var sigPath = Path.Combine(extractDir, "AppxSignature.p7x");
         if (File.Exists(sigPath))
         {
             File.Delete(sigPath);
-            ModBase.Log("[Bedrock] 已删除 AppxSignature.p7x，阻断 Store 自动更新", ModBase.LogLevel.Normal);
+            ModBase.Log("[Bedrock] 已删除 AppxSignature.p7x，阻止 Store 自动更新", ModBase.LogLevel.Normal);
         }
         var blockMapPath = Path.Combine(extractDir, "AppxBlockMap.xml");
         if (File.Exists(blockMapPath)) File.Delete(blockMapPath);
 
         // 参考 BedrockLauncher.Core：改写 Manifest（提升版本号、TrustLevel、runFullTrust、SCCD、Extensions）
-        // 旧版本包直接注册会因版本号更低、缺少受信任能力而失败
         ModBedrockUwp.EditManifest(extractDir, $"Minecraft {versionId}");
         ModBase.Log("[Bedrock] 已改写 AppxManifest.xml 以支持旧版本安装", ModBase.LogLevel.Normal);
 
-        // 切换已下载版本的路径不会经过 InstallBedrockPackage 的依赖检查，
-        // 而 0.15.x 等旧版包要求比本机已装版本更高的 VCLibs，注册与直接安装都会报 0x80073CF3。
-        // 本方法在工作线程同步执行，依赖补齐是异步接口：等待完成后再继续。
+        // 补齐 Manifest 声明的 VCLibs 等依赖，缺失时安装会报 0x80073CF3
         ModBedrockUwp.EnsureDependenciesAsync(filePath).GetAwaiter().GetResult();
 
         // 补全 .msixvc 增量更新包可能缺失的资源文件
@@ -1712,33 +1710,64 @@ internal sealed class BedrockLaunchSession
             CreateMinimalPng(splashPath);
         }
 
-        // 参考 BedrockBoot：检查开发者模式，-Register 需要开发者模式或旁加载模式
-        if (!IsDeveloperModeEnabled())
+        // 检查开发者模式：-Register 需要开发者模式（或组策略放行）
+        var devMode = PCL.Core.Utils.OS.WindowsDeveloperMode.Read();
+        if (devMode is not (PCL.Core.Utils.OS.DeveloperModeStatus.Enabled or PCL.Core.Utils.OS.DeveloperModeStatus.Managed))
         {
             ModBase.Log("[Bedrock] 开发者模式未启用，尝试自动启用...", ModBase.LogLevel.Normal);
-            if (!EnableDeveloperMode())
-            {
-                ModBase.Log("[Bedrock] 无法启用开发者模式（需要管理员权限），回退到直接安装", ModBase.LogLevel.Normal);
-                ModBase.RunInUi(() =>
-                {
-                    Status = Lang.Text("Bedrock.Install.DeveloperModeHint");
-                    Detail = Lang.Text("Bedrock.Install.DeveloperModeDetail");
-                });
-            }
+            EnableDeveloperMode();
+            devMode = PCL.Core.Utils.OS.WindowsDeveloperMode.Read();
         }
 
-        // 方式1：使用 Add-AppxPackage -Register 注册（开发模式，Store 不会自动更新）
-        if (IsDeveloperModeEnabled())
+        if (devMode == PCL.Core.Utils.OS.DeveloperModeStatus.Enabled)
         {
             var registerResult = BedrockAppxDeployment.Register(manifestPath);
             if (registerResult.Succeeded)
             {
-                ModBase.Log("[Bedrock] 开发模式注册成功，Store 不会自动更新此版本", ModBase.LogLevel.Normal);
+                ModBase.Log("[Bedrock] 开发者模式注册成功，Store 不会自动更新此版本", ModBase.LogLevel.Normal);
                 return;
             }
 
-            ModBase.Log($"[Bedrock] -Register 失败，尝试重新打包为 .appx: {registerResult.Error}",
+            ModBase.Log($"[Bedrock] -Register 失败，尝试重新打包为 .appx：{registerResult.Error}",
                 ModBase.LogLevel.Normal);
+        }
+        else if (devMode == PCL.Core.Utils.OS.DeveloperModeStatus.Managed)
+        {
+            throw new BedrockAppxDeployment.DeploymentFailedException(
+                Lang.Text("Bedrock.Install.DeveloperModeManaged"), retryable: false);
+        }
+        else
+        {
+            // 无法自动启用时给出明确引导，而不是悄悄回退到注定失败的重打包安装
+            var statusKey = devMode switch
+            {
+                PCL.Core.Utils.OS.DeveloperModeStatus.SideloadOnly => "Bedrock.DeveloperMode.SideloadOnly",
+                PCL.Core.Utils.OS.DeveloperModeStatus.Disabled => "Bedrock.DeveloperMode.Disabled",
+                _ => "Bedrock.DeveloperMode.Unknown"
+            };
+            var choice = ModBase.RunInUiWait(() => ModMain.MyMsgBox(
+                Lang.Text("Bedrock.Install.DeveloperModeGuide", Lang.Text(statusKey)),
+                Lang.Text("Bedrock.DeveloperMode.Title"),
+                Lang.Text("Bedrock.DeveloperMode.Open"),
+                Lang.Text("Bedrock.Install.ContinueDirect"),
+                Lang.Text("Common.Action.Cancel")));
+            if (choice == 1)
+            {
+                try
+                {
+                    PCL.Core.Utils.OS.WindowsDeveloperMode.OpenSettings();
+                }
+                catch (Exception ex)
+                {
+                    ModBase.Log(ex, "无法打开 Windows 开发者设置", ModBase.LogLevel.Hint,
+                        userSummary: Lang.Text("Bedrock.DeveloperMode.OpenFailed"));
+                }
+                throw new BedrockAppxDeployment.InstallCancelledException(
+                    Lang.Text("Bedrock.Install.DeveloperModeRequired"));
+            }
+            if (choice != 2)
+                throw new BedrockAppxDeployment.InstallCancelledException(Lang.Text("Bedrock.Install.Cancelled"));
+            ModBase.Log("[Bedrock] 用户选择继续直接安装（未启用开发者模式）", ModBase.LogLevel.Normal);
         }
 
         // 方式2：重新打包为 .appx 后安装（回退方案）
@@ -1747,6 +1776,20 @@ internal sealed class BedrockLaunchSession
         ZipFile.CreateFromDirectory(extractDir, appxPath);
 
         BedrockAppxDeployment.Install(appxPath);
+    }
+
+    private static void ExtractPackageOrThrow(string packagePath, string targetDirectory)
+    {
+        try
+        {
+            ZipFile.ExtractToDirectory(packagePath, targetDirectory);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            ModBase.Log($"[Bedrock] 解压安装包失败：{ex.Message}", ModBase.LogLevel.Normal);
+            throw new BedrockAppxDeployment.DeploymentFailedException(
+                Lang.Text("Bedrock.Install.PackageUnreadable"), retryable: false);
+        }
     }
 
     /// <summary>

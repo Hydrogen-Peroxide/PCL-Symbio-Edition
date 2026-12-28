@@ -21,7 +21,8 @@ public static class ModBase
     internal static readonly List<string> Commands = [];
     internal static bool FailRemovalTimeout;
 
-    public static void Log(string message, LogLevel level = LogLevel.Normal) { }
+    internal static readonly List<string> Logs = [];
+    public static void Log(string message, LogLevel level = LogLevel.Normal) { Logs.Add(message); }
 
     public static void Log(Exception ex, string message, LogLevel level) { }
     public static int GetUuid() => 1;
