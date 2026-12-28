@@ -533,6 +533,10 @@ public partial class FormMain
     internal void UpdateWindowShape()
     {
         var size = PanBack.RenderSize;
+        // 拉伸窗口时每帧都会触发；尺寸和 Dock 状态都没变时跳过，避免重复分配几何对象和改写 Margin。
+        if (size == _lastShapedSize && (shell?.DetachedDockBand ?? 0) == _lastShapedDockBand) return;
+        _lastShapedSize = size;
+        _lastShapedDockBand = shell?.DetachedDockBand ?? 0;
         RectForm.Rect = new Rect(size);
         var shape = shell?.BuildWindowShape(PanBack, size);
         PanBack.Clip = shape ?? (Geometry)RectForm;
@@ -548,6 +552,9 @@ public partial class FormMain
             PanExtraButtons.Margin = new Thickness(0, 0, ExtraButtonMargin,
                 ExtraButtonMargin + dockBand + ExtraButtonInsideGap);
     }
+
+    private Size _lastShapedSize;
+    private double _lastShapedDockBand = -1;
 
     private void RefreshShellBackdrop(SymbioShell view)
     {

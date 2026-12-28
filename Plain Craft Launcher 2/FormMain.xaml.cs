@@ -1099,6 +1099,8 @@ public partial class FormMain
     // 接受到 Windows 窗体事件
     public bool isSystemTimeChanged;
 
+    private bool _isLiveResizing;
+
     private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
         if (msg == 30)
@@ -1135,6 +1137,16 @@ public partial class FormMain
                 if (Config.Preference.Theme.ColorMode == ColorMode.System &&
                     (ThemeManager.IsDarkMode != SystemTheme.IsSystemInDarkMode())) ThemeService.RefreshColorMode();
             }
+        }
+        else if (msg == 0x0219) // WM_ENTERSIZEMOVE：用户开始拖动窗口边缘/标题栏
+        {
+            // 拉伸期间沿用上一帧的模糊纹理，停止逐帧重建壁纸位图；结束后立即恢复。
+            PCLLF.Wpf.Glass.GlassMaterial.SetDeferWallpaperBlur(this, true);
+        }
+        else if (msg == 0x0223) // WM_EXITSIZEMOVE
+        {
+            PCLLF.Wpf.Glass.GlassMaterial.SetDeferWallpaperBlur(this, false);
+            ModBase.RunInUi(() => RefreshShellBackdrop(shell!));
         }
 
         return nint.Zero;
