@@ -3,8 +3,8 @@
   "version": {
     "base": "2.18.2",
     "upstream": "2.12.1",
-    "suffix": "",
-    "code": 553
+    "suffix": "hotfix.1",
+    "code": 554
   },
   "licenses": [
     {
