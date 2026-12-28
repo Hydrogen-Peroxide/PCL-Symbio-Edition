@@ -1423,29 +1423,87 @@ public static class ModBase
                 }
             }
         else
-            // 以 zip 方式解压
-            using (var archive = ZipFile.Open(compressFilePath, ZipArchiveMode.Read,
-                       encode ?? Encoding.GetEncoding("GB18030")))
+        {
+            try
             {
-                var totalCount = archive.Entries.Count;
-                foreach (var entry in archive.Entries)
+                ExtractZipWithDotNet(compressFilePath, destDirectory, encode, progressIncrementHandler);
+            }
+            catch (InvalidDataException ex)
+            {
+                // .NET 自带解压仅支持 Stored 和 Deflate；整合包里若用了 BZip2(12)、LZMA(14)、Zstd 等压缩条目，
+                // entry.ExtractToFile 会抛 "The archive entry was compressed using an unsupported compression method"。
+                // 改用 SharpCompress 完整解压一次（支持 LZMA / BZip2 / PPMd / Deflate64 / Zstd 等）。
+                Log(ex, "[Zip] 压缩包包含内置解压不支持的压缩算法，改用 SharpCompress 解压", LogLevel.Normal);
+                ExtractZipWithSharpCompress(compressFilePath, destDirectory, encode, progressIncrementHandler);
+            }
+        }
+    }
+
+    private static void ExtractZipWithDotNet(string compressFilePath, string destDirectory, Encoding encode,
+        Action<double> progressIncrementHandler)
+    {
+        using (var archive = ZipFile.Open(compressFilePath, ZipArchiveMode.Read,
+                   encode ?? Encoding.GetEncoding("GB18030")))
+        {
+            var totalCount = archive.Entries.Count;
+            foreach (var entry in archive.Entries)
+            {
+                if (progressIncrementHandler is not null)
+                    progressIncrementHandler(1d / totalCount);
+                var destinationPath = Path.GetFullPath(Path.Combine(destDirectory, entry.FullName));
+                if (!destinationPath.StartsWithF(destDirectory))
+                    throw new Exception(
+                        $"解压文件 {entry.FullName} 错误：解压文件路径 {destinationPath} 不在目标目录 {destDirectory} 内");
+                if (destinationPath.EndsWithF(@"\") || destinationPath.EndsWithF("/"))
                 {
-                    if (progressIncrementHandler is not null)
-                        progressIncrementHandler(1d / totalCount);
-                    var destinationPath = Path.GetFullPath(Path.Combine(destDirectory, entry.FullName));
-                    if (!destinationPath.StartsWithF(destDirectory))
-                        throw new Exception(
-                            $"解压文件 {entry.FullName} 错误：解压文件路径 {destinationPath} 不在目标目录 {destDirectory} 内");
-                    if (destinationPath.EndsWithF(@"\") || destinationPath.EndsWithF("/"))
-                    {
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(GetPathFromFullPath(destinationPath));
-                        entry.ExtractToFile(destinationPath, true);
-                    }
+                }
+                else
+                {
+                    Directory.CreateDirectory(GetPathFromFullPath(destinationPath));
+                    entry.ExtractToFile(destinationPath, true);
                 }
             }
+        }
+    }
+
+    private static void ExtractZipWithSharpCompress(string compressFilePath, string destDirectory, Encoding encode,
+        Action<double> progressIncrementHandler)
+    {
+        using var stream = new FileStream(compressFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var archive = SharpCompress.Archives.Zip.ZipArchive.OpenArchive(stream,
+            new SharpCompress.Readers.ReaderOptions
+            {
+                ArchiveEncoding = new SharpCompress.Common.ArchiveEncoding { Default = encode ?? Encoding.GetEncoding("GB18030"), Forced = encode }
+            });
+        var entries = archive.Entries.ToList();
+        var totalCount = Math.Max(1, entries.Count);
+        var completed = 0;
+        foreach (var entry in entries)
+        {
+            if (progressIncrementHandler is not null)
+                progressIncrementHandler(1d / totalCount);
+            if (!string.IsNullOrWhiteSpace(entry.Key))
+            {
+                var destinationPath = Path.GetFullPath(Path.Combine(destDirectory,
+                    entry.Key.Replace('/', Path.DirectorySeparatorChar)));
+                if (!destinationPath.StartsWith(destDirectory, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception(
+                        $"解压文件 {entry.Key} 错误：解压文件路径 {destinationPath} 不在目标目录 {destDirectory} 内");
+                if (entry.IsDirectory || destinationPath.EndsWithF(@"\") || destinationPath.EndsWithF("/"))
+                {
+                    Directory.CreateDirectory(destinationPath);
+                }
+                else
+                {
+                    Directory.CreateDirectory(GetPathFromFullPath(destinationPath));
+                    using var entryStream = entry.OpenEntryStream();
+                    using var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write);
+                    entryStream.CopyTo(fileStream);
+                }
+            }
+            completed++;
+        }
+        if (completed == 0 && progressIncrementHandler is not null) progressIncrementHandler(1d);
     }
 
     /// <summary>
