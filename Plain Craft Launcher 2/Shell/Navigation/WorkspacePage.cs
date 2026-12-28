@@ -2,8 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using PCLLF.Wpf.Motion;
 using System.Windows.Threading;
+using PCL.Core.App.Localization;
+using PCLLF.Wpf.Motion;
 using static PCL.ModLoader;
 
 namespace PCL;
@@ -19,7 +20,7 @@ public class WorkspacePage : AdornerDecorator
     }
 
     private readonly PageLifecycle lifecycle;
-    private DispatcherTimer? timer;
+    private readonly Dictionary<DispatcherTimer, Action> timers = new();
     private long transition;
     public WorkspacePhase PageState => lifecycle.State;
     public event Action? PageEnter;
@@ -29,30 +30,40 @@ public class WorkspacePage : AdornerDecorator
     private Image? entranceBitmap;
     private FrameworkElement? entranceSource;
 
+    protected virtual bool UseEntranceBitmap => true;
+
     public WorkspacePage() => lifecycle = new(() => pageLoader?.State, Render, Schedule, Cancel);
 
     private void Cancel()
     {
         transition++;
-        timer?.Stop();
-        timer = null;
+        foreach (var timer in timers.Keys)
+        {
+            timer.Stop();
+            timer.Tick -= OnTimerTick;
+        }
+        timers.Clear();
         EndEntranceBitmap();
     }
 
     private void Schedule(int ms, Action completed)
     {
-        var ticket = transition;
-        timer?.Stop();
-        timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms)) };
-        var scheduled = timer;
-        scheduled.Tick += (_, _) =>
+        // 状态落位和位图撤销的时机不同，两者都必须能执行。
+        var scheduled = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
         {
-            scheduled.Stop();
-            if (ticket != transition) return;
-            timer = null;
-            completed();
+            Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms))
         };
+        timers.Add(scheduled, completed);
+        scheduled.Tick += OnTimerTick;
         scheduled.Start();
+    }
+
+    private void OnTimerTick(object? sender, EventArgs e)
+    {
+        if (sender is not DispatcherTimer scheduled) return;
+        scheduled.Stop();
+        scheduled.Tick -= OnTimerTick;
+        if (timers.Remove(scheduled, out var completed)) completed();
     }
 
     private void Render(bool entering, PageSection[] sections)
@@ -119,13 +130,23 @@ public class WorkspacePage : AdornerDecorator
         pageLoaderAutoRun = autoRun;
         // 添加结束 Invoke
         if (finishedInvoke is not null)
-            realLoader.PreviewFinish += _ =>
+            realLoader.PreviewFinish += _ => Dispatcher.Invoke(() =>
             {
-                while (PageState == WorkspacePhase.PageExit || PageState == WorkspacePhase.ContentExit)
-                    Thread.Sleep(10); // 不在退出动画时执行 UI 线程操作，避免退出动画被重置
-                ModBase.RunInUiWait(() => finishedInvoke(realLoader));
-                Thread.Sleep(20); // 由于大量初始化控件会导致掉帧，延迟触发 State 改变事件
-            };
+                // 退场时先让加载器完成，保留结果渲染直到页面可以安全更新。
+                if (!lifecycle.TryDeferUntilExit(() =>
+                    {
+                        try
+                        {
+                            finishedInvoke(realLoader);
+                        }
+                        catch (Exception ex)
+                        {
+                            ModBase.Log(ex, $"初始化加载器 {realLoader.name} 的页面内容失败", ModBase.LogLevel.Feedback,
+                                userSummary: Lang.Text("Application.Loader.Error.OperationFailed"));
+                        }
+                    }))
+                    finishedInvoke(realLoader);
+            });
         realLoader.OnStateChangedUi += (loader, newState, oldState) =>
             ModBase.RunInUi(() => lifecycle.LoaderChanged(newState, oldState));
         // 隐藏 UI
@@ -180,7 +201,6 @@ public class WorkspacePage : AdornerDecorator
     private void TriggerEnterAnimation(params FrameworkElement[] elements)
     {
         foreach (var element in elements.OfType<StackPanel>()) (element as SettingsGroupPanel ?? FindGroupPanel(element))?.Regroup();
-        BeginEntranceBitmap(elements);
         var animated = new List<UIElement>();
         foreach (var element in elements)
         {
@@ -202,11 +222,11 @@ public class WorkspacePage : AdornerDecorator
             else animated.Add(control);
         }
 
-        SymbioMotion.Stagger(animated);
+        BeginEntranceBitmap(elements);
+        if (entranceBitmap is null) SymbioMotion.Stagger(animated);
         var finish = (int)Math.Ceiling(SymbioMotion.StaggerDuration(animated.Count).TotalMilliseconds);
         Schedule(finish, lifecycle.Entered);
-        // 位图在卡片落位后撤掉；进场被打断时由 ShowSections/Cancel 兜底。
-        Schedule(finish + 80, EndEntranceBitmap);
+        if (entranceBitmap is not null) Schedule(finish + 80, EndEntranceBitmap);
     }
 
     private static SettingsGroupPanel? FindGroupPanel(System.Windows.DependencyObject root)
@@ -225,11 +245,11 @@ public class WorkspacePage : AdornerDecorator
 
     private void BeginEntranceBitmap(FrameworkElement[] elements)
     {
-        EndEntranceBitmap();
-        if (!MotionPreferences.AllowsAnimation) return;
-        var target = elements.OfType<FrameworkElement>().FirstOrDefault(e => e?.Visibility == Visibility.Visible)
-            ?? Child as FrameworkElement;
-        if (target is not { IsLoaded: true } || target.ActualWidth < 40 || target.ActualHeight < 40) return;
+        if (!UseEntranceBitmap || !MotionPreferences.AllowsAnimation || Child is not FrameworkElement target) return;
+        // 刚切换可见性的区域要等布局完成，否则捕捉到的可能还是加载提示或空白。
+        if (!target.IsLoaded || !target.IsVisible || !target.IsMeasureValid || !target.IsArrangeValid ||
+            target.ActualWidth < 40 || target.ActualHeight < 40 ||
+            elements.Any(element => !element.IsVisible || !element.IsMeasureValid || !element.IsArrangeValid)) return;
         if (target is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 40 }) return; // 长页首屏外的内容无法一次捕捉
         try
         {
@@ -239,11 +259,9 @@ public class WorkspacePage : AdornerDecorator
                 96 * dpi, 96 * dpi, System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(target);
             bitmap.Freeze();
-            var image = new Image { Source = bitmap, Stretch = Stretch.None };
+            var image = new Image { Source = bitmap, Stretch = Stretch.None, IsHitTestVisible = false };
             entranceSource = target;
             entranceBitmap = image;
-            target.Opacity = 0;
-            target.IsHitTestVisible = false;
             Child = image;
             SymbioMotion.EnterPage(image, 9, .99, SymbioMotion.PageEntrance, cache: true);
         }
@@ -261,13 +279,8 @@ public class WorkspacePage : AdornerDecorator
         entranceBitmap = null;
         var source = entranceSource;
         entranceSource = null;
-        SymbioMotion.Reset(image);
         if (ReferenceEquals(Child, image)) Child = source;
-        if (source is not null)
-        {
-            source.Opacity = 1;
-            source.IsHitTestVisible = true;
-        }
+        SymbioMotion.Reset(image);
     }
 
     // 退出动画：the whole page drifts up a little, shrinks and fades on a quick spring (LF page exit)

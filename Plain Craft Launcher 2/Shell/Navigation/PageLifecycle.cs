@@ -7,6 +7,21 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
 {
     public WorkspacePhase State { get; internal set; } = WorkspacePhase.Empty;
     private bool commonShown;
+    private Action? deferredFinish;
+
+    internal bool TryDeferUntilExit(Action finished)
+    {
+        if (State is not (WorkspacePhase.PageExit or WorkspacePhase.ContentExit)) return false;
+        deferredFinish += finished;
+        return true;
+    }
+
+    private void FinishDeferredLoad()
+    {
+        var finished = deferredFinish;
+        deferredFinish = null;
+        finished?.Invoke();
+    }
 
     public void Enter()
     {
@@ -21,6 +36,7 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
                 if (State == WorkspacePhase.LoaderWait)
                     Present(WorkspacePhase.LoaderEnter, PageSection.Loader, !commonShown);
             });
+            FinishDeferredLoad();
         }
         else if (load() == ModBase.LoadState.Failed)
             Present(WorkspacePhase.LoaderEnter, PageSection.Loader, common);
@@ -53,6 +69,7 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
         cancel();
         State = WorkspacePhase.Empty;
         commonShown = false;
+        FinishDeferredLoad();
     }
 
     public void ReplaceContent()
@@ -81,7 +98,8 @@ internal sealed class PageLifecycle(Func<ModBase.LoadState?> load, Action<bool, 
         cancel();
         State = state;
         commonShown |= includeCommon;
-        render(true, includeCommon ? [PageSection.Common, section] : [section]);
+        FinishDeferredLoad();
+        if (State == state) render(true, includeCommon ? [PageSection.Common, section] : [section]);
     }
 
     private void Exit(WorkspacePhase state, params PageSection[] parts)
