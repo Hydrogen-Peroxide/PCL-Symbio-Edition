@@ -3225,6 +3225,9 @@
     <sys:String x:Key="Setup.Java.Download.Failed">下载 Java {0} 失败：{1}</sys:String>
     <sys:String x:Key="Setup.Java.Download.Success">Java {0} 已下载并添加到列表</sys:String>
     <sys:String x:Key="Setup.Java.Download.VersionTitle">选择要下载的 Java 主版本</sys:String>
+    <sys:String x:Key="Setup.Java.Download.PickTitle">选择要下载的 Java（默认 Eclipse Temurin）</sys:String>
+    <sys:String x:Key="Setup.Java.Download.MoreTitle">更多发行版…</sys:String>
+    <sys:String x:Key="Setup.Java.Download.MoreInfo">BellSoft Liberica、Amazon Corretto、Oracle OpenJDK、GraalVM Community</sys:String>
     <sys:String x:Key="Setup.Java.Enable">启用此 Java</sys:String>
     <sys:String x:Key="Setup.Java.EnableBeforeSelect">请先启用此 Java 后再选择其作为默认 Java</sys:String>
     <sys:String x:Key="Setup.Java.EnableFailed">调整 Java 启用状态失败</sys:String>

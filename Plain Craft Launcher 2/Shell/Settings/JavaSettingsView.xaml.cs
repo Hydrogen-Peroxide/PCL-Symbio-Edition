@@ -246,15 +246,41 @@ public partial class JavaSettingsView
     private void BtnDownload_Click(object sender, RoutedEventArgs e)
     {
         var majors = new[] { 8, 11, 17, 21, 25 };
-        var versionOptions = majors.Select(major => (IMyRadio)new SelectionRow
+        // 在同一个弹窗里直接列出「主版本 × JRE/JDK」，默认使用 Eclipse Temurin 发行版，
+        // 用户无需再逐层确认；需要冷门发行版时可走底部的更多发行版流程。
+        var choices = new List<(int Major, string PackageType, string TitleKey, string InfoKey)>();
+        foreach (var major in majors)
+        {
+            choices.Add((major, "jre", "Setup.Java.Download.TypeJre", "Setup.Java.Download.TypeJreInfo"));
+            choices.Add((major, "jdk", "Setup.Java.Download.TypeJdk", "Setup.Java.Download.TypeJdkInfo"));
+        }
+        var options = choices.Select(choice => (IMyRadio)new SelectionRow
         {
             Type = SelectionRow.CheckType.RadioBox,
-            Title = $"Java {major}"
+            Title = $"Java {choice.Major} · {Lang.Text(choice.TitleKey)}",
+            Info = Lang.Text(choice.InfoKey)
         }).ToList();
-        var version = ModMain.MyMsgBoxSelect(versionOptions, Lang.Text("Setup.Java.Download.VersionTitle"),
+        options.Add(new SelectionRow
+        {
+            Type = SelectionRow.CheckType.RadioBox,
+            Title = Lang.Text("Setup.Java.Download.MoreTitle"),
+            Info = Lang.Text("Setup.Java.Download.MoreInfo")
+        });
+        var selection = ModMain.MyMsgBoxSelect(options, Lang.Text("Setup.Java.Download.PickTitle"),
             button2: Lang.Text("Common.Action.Cancel"));
-        if (version is null || version.Value < 0 || version.Value >= majors.Length) return;
+        if (selection is null || selection.Value < 0 || selection.Value >= options.Count) return;
 
+        void Start(int major, string distribution, string packageType) =>
+            ModJava.StartJavaDownload(major, distribution, () => loader.Start(true, true), packageType);
+
+        if (selection.Value < choices.Count)
+        {
+            var choice = choices[selection.Value];
+            Start(choice.Major, "temurin", choice.PackageType);
+            return;
+        }
+
+        // 更多发行版：发行版 → 包类型 → 主版本
         var distributions = ModJavaFoojay.SupportedDistributions;
         var distributionOptions = distributions.Select(item => (IMyRadio)new SelectionRow
         {
@@ -281,7 +307,15 @@ public partial class JavaSettingsView
             Lang.Text("Setup.Java.Download.PackageTypeTitle"), button2: Lang.Text("Common.Action.Cancel"));
         if (packageType is null || packageType.Value < 0 || packageType.Value >= packageTypes.Length) return;
 
-        ModJava.StartJavaDownload(majors[version.Value], distributions[distribution.Value].Id,
-            () => loader.Start(true, true), packageTypes[packageType.Value].Id);
+        var versionOptions = majors.Select(major => (IMyRadio)new SelectionRow
+        {
+            Type = SelectionRow.CheckType.RadioBox,
+            Title = $"Java {major}"
+        }).ToList();
+        var version = ModMain.MyMsgBoxSelect(versionOptions, Lang.Text("Setup.Java.Download.VersionTitle"),
+            button2: Lang.Text("Common.Action.Cancel"));
+        if (version is null || version.Value < 0 || version.Value >= majors.Length) return;
+
+        Start(majors[version.Value], distributions[distribution.Value].Id, packageTypes[packageType.Value].Id);
     }
 }
