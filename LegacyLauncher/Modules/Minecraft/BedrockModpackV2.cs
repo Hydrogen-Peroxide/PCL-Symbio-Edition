@@ -1,21 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Text.Json.Nodes;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
-using System.Threading.Tasks;
-using PCL.Core.Logging;
+using PCL.Core.IO.Net.Http;
 
 namespace PCL;
 
 /// <summary>
-///     解析 Round Studio 基岩版整合包规范 v2（pack.json + mods/packs/worlds）。
-///     规范本身不含游戏本体：导入时读取版本要求，由启动器下载对应基岩版，
-///     再把 mods / packs / worlds 铺进版本目录与隔离数据目录。
+///     Round Studio 基岩版整合包规范 v2 导入实现（pack.json + mods/manifest.json + mods/packs/worlds）。
+///     兼容规范后缀 .mcpint 与通用 .zip：本启动器只识别并安装规范 v2 的整合包。
 /// </summary>
 internal static class BedrockModpackV2
 {
@@ -25,7 +22,21 @@ internal static class BedrockModpackV2
         string Name, string Description, string Version, bool AskLicence,
         IReadOnlyList<AuthorInfo> Authors, string BuildType, string VersionStr);
 
-    /// <summary>读取 zip 里的 pack.json；缺失或不是 v2 规范时返回 null 并写出原因。</summary>
+    internal sealed record DllModEntry(string FileName, string Type, int DelayMs, string? Source, string? ReleaseTag);
+
+    internal sealed record LlmModEntry(string Name, string Key, string FolderName, string EntryDll,
+        string? Source, string? ReleaseTag, string? MinLeviLamina);
+
+    internal sealed record ModManifestInfo(
+        IReadOnlyList<DllModEntry> DllMods,
+        IReadOnlyList<LlmModEntry> LlmMods,
+        string? CoreLeviLaminaVersion,
+        string? MinLeviLaminaVersion);
+
+    internal static bool IsPackFileName(string fileName) =>
+        fileName.EndsWith(".mcpint", StringComparison.OrdinalIgnoreCase) ||
+        fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
     internal static PackInfo? ReadPackJson(string zipPath, out string? error)
     {
         error = null;
@@ -35,7 +46,7 @@ internal static class BedrockModpackV2
             var entry = archive.GetEntry("pack.json");
             if (entry is null)
             {
-                error = "缺少 pack.json（不是基岩版整合包规范 v2）";
+                error = "缺少 pack.json（不是 Round Studio 基岩版整合包规范 v2）";
                 return null;
             }
 
@@ -46,7 +57,7 @@ internal static class BedrockModpackV2
                 root.TryGetProperty("packVersion", out var versionNode) &&
                 versionNode.ValueKind == JsonValueKind.Number && versionNode.GetInt32() != 2)
             {
-                error = "pack.json 不是 v2 规范";
+                error = "pack.json 的 packVersion 不是 2";
                 return null;
             }
 
@@ -60,11 +71,8 @@ internal static class BedrockModpackV2
                     if (author.TryGetProperty("links", out var linkNode) && linkNode.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var link in linkNode.EnumerateArray())
-                        {
                             if (link.ValueKind == JsonValueKind.String) links.Add(link.GetString() ?? "");
-                        }
                     }
-
                     authors.Add(new AuthorInfo(author.TryGetProperty("name", out var nameNode)
                         ? nameNode.GetString() ?? "" : "", links));
                 }
@@ -87,7 +95,6 @@ internal static class BedrockModpackV2
                         .Where(node => node.ValueKind == JsonValueKind.Number)
                         .Select(node => node.TryGetInt32(out var value) ? value : 0)
                         .ToList();
-                    // 「1.26.60.02」这类四段版本的第二段之后才带补丁，规范允许前导零
                     versionStr = segments.Count > 0 ? string.Join('.', segments) : "";
                 }
             }
@@ -113,19 +120,168 @@ internal static class BedrockModpackV2
         }
     }
 
+    internal static ModManifestInfo ReadModManifest(string zipPath)
+    {
+        var dllMods = new List<DllModEntry>();
+        var llmMods = new List<LlmModEntry>();
+        string? coreVersion = null;
+        string? minLevi = null;
+        try
+        {
+            using var archive = ZipFile.OpenRead(zipPath);
+            string? manifestText = null;
+            var rootManifest = archive.GetEntry("mods/manifest.json");
+            if (rootManifest is not null)
+            {
+                using var reader = new StreamReader(rootManifest.Open(), System.Text.Encoding.UTF8);
+                manifestText = reader.ReadToEnd();
+            }
+
+            JsonObject? root = null;
+            if (!string.IsNullOrWhiteSpace(manifestText))
+            {
+                try { root = JsonNode.Parse(manifestText) as JsonObject; }
+                catch (Exception ex) { ModBase.Log(ex, "[Bedrock] mods/manifest.json 解析失败", ModBase.LogLevel.Normal); }
+            }
+
+            // 先读包内 ll.mods/<目录>/manifest.json 获取 entry 字段与真实目录名映射
+            var localEntries = new Dictionary<string, (string EntryDll, string LocalName)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in archive.Entries)
+            {
+                var full = entry.FullName.Replace('\\', '/');
+                if (!full.StartsWith("mods/ll.mods/", StringComparison.OrdinalIgnoreCase) ||
+                    !full.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase)) continue;
+                var parts = full.Split('/');
+                if (parts.Length != 4) continue; // mods / ll.mods / <dir> / manifest.json
+                var folder = parts[2];
+                try
+                {
+                    using var sr = new StreamReader(entry.Open(), System.Text.Encoding.UTF8);
+                    if (JsonNode.Parse(sr.ReadToEnd()) is JsonObject obj)
+                    {
+                        var entryDll = obj["entry"]?.ToString() ?? folder + ".dll";
+                        var localName = obj["name"]?.ToString() ?? folder;
+                        localEntries[folder] = (entryDll, localName);
+                    }
+                }
+                catch (Exception) { }
+            }
+
+            var handledFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (root?["dll.mods"] is JsonObject dllObj)
+            {
+                foreach (var (key, value) in dllObj)
+                {
+                    if (value is not JsonObject node) continue;
+                    var file = node["file"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(file)) file = key;
+                    if (string.IsNullOrWhiteSpace(file)) continue;
+                    var type = node["type"]?.ToString() ?? "preload";
+                    var delay = 0;
+                    if (node["delay"] is JsonValue jv && jv.TryGetValue<int>(out var d)) delay = Math.Max(0, d);
+                    string? source = null, tag = null;
+                    if (node["info"] is JsonObject info)
+                    {
+                        source = info["source"]?.ToString();
+                        tag = info["releaseTag"]?.ToString();
+                    }
+                    dllMods.Add(new DllModEntry(Path.GetFileName(file), type, delay, source, tag));
+                }
+            }
+
+            if (root?["ll.mods"] is JsonObject llmObj)
+            {
+                foreach (var (key, value) in llmObj)
+                {
+                    if (value is not JsonObject node) continue;
+                    var name = node["name"]?.ToString() ?? key;
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    string? minV = null;
+                    if (node["minLeviLaminaVersion"] is JsonArray minArr)
+                    {
+                        var nums = minArr.Where(n => n is not null).Select(n => n!.GetValue<int>()).ToList();
+                        if (nums.Count > 0) minV = string.Join('.', nums);
+                    }
+                    if (!string.IsNullOrWhiteSpace(minV) && (minLevi is null || CompareVersions(minV, minLevi) > 0))
+                        minLevi = minV;
+
+                    var folder = localEntries.Keys.FirstOrDefault(f =>
+                        f.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                        key.EndsWith("/" + f, StringComparison.OrdinalIgnoreCase) ||
+                        (localEntries.TryGetValue(f, out var info) &&
+                         info.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase))) ?? name;
+                    handledFolders.Add(folder);
+                    var entryDll = localEntries.TryGetValue(folder, out var local) ? local.EntryDll : name + ".dll";
+                    string? source = null, tag = null;
+                    if (node["info"] is JsonObject info)
+                    {
+                        source = info["source"]?.ToString();
+                        tag = info["releaseTag"]?.ToString();
+                    }
+                    llmMods.Add(new LlmModEntry(name, key, folder, entryDll, source, tag, minV));
+                    if (IsLeviLaminaCore(key, name) && !string.IsNullOrWhiteSpace(tag))
+                        coreVersion = tag.TrimStart('v', 'V');
+                }
+            }
+
+            // 清单未列出的 ll.mods 目录（有内置文件的）也纳入导入范围
+            foreach (var folder in localEntries.Keys)
+            {
+                if (handledFolders.Contains(folder)) continue;
+                var (entryDll, localName) = localEntries[folder];
+                llmMods.Add(new LlmModEntry(localName, folder, folder, entryDll, null, null, null));
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            ModBase.Log(ex, "[Bedrock] 解析整合包 mods/manifest.json 失败", ModBase.LogLevel.Normal);
+        }
+
+        return new ModManifestInfo(dllMods, llmMods, coreVersion, minLevi);
+    }
+
+    private static bool IsLeviLaminaCore(string key, string name) =>
+        name.Equals("LeviLamina", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("/LeviLamina", StringComparison.OrdinalIgnoreCase);
+
+    internal static string NormalizePackageKey(string id)
+    {
+        var s = (id ?? "").Trim();
+        var hash = s.IndexOf('#');
+        if (hash >= 0) s = s[..hash];
+        foreach (var prefix in new[] { "https://github.com/", "http://github.com/", "github.com/" })
+            if (s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return "github.com/" + s[prefix.Length..].TrimEnd('/');
+        return s.TrimEnd('/');
+    }
+
+    private static string? NormalizeGithubSource(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return null;
+        var s = source.Trim();
+        if (!s.Contains("github.com/", StringComparison.OrdinalIgnoreCase)) return null;
+        return NormalizePackageKey(s);
+    }
+
     /// <summary>
-    ///     把整合包里的内容释放到对应位置。目标目录已存在时跳过同名文件，避免覆盖用户数据。
-    ///     返回各类别导入数量。
+    ///     铺放整合包文件：
+    ///     - ll.mods/&lt;目录&gt;/ → 版本目录 mods/&lt;目录&gt;/（LeviLamina 读取的目录）
+    ///     - dll.mods：manifest 中 type 为 preload 的放 preload/（启动器直接注入）；其余若存在 LeviLamina 则作为普通插件放 plugins/ 之外的 mods/<名称>/ 避免被误注入？——统一按 BedrockBoot 约定：非 preload 放 mods 根目录由加载器处理，但 LeviLamina 模组必须是目录。这里将非 ll.mods 的独立 hotInject DLL 放在 hotinject/ 目录并在导入摘要里提示。
     /// </summary>
     internal static (int Mods, int Packs, int Worlds) ExtractContents(string zipPath, string versionDirectory,
         string worldsDirectory, Action<double>? reportProgress, CancellationToken token)
     {
+        var manifestInfo = ReadModManifest(zipPath);
+        var dllTypeByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in manifestInfo.DllMods) dllTypeByName[d.FileName] = d.Type;
+
         using var archive = ZipFile.OpenRead(zipPath);
         var entries = archive.Entries
             .Where(entry => !string.IsNullOrEmpty(entry.Name) && !entry.FullName.EndsWith("/"))
             .Where(entry => entry.FullName.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) ||
                             entry.FullName.StartsWith("packs/", StringComparison.OrdinalIgnoreCase) ||
-                            entry.FullName.StartsWith("worlds/", StringComparison.OrdinalIgnoreCase))
+                            entry.FullName.StartsWith("worlds/", StringComparison.OrdinalIgnoreCase) ||
+                            entry.FullName.StartsWith("config/", StringComparison.OrdinalIgnoreCase))
             .ToList();
         var done = 0;
         var mods = 0;
@@ -135,46 +291,69 @@ internal static class BedrockModpackV2
         {
             token.ThrowIfCancellationRequested();
             var relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-            var firstSegment = relative.Split(Path.DirectorySeparatorChar)[0].ToLowerInvariant();
-            var secondSegment = relative.Split(Path.DirectorySeparatorChar) is { Length: > 1 } s ? s[1] : "";
-            // Path.GetRelativePath 会把 ".." 归一化吞掉，越界检测必须在原始条目名上做
-            if (relative.Split(Path.DirectorySeparatorChar)
-                    .Any(segment => segment is ".." or "."))
+            var segments = relative.Split(Path.DirectorySeparatorChar);
+            var firstSegment = segments[0].ToLowerInvariant();
+            if (segments.Any(segment => segment is ".." or "."))
                 throw new InvalidDataException("整合包包含越界路径：" + entry.FullName);
+
             string destinationRoot;
+            string subRelative;
             if (firstSegment == "mods")
             {
-                // dll.mods 的 hotInject 对应 mods 目录，preload 对应 preload 目录
-                destinationRoot = Path.Combine(versionDirectory, "mods");
-                mods++;
+                var second = segments.Length > 1 ? segments[1] : "";
+                if (second.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (second.Equals("ll.mods", StringComparison.OrdinalIgnoreCase) && segments.Length > 2)
+                {
+                    var llmDir = segments[2];
+                    if (llmDir.Equals("LeviLamina", StringComparison.OrdinalIgnoreCase)) continue;
+                    mods++;
+                    destinationRoot = Path.Combine(versionDirectory, "mods", llmDir);
+                    subRelative = Path.Combine(segments.Skip(3).ToArray());
+                }
+                else if (second.Equals("dll.mods", StringComparison.OrdinalIgnoreCase) && segments.Length > 2)
+                {
+                    mods++;
+                    var fileName = segments[2];
+                    var type = dllTypeByName.TryGetValue(fileName, out var t) ? t : "preload";
+                    destinationRoot = Path.Combine(versionDirectory,
+                        type.Equals("preload", StringComparison.OrdinalIgnoreCase) ? "preload" : "hotinject");
+                    subRelative = Path.Combine(segments.Skip(2).ToArray());
+                }
+                else
+                {
+                    mods++;
+                    destinationRoot = Path.Combine(versionDirectory, "mods");
+                    subRelative = Path.Combine(segments.Skip(1).ToArray());
+                }
             }
             else if (firstSegment == "packs")
             {
-                // packs/resource_packs/... → 数据目录的 resource_packs；保持第二级目录名
-                var segments = relative.Split(Path.DirectorySeparatorChar);
                 if (segments.Length < 2) continue;
-                destinationRoot = Path.Combine(GetPacksRoot(versionDirectory), segments[1]);
                 packs++;
+                destinationRoot = Path.Combine(GetPacksRoot(versionDirectory), segments[1]);
+                subRelative = Path.Combine(segments.Skip(2).ToArray());
+            }
+            else if (firstSegment == "worlds")
+            {
+                worlds++;
+                destinationRoot = worldsDirectory;
+                subRelative = Path.Combine(segments.Skip(1).ToArray());
             }
             else
             {
-                // worlds/*.mcworld 是打包存档，需要解包成存档文件夹
-                destinationRoot = worldsDirectory;
-                worlds++;
+                destinationRoot = Path.Combine(versionDirectory, "config");
+                subRelative = Path.Combine(segments.Skip(1).ToArray());
             }
 
-            var destination = Path.Combine(destinationRoot,
-                Path.GetRelativePath(
-                    firstSegment == "packs" ? $"{firstSegment}/{secondSegment}" : firstSegment,
-                    relative).Replace('/', Path.DirectorySeparatorChar));
-            if (!Path.GetFullPath(destination).StartsWith(
-                    Path.GetFullPath(destinationRoot) + Path.DirectorySeparatorChar,
+            if (string.IsNullOrEmpty(subRelative)) continue;
+            var destination = Path.GetFullPath(Path.Combine(destinationRoot, subRelative));
+            if (!destination.StartsWith(Path.GetFullPath(destinationRoot) + Path.DirectorySeparatorChar,
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("整合包包含越界路径：" + entry.FullName);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+
             if (firstSegment == "worlds" && entry.Name.EndsWith(".mcworld", StringComparison.OrdinalIgnoreCase))
             {
-                // .mcworld 是 zip：解包成独立存档目录
                 var worldName = Path.GetFileNameWithoutExtension(entry.Name);
                 var worldDir = Path.Combine(destinationRoot, worldName);
                 if (!Directory.Exists(worldDir))
@@ -193,8 +372,7 @@ internal static class BedrockModpackV2
             }
             else if (firstSegment == "worlds" && entry.Name.EndsWith(".mctemplate", StringComparison.OrdinalIgnoreCase))
             {
-                var target = Path.Combine(destinationRoot, entry.Name);
-                if (!File.Exists(target)) entry.ExtractToFile(target, overwrite: false);
+                if (!File.Exists(destination)) entry.ExtractToFile(destination, overwrite: false);
             }
             else if (!File.Exists(destination))
             {
@@ -208,16 +386,227 @@ internal static class BedrockModpackV2
         return (mods, packs, worlds);
     }
 
-    private static string GetPacksRoot(string versionDirectory)
+    /// <summary>
+    ///     为缺少本体的模组补齐文件。优先走启动器自带的 LL 模组下载模块（ModBedrockLipRegistry，
+    ///     会处理依赖、写 tooth_lock.json 供「DLL 模组与插件」页启停管理），注册表不可达或找不到该包时
+    ///     回退到整合包 manifest 记录的 GitHub Release 资产。
+    ///     注意：LeviLamina 本体（ll.mods/LeviLamina）不在此处处理，由 ModBedrockLeviLamina 通过 lip 安装。
+    /// </summary>
+    internal static int InstallMissingMods(ModManifestInfo manifest, string versionDirectory, string gameVersion,
+        Action<string>? onProgress, CancellationToken token)
     {
-        // 包文件要放进游戏的共享数据目录（com.mojang）。版本隔离的 junction 指向版本自己的
-        // 隔离数据目录，导入到隔离目录即可同时支持隔离开/关两种场景。
-        var isolationRoot = ModBedrockIsolation.GetIsolationRoot(
-            Path.GetFileName(versionDirectory.TrimEnd(Path.DirectorySeparatorChar)));
-        return Path.Combine(isolationRoot, "com.mojang");
+        var installed = 0;
+
+        // 1. 预取 PCL SE 自带 lip 注册表（与「LL 模组下载」页共用同一数据源）
+        List<ModBedrockLipRegistry.LipPackage>? lipPackages = null;
+        if (manifest.LlmMods.Any(mod => !IsLeviLaminaCore(mod.Key, mod.Name) &&
+                                        (!string.IsNullOrWhiteSpace(mod.Source) || !string.IsNullOrWhiteSpace(mod.ReleaseTag))))
+        {
+            try
+            {
+                lipPackages = ModBedrockLipRegistry.GetAll();
+            }
+            catch (Exception ex)
+            {
+                ModBase.Log(ex, "[Bedrock] 读取 lip 模组注册表失败，回退到整合包 Release 源", ModBase.LogLevel.Normal);
+            }
+        }
+
+        foreach (var mod in manifest.LlmMods)
+        {
+            token.ThrowIfCancellationRequested();
+            if (IsLeviLaminaCore(mod.Key, mod.Name) || IsLeviLaminaCore(mod.FolderName, mod.Name)) continue;
+
+            if (string.IsNullOrWhiteSpace(mod.Source) || string.IsNullOrWhiteSpace(mod.ReleaseTag)) continue;
+            var targetDir = Path.Combine(versionDirectory, "mods", mod.FolderName);
+            var entryDllPath = Path.Combine(targetDir, mod.EntryDll);
+            if (File.Exists(entryDllPath) && new FileInfo(entryDllPath).Length > 0) continue;
+
+            onProgress?.Invoke($"正在下载模组 {mod.Name} ({mod.ReleaseTag})…");
+            var installedViaLip = false;
+            if (lipPackages is not null)
+            {
+                var sourceId = NormalizeGithubSource(mod.Source);
+                var package = lipPackages.FirstOrDefault(p =>
+                    string.Equals(NormalizePackageKey(p.Id), sourceId, StringComparison.OrdinalIgnoreCase));
+                if (package is not null)
+                {
+                    try
+                    {
+                        ModBedrockLipRegistry.Install(package, versionDirectory, gameVersion);
+                        // lip 安装的目录名通常等于包名；若与整合包目录名不同则保持一致性检测
+                        installedViaLip = Directory.Exists(targetDir) &&
+                            Directory.EnumerateFiles(targetDir, "*.dll", SearchOption.TopDirectoryOnly).Any();
+                        if (!installedViaLip)
+                        {
+                            // lip 可能装到了同名不同大小写的目录
+                            var anyDir = Directory.Exists(Path.Combine(versionDirectory, "mods"))
+                                ? Directory.GetDirectories(Path.Combine(versionDirectory, "mods"))
+                                    .FirstOrDefault(d => Path.GetFileName(d).Equals(package.Name, StringComparison.OrdinalIgnoreCase) ||
+                                        Path.GetFileName(d).Equals(mod.FolderName, StringComparison.OrdinalIgnoreCase))
+                                : null;
+                            if (anyDir is not null &&
+                                Directory.EnumerateFiles(anyDir, "*.dll", SearchOption.TopDirectoryOnly).Any())
+                                installedViaLip = true;
+                        }
+                        if (installedViaLip) installed++;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        ModBase.Log(ex, $"[Bedrock] 通过 lip 安装 {package.Id} 失败，回退到 GitHub Release 源", ModBase.LogLevel.Normal);
+                    }
+                }
+            }
+
+            if (installedViaLip) continue;
+            if (string.IsNullOrWhiteSpace(mod.Source) || string.IsNullOrWhiteSpace(mod.ReleaseTag)) continue;
+            try
+            {
+                DownloadAndExtractModArchive(mod.Source!, mod.ReleaseTag!, targetDir, mod.EntryDll,
+                    mod.Name, mod.FolderName, token);
+                if (File.Exists(entryDllPath)) installed++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ModBase.Log(ex, $"[Bedrock] 模组 {mod.Name} 从 {mod.Source}@{mod.ReleaseTag} 下载失败",
+                    ModBase.LogLevel.Hint);
+            }
+        }
+
+        foreach (var dll in manifest.DllMods)
+        {
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(dll.Source) || string.IsNullOrWhiteSpace(dll.ReleaseTag)) continue;
+            var isPreload = dll.Type.Equals("preload", StringComparison.OrdinalIgnoreCase);
+            var targetDir = Path.Combine(versionDirectory, isPreload ? "preload" : "hotinject");
+            var destDll = Path.Combine(targetDir, dll.FileName);
+            if (File.Exists(destDll) && new FileInfo(destDll).Length > 0) continue;
+
+            onProgress?.Invoke($"正在下载 DLL 模组 {dll.FileName}…");
+            try
+            {
+                DownloadAndExtractModArchive(dll.Source!, dll.ReleaseTag!, targetDir, dll.FileName,
+                    Path.GetFileNameWithoutExtension(dll.FileName), "", token, flatOnly: true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ModBase.Log(ex, $"[Bedrock] DLL 模组 {dll.FileName} 拉取失败", ModBase.LogLevel.Hint);
+            }
+        }
+
+        return installed;
     }
 
-    /// <summary>ZipArchiveEntry 无法独立解压到任意流目标时，复制出临时 zip 再解。</summary>
+    private static void DownloadAndExtractModArchive(string source, string tag, string targetDir,
+        string expectedEntry, string modName, string folderName, CancellationToken token, bool flatOnly = false)
+    {
+        var cleanSource = source.Trim();
+        foreach (var prefix in new[] { "https://", "http://" })
+            if (cleanSource.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                cleanSource = cleanSource[prefix.Length..];
+        if (cleanSource.StartsWith("github.com/", StringComparison.OrdinalIgnoreCase))
+            cleanSource = cleanSource["github.com/".Length..];
+        var segments = cleanSource.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2) throw new InvalidDataException($"无法识别模组仓库地址：{source}");
+        var owner = segments[0];
+        var repo = segments[1];
+
+        var apiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}";
+        string releaseJson;
+        using (var response = HttpRequest.Create(apiUrl).WithHeader("Accept", "application/vnd.github+json")
+                   .SendAsync(retryTimes: 1, cancellationToken: token).GetAwaiter().GetResult())
+        {
+            releaseJson = response.AsStringAsync(token).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode)
+                throw new IOException($"GitHub API HTTP {(int)response.StatusCode}：{owner}/{repo}@{tag}");
+        }
+
+        if (JsonNode.Parse(releaseJson) is not JsonObject release || release["assets"] is not JsonArray assets)
+            throw new InvalidDataException("GitHub Release 响应中没有 assets 列表。");
+
+        string? bestAssetUrl = null;
+        var bestScore = int.MinValue;
+        foreach (var item in assets)
+        {
+            if (item is not JsonObject a) continue;
+            var name = a["name"]?.ToString() ?? "";
+            if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Contains("server", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("pdb", StringComparison.OrdinalIgnoreCase)) continue;
+            var url = a["browser_download_url"]?.ToString();
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            var score = 1;
+            if (name.Contains("client", StringComparison.OrdinalIgnoreCase)) score += 100;
+            if (name.Contains("windows", StringComparison.OrdinalIgnoreCase)) score += 30;
+            if (name.Contains("levi", StringComparison.OrdinalIgnoreCase)) score += 20;
+            if (name.Contains("BedrockBoot", StringComparison.OrdinalIgnoreCase)) score += 15;
+            if (name.StartsWith(modName + "-", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(folderName + "-", StringComparison.OrdinalIgnoreCase)) score += 10;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestAssetUrl = url;
+            }
+        }
+
+        if (bestAssetUrl is null)
+            throw new InvalidDataException($"{owner}/{repo} 的 {tag} 没有可用的客户端压缩包。");
+
+        var tempZip = Path.Combine(Path.GetTempPath(), $"pcl-modpack-mod-{Guid.NewGuid():N}.zip");
+        try
+        {
+            ModBase.Log($"[Bedrock] 下载整合包模组压缩包 {bestAssetUrl}", ModBase.LogLevel.Normal);
+            BedrockDownload.DownloadArchiveAsync([bestAssetUrl,
+                $"https://gh-proxy.com/{bestAssetUrl}",
+                $"https://ghproxy.net/{bestAssetUrl}"], tempZip, token).GetAwaiter().GetResult();
+
+            using var archive = ZipFile.OpenRead(tempZip);
+            var relEntry = archive.Entries.FirstOrDefault(e =>
+                e.FullName.Replace('\\', '/').EndsWith("/" + expectedEntry, StringComparison.OrdinalIgnoreCase) ||
+                e.FullName.Replace('\\', '/').Equals(expectedEntry, StringComparison.OrdinalIgnoreCase));
+            if (relEntry is null)
+                throw new InvalidDataException($"下载的压缩包中找不到 {expectedEntry}。");
+
+            if (flatOnly)
+            {
+                Directory.CreateDirectory(targetDir);
+                relEntry.ExtractToFile(Path.Combine(targetDir, expectedEntry), overwrite: true);
+                return;
+            }
+
+            var fullName = relEntry.FullName.Replace('\\', '/');
+            var lastSlash = fullName.LastIndexOf('/');
+            var entryPrefix = lastSlash < 0 ? "" : fullName[..(lastSlash + 1)];
+            foreach (var e in archive.Entries)
+            {
+                var eName = e.FullName.Replace('\\', '/');
+                if (!eName.StartsWith(entryPrefix, StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrEmpty(e.Name)) continue;
+                var rel = eName[entryPrefix.Length..];
+                if (rel.Contains("..", StringComparison.Ordinal)) continue;
+                var dest = Path.GetFullPath(Path.Combine(targetDir, rel));
+                if (!dest.StartsWith(Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                if (!File.Exists(dest) || e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    e.ExtractToFile(dest, overwrite: true);
+            }
+        }
+        finally
+        {
+            try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+        }
+    }
+
+    private static string GetPacksRoot(string versionDirectory)
+    {
+        var versionId = Path.GetFileName(versionDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        return Path.Combine(ModBedrockIsolation.GetIsolationRoot(versionId), "games", "com.mojang");
+    }
+
+    internal static string GetWorldsRoot(string versionId) =>
+        Path.Combine(ModBedrockIsolation.GetIsolationRoot(versionId), "games", "com.mojang", "minecraftWorlds");
+
     private static string CreateTempCopy(ZipArchive archive, ZipArchiveEntry entry)
     {
         var path = Path.Combine(Path.GetTempPath(), "PCL-mcworld-" + Guid.NewGuid().ToString("N") + ".zip");
@@ -227,52 +616,65 @@ internal static class BedrockModpackV2
         return path;
     }
 
-    /// <summary>按 v2 规范的 versionStr 匹配数据源里的基岩版；匹配不到时给出最近的候选。</summary>
     internal static string? MatchVersionKey(string versionStr, JsonObject? catalog, out string? suggestions)
     {
         suggestions = null;
-        if (catalog is null || string.IsNullOrWhiteSpace(versionStr)) return null;
-
+        if (string.IsNullOrWhiteSpace(versionStr) || catalog is null) return null;
         var normalized = versionStr.Trim();
-        string? key = null;
+        if (catalog.ContainsKey(normalized)) return normalized;
+
         string? packageVersion = null;
+        var parts = normalized.Split('.');
+        if (parts.Length == 4 &&
+            int.TryParse(parts[0], out _) && int.TryParse(parts[1], out _) &&
+            int.TryParse(parts[2], out _) && int.TryParse(parts[3], out _))
+        {
+            // mcappx ID 格式：1.26.60.05 -> 1.26.6005（第三段 * 100 + 第四段）
+            packageVersion = $"{parts[0]}.{parts[1]}.{int.Parse(parts[2]) * 100 + int.Parse(parts[3])}";
+        }
 
-        var segments = normalized.Split('.');
-        key = normalized;
-        // mcappx 的 packageVersion（ID）形如 1.21.12021：主版本后把 minor*100+patch 拼成一段。
-        if (segments.Length == 4 &&
-            int.TryParse(segments[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var major) &&
-            int.TryParse(segments[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var minor) &&
-            int.TryParse(segments[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var patch))
-            packageVersion = $"1.{major}.{minor * 100 + patch}";
-
-        // 直接按 key 找
-        if (key is not null && catalog.ContainsKey(key)) return key;
-
-        // 按 packageVersion（mcappx ID）找
         if (packageVersion is not null)
         {
             foreach (var pair in catalog)
             {
-                if (pair.Value is JsonObject data &&
-                    string.Equals((string?)data["ID"], packageVersion, StringComparison.OrdinalIgnoreCase))
+                if (pair.Value is JsonObject obj &&
+                    string.Equals(obj["ID"]?.ToString(), packageVersion, StringComparison.OrdinalIgnoreCase))
                     return pair.Key;
             }
         }
 
-        // 前缀匹配（整合包写 "1.26.60" 时可匹配 "26.60.x" 最新版）
-        if (key is not null)
+        // mcappx 新版 key 也可能省略尾部的 .0（1.26.60.05 对应 key 1.26.60.5）或 key 是 1.26.60（不精确匹配，
+        // 仅在无精确匹配时从 suggestion 里找同主系列的最新补丁）
+        var prefix = string.Join('.', normalized.Split('.').Take(3)) + ".";
+        var prefixMatches = catalog.Select(p => p.Key)
+            .Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(k => ParseLastSegment(k)).ToList();
+        if (prefixMatches.Count > 0)
         {
-            var prefixMatches = catalog.Where(pair => pair.Key.StartsWith(key + ".", StringComparison.Ordinal))
-                .Select(pair => pair.Key).ToList();
-            if (prefixMatches.Count > 0)
-            {
-                suggestions = string.Join(", ", prefixMatches.Take(5));
-                return prefixMatches[^1];
-            }
+            suggestions = string.Join("、", prefixMatches.Take(5));
+            return prefixMatches[0];
         }
 
-            suggestions = string.Join(", ", catalog.Select(pair => pair.Key).TakeLast(5));
+        suggestions = string.Join("、", catalog.Select(p => p.Key).TakeLast(5));
         return null;
+    }
+
+    private static int ParseLastSegment(string key)
+    {
+        var last = key.Split('.').LastOrDefault() ?? "0";
+        return int.TryParse(last, out var v) ? v : 0;
+    }
+
+    internal static int CompareVersions(string a, string b)
+    {
+        var pa = a.Split('.').Select(s => int.TryParse(s, out var v) ? v : 0).ToArray();
+        var pb = b.Split('.').Select(s => int.TryParse(s, out var v) ? v : 0).ToArray();
+        for (var i = 0; i < Math.Max(pa.Length, pb.Length); i++)
+        {
+            var va = i < pa.Length ? pa[i] : 0;
+            var vb = i < pb.Length ? pb[i] : 0;
+            if (va != vb) return va.CompareTo(vb);
+        }
+        return 0;
     }
 }

@@ -127,13 +127,14 @@
     <sys:String x:Key="Bedrock.Import.Importing">正在导入安装包...</sys:String>
     <sys:String x:Key="Bedrock.Import.Success">已导入基岩版 {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DialogTitle">选择基岩版整合包</sys:String>
-    <sys:String x:Key="Bedrock.Modpack.Filter">基岩版整合包|*.zip|所有文件|*.*</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.Filter">基岩版整合包|*.mcpint;*.zip|所有文件|*.*</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Import">导入整合包</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">导入基岩版整合包规范 v2（含 pack.json），自动下载对应版本并铺放内容</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">整合包要求 {0} 的 {1} 版本，但数据源里该版本是 {2} 构建，无法导入。</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">正在下载基岩版 {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">基岩版 {0} 下载失败，整合包未导入</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">正在铺放整合包内容</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingMods">???? LeviLamina ??????</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ExtractingFile">{0}%</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Failed">整合包导入失败：{0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Installing">正在安装整合包「{0}」</sys:String>

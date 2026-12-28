@@ -127,13 +127,14 @@
     <sys:String x:Key="Bedrock.Import.Importing">Importing package...</sys:String>
     <sys:String x:Key="Bedrock.Import.Success">Imported Bedrock {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DialogTitle">Select a Bedrock modpack</sys:String>
-    <sys:String x:Key="Bedrock.Modpack.Filter">Bedrock modpack|*.zip|All files|*.*</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.Filter">Bedrock modpack|*.mcpint;*.zip|All files|*.*</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Import">Import modpack</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">Import a Bedrock modpack v2 (with pack.json); the matching game version is downloaded automatically and contents are placed</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">The modpack requires the {1} build of {0}, but the catalog provides {2}. Import cancelled.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">Downloading Bedrock {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">Bedrock {0} download failed; the modpack was not imported.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">Extracting modpack contents</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingMods">Installing LeviLamina and modpack mods</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ExtractingFile">{0}%</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Failed">Modpack import failed: {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Installing">Installing modpack "{0}"</sys:String>

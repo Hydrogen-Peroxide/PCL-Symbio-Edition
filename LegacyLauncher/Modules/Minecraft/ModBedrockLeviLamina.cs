@@ -567,6 +567,11 @@ internal static class ModBedrockLeviLamina
 
     private static string? GetSeries(string gameVersion)
     {
+        if (string.IsNullOrWhiteSpace(gameVersion)) return null;
+        var parts = gameVersion.Trim().Split('.');
+        // Round Studio 规范与新版基岩版字符串写成「1.26.60.xxx」，LeviLamina 的系列号是「26.60」。
+        if (parts.Length >= 3 && parts[0] == "1" && int.TryParse(parts[1], out var second) && second >= 20)
+            return $"{parts[1]}.{parts[2]}";
         var match = Regex.Match(gameVersion, @"(\d+)\.(\d+)");
         return match.Success ? $"{match.Groups[1].Value}.{match.Groups[2].Value}" : null;
     }
