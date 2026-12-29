@@ -3,23 +3,28 @@ using System.Text.Json.Nodes;
 
 namespace PCL
 {
-    internal sealed record BedrockLocalInstance(string Id, string? Version, bool IsGdk, string Directory);
+    internal sealed record BedrockLocalInstance(string Id, string? Version, bool IsGdk, string Directory,
+        string? Name = null, string Channel = "release");
 
     internal static class BedrockLibraryScanner
     {
-        internal static BedrockLocalInstance? Find(string versions, string id) => throw new NotSupportedException();
+        internal static string Resolve(string root) => Path.Combine(root, "versions");
+        internal static BedrockLocalInstance? Find(string versions, string id) => null;
+        internal static string ChannelFromName(string id) => throw new NotSupportedException();
+        internal static IEnumerable<BedrockLocalInstance> Enumerate(string versions) => throw new NotSupportedException();
     }
 
     internal static class ModBedrockUwp
     {
         internal static string GetVersionDirectory(string versions, string id) =>
-            id.StartsWith("extracted", StringComparison.OrdinalIgnoreCase) ? versions : id;
+            Path.Combine(versions, id);
     }
 
     internal static class ModDownload
     {
         internal static JsonObject? cachedBedrockRawData => null;
         internal static JsonObject? LoadBedrockDataCache() => throw new NotSupportedException();
+        internal static int CompareBedrockVersions(string left, string right) => throw new NotSupportedException();
     }
 
     internal static class ModBedrockLoader

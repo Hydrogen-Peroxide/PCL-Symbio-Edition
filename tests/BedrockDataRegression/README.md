@@ -24,4 +24,10 @@ dotnet run --project tests/BedrockDataRegression -c Release -- --suite data
 dotnet run --project tests/BedrockDataRegression -c Release -- --suite registration
 ```
 
+数据用例默认编译新界面的实例复制实现。用下面的命令切换为经典实现，两个模式均实际复制临时实例并验证图标和别名。
+
+```powershell
+dotnet run --project tests/BedrockDataRegression -c Release -p:BedrockCopyEdition=Classic -- --suite data
+```
+
 测试不需要 Minecraft、账户或管理员权限。仅允许在临时根中创建 junction，清理前再次校验绝对路径，并逐层删除；遇到 junction 只删除联接本身，不遍历目标。Linux 不运行本宿主。测试通过不代表已完成真实游戏启动、真实包注册或真实 GDK 安装包解密验收。

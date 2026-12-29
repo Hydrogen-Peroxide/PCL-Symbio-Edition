@@ -44,7 +44,6 @@ internal static class BedrockModsTests
 
         suite.Check("addon import detects manifest dependencies across packs", directory =>
         {
-            var dataRoot = directory.MakeDirectory("data");
             var zip = directory.At("behavior.mcpack");
             CreateZip(zip, "manifest.json",
                 """
@@ -57,7 +56,7 @@ internal static class BedrockModsTests
                 }
                 """);
 
-            using (new ScopedDataDirectory(dataRoot))
+            using (new ScopedDataDirectory(directory.Root))
             {
                 var result = ModBedrockAddons.Import([zip]);
                 Assert.Equal(1, result.Imported, "Main pack was not imported.");
@@ -77,16 +76,15 @@ internal static class BedrockModsTests
 
         suite.Check("invalid addon manifest is skipped without breaking the scan", directory =>
         {
-            var dataRoot = directory.MakeDirectory("data");
-            directory.Write("data/games/com.mojang/behavior_packs/Broken/manifest.json", "{ not json");
-            directory.Write("data/games/com.mojang/behavior_packs/Good/manifest.json",
+            directory.Write("versions/test-version/games/com.mojang/behavior_packs/Broken/manifest.json", "{ not json");
+            directory.Write("versions/test-version/games/com.mojang/behavior_packs/Good/manifest.json",
                 """
                 {
                   "header": {"name": "Good Pack", "uuid": "44444444-4444-4444-4444-444444444444", "version": [1,0,0]},
                   "modules": [{"type": "data", "uuid": "55555555-5555-5555-5555-555555555555", "version": [1,0,0]}]
                 }
                 """);
-            using (new ScopedDataDirectory(dataRoot))
+            using (new ScopedDataDirectory(directory.Root))
             {
                 var entries = ModBedrockAddons.Scan();
                 Assert.Equal(1, entries.Count, "Broken manifest should be skipped.");
@@ -130,20 +128,22 @@ internal static class BedrockModsTests
     {
         private readonly string _previousVersion;
         private readonly string _previousSelected;
+        private readonly string _previousRoot;
 
-        internal ScopedDataDirectory(string dataRoot)
+        internal ScopedDataDirectory(string root)
         {
             _previousVersion = Config.Launch.BedrockSelectedVersion;
             _previousSelected = ModBedrockInstance.SelectedVersionId;
-            Directory.CreateDirectory(Path.Combine(dataRoot, "games", "com.mojang", "behavior_packs"));
+            _previousRoot = Config.Launch.BedrockFolder;
+            Directory.CreateDirectory(Path.Combine(root, "versions", "test-version", "games", "com.mojang", "behavior_packs"));
             Config.Launch.BedrockSelectedVersion = "test-version";
             ModBedrockInstance.SelectedVersionId = "test-version";
-            ModBedrockInstance.OverrideInstanceDirectoryForTests = dataRoot;
+            Config.Launch.BedrockFolder = root;
         }
 
         public void Dispose()
         {
-            ModBedrockInstance.OverrideInstanceDirectoryForTests = null;
+            Config.Launch.BedrockFolder = _previousRoot;
             Config.Launch.BedrockSelectedVersion = _previousVersion;
             ModBedrockInstance.SelectedVersionId = _previousSelected;
         }

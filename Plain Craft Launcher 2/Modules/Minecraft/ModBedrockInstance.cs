@@ -148,8 +148,7 @@ public static class ModBedrockInstance
         {
             var name = Path.GetFileName(file);
             // 别名由目标实例单独写入，避免复制成源实例的显示名
-            if (name.Equals(MetadataFileName, StringComparison.OrdinalIgnoreCase) ||
-                name.Equals(BedrockInstanceIcon.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Equals(MetadataFileName, StringComparison.OrdinalIgnoreCase)) continue;
 
             File.Copy(file, Path.Combine(target, name), true);
             copied++;
@@ -161,14 +160,6 @@ public static class ModBedrockInstance
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)), ref copied, onProgress);
         }
-    }
-
-    private static void CopyIcon(string source, string target, string sourcePackage)
-    {
-        // 只在安装目录上复制元数据，避免把解包后的游戏图标带进安装目录。
-        if (!source.Equals(sourcePackage, StringComparison.OrdinalIgnoreCase)) return;
-        var icon = Path.Combine(source, BedrockInstanceIcon.FileName);
-        if (File.Exists(icon)) File.Copy(icon, Path.Combine(target, BedrockInstanceIcon.FileName), true);
     }
 
     public static string GetChannel(string versionId) =>

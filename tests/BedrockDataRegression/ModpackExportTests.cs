@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using PCL;
+using PCL.Core.App;
 
 namespace BedrockDataRegression;
 
@@ -95,7 +96,6 @@ internal static class ModpackExportTests
         suite.Check("RS v2 export and import preserve the root PNG icon without touching game files", directory =>
         {
             var instance = directory.MakeDirectory("instance");
-            var versions = directory.MakeDirectory("versions");
             var icon = directory.At("custom.png");
             using (var stream = new MemoryStream())
             {
@@ -109,9 +109,10 @@ internal static class ModpackExportTests
             }
             var result = directory.At("Icon.mcpint");
             // 正常解包后的便携版目录；测试只访问图标，不构造可执行文件。
-            var unpacked = directory.MakeDirectory("unpacked");
+            directory.MakeDirectory("versions/extracted/Fake Icon");
             File.WriteAllText(directory.At("game-owned-cover.png"), "game-owned icon");
-            ModBedrockInstance.OverrideInstanceDirectoryForTests = unpacked;
+            var previousRoot = Config.Launch.BedrockFolder;
+            Config.Launch.BedrockFolder = directory.Root;
             try
             {
             BedrockModpackExport.Write(result, "Icon", new Version(1, 0), new Version(1, 26, 63, 1), "26.63",
@@ -129,13 +130,12 @@ internal static class ModpackExportTests
                 BedrockModpackV2.TrySaveIcon(directory.At("missing.mcpint"), "Fake Icon", out _);
                 Assert.True(File.ReadAllBytes(imported!).SequenceEqual(File.ReadAllBytes(icon)), "Failed image read changed the image.");
             }
-            finally { ModBedrockInstance.OverrideInstanceDirectoryForTests = null; }
+            finally { Config.Launch.BedrockFolder = previousRoot; }
         });
 
-        suite.Check("imported cover replaces stale PNG and copying does not transfer a display alias", directory =>
+        suite.Check("imported cover replaces stale PNG", directory =>
         {
             var instance = directory.MakeDirectory("instance");
-            var versions = directory.MakeDirectory("versions");
             directory.Write("versions/Fake Icon/PCL/.keep", "instance metadata directory");
             directory.Write("versions/Fake Icon/pack_icon.png", "older cover");
             var icon = directory.At("new.png");
@@ -151,7 +151,8 @@ internal static class ModpackExportTests
             var result = directory.At("Icon.mcpint");
             BedrockModpackExport.Write(result, "Icon", new Version(1, 0), new Version(1, 26, 63, 1), "26.63",
                 true, instance, "vanilla", [], icon);
-            ModBedrockInstance.OverrideInstanceDirectoryForTests = directory.At("versions/Fake Icon");
+            var previousRoot = Config.Launch.BedrockFolder;
+            Config.Launch.BedrockFolder = directory.Root;
             try
             {
                 Assert.True(BedrockModpackV2.TrySaveIcon(result, "Fake Icon", out var imported), "No icon imported.");
@@ -159,7 +160,52 @@ internal static class ModpackExportTests
                     "An older cover was not replaced.");
                 Assert.True(BedrockInstanceIcon.Load(imported!) is not null, "The stored icon could not be decoded.");
             }
-            finally { ModBedrockInstance.OverrideInstanceDirectoryForTests = null; }
+            finally { Config.Launch.BedrockFolder = previousRoot; }
+        });
+
+        suite.Check("actual instance copy preserves covers and nested resource pack icons", directory =>
+        {
+            const string sourceId = "Source [26.60]";
+            const string targetId = "Copy [26.60]";
+            const string packFolder = "games/com.mojang/resource_packs/Example";
+            var versions = directory.MakeDirectory("versions");
+            var sourcePackage = directory.MakeDirectory("versions", sourceId);
+            var sourceGame = directory.MakeDirectory("versions", "extracted", sourceId);
+            var sourcePack = directory.MakeDirectory("versions", "extracted", sourceId, packFolder);
+            var packageIcon = WriteIcon(sourcePackage, 0);
+            var instanceIcon = WriteIcon(sourceGame, 127);
+            var resourcePackIcon = WriteIcon(sourcePack, 255);
+            ModBedrockInstance.SetDisplayName(versions, sourceId, "Original name");
+
+            ModBedrockInstance.CopyPortableInstance(versions, sourceId, targetId);
+
+            AssertIcon(packageIcon, directory.At("versions", targetId));
+            AssertIcon(instanceIcon, directory.At("versions", "extracted", targetId));
+            AssertIcon(resourcePackIcon, directory.At("versions", "extracted", targetId, packFolder));
+            Assert.Equal("Original name", ModBedrockInstance.GetDisplayName(versions, sourceId),
+                "The source alias changed.");
+            Assert.Equal("Original name 副本", ModBedrockInstance.GetDisplayName(versions, targetId),
+                "The copied instance should receive its own alias.");
+
+            static byte[] WriteIcon(string folder, byte blue)
+            {
+                using var stream = new MemoryStream();
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+                    System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { blue, 0, 0, 255 }, 4);
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                encoder.Save(stream);
+                var data = stream.ToArray();
+                File.WriteAllBytes(Path.Combine(folder, "pack_icon.png"), data);
+                return data;
+            }
+
+            static void AssertIcon(byte[] expected, string folder)
+            {
+                var file = Path.Combine(folder, "pack_icon.png");
+                Assert.True(File.Exists(file), $"The copy omitted {file}.");
+                Assert.True(File.ReadAllBytes(file).SequenceEqual(expected), $"The copy changed {file}.");
+            }
         });
 
         suite.Check("conflicting RS v2 entries preserve an existing export", directory =>

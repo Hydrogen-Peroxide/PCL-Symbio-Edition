@@ -8,15 +8,6 @@ internal static class ModBase
     internal static void Log(Exception exception, string message, LogLevel level) { }
 }
 
-internal static class ModBedrockInstance
-{
-    internal static string SelectedVersionId { get; set; } = "";
-    internal static string VersionsDirectory => "";
-    internal static string? OverrideInstanceDirectoryForTests { get; set; }
-    internal static string GetInstanceFolder(string versionsDirectory, string versionId)
-        => OverrideInstanceDirectoryForTests ?? "";
-}
-
 internal static class ModBedrockGdk
 {
     internal static bool IsGdkBuild(string directory) => false;
