@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using PCL.Core.App;
@@ -156,7 +156,7 @@ public partial class PageBedrockInstanceSelect : IRefreshable
         {
             Title = ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, version),
             Info = BuildInstanceInfo(version, channel),
-            Logo = LogoFor(channel),
+            Logo = LogoFor(version, channel),
             Type = MyListItem.CheckType.RadioBox,
             Height = 46,
         };
@@ -232,6 +232,9 @@ public partial class PageBedrockInstanceSelect : IRefreshable
         "beta" => Lang.Text("Download.Bedrock.Channel.Beta"),
         _ => Lang.Text("Download.Bedrock.Channel.Release")
     };
+
+    private static string LogoFor(string version, string channel) =>
+        BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, version) ?? LogoFor(channel);
 
     private static string LogoFor(string channel) => channel switch
     {

@@ -131,18 +131,25 @@
     <sys:String x:Key="Bedrock.Modpack.Import">Import modpack</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">Import a Bedrock modpack v2 (with pack.json); the matching game version is downloaded automatically and contents are placed</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">The modpack requires the {1} build of {0}, but the catalog provides {2}. Import cancelled.</sys:String>
-    <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">Downloading Bedrock {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.ImportCompleted">Import complete: {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">Bedrock {0} download failed; the modpack was not imported.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">Extracting modpack contents</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingGame">Installing Bedrock {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingLoader">Installing LeviLamina</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingFiles">Downloading missing modpack mods</sys:String>
     <sys:String x:Key="Bedrock.Modpack.InstallingMods">Installing LeviLamina and modpack mods</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ExtractingFile">{0}%</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Failed">Modpack import failed: {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.Cancelled">Import of modpack "{0}" was cancelled</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.TargetAccessDenied">Could not create the modpack download folder. Use Change path on the Bedrock page to select a writable folder, then try importing again.&#xA;&#xA;Path: {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Installing">Installing modpack "{0}"</sys:String>
     <sys:String x:Key="Bedrock.Modpack.LicencePrompt">Modpack "{0}" requires licence agreement before installation.&#xA;Authors: {1}&#xA;&#xA;Continue?</sys:String>
     <sys:String x:Key="Bedrock.Modpack.LicenceTitle">Modpack licence</sys:String>
     <sys:String x:Key="Bedrock.Modpack.NotV2">Not a valid Bedrock modpack v2 file: {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.PackageMissing">Bedrock {0} required by the modpack has no downloadable package in the catalog.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Success">Modpack "{0}" imported</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.MissingLoader">Contents of "{0}" imported. LeviLamina is still missing.</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.LoaderRequiresGdk">This modpack requires a portable GDK build to use LeviLamina.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.TaskName">Bedrock modpack: {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.VersionMissing">Bedrock {0} required by the modpack was not found in the catalog.&#xA;Nearest versions: {1}</sys:String>
     <sys:String x:Key="Bedrock.Install.CheckingDependencies">Checking UWP dependencies and installed versions...</sys:String>
@@ -417,6 +424,7 @@
     <sys:String x:Key="Config.Error.LoadFailed.Message">The configuration system failed during the {0} stage.</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Title">Configuration initialization failed</sys:String>
     <sys:String x:Key="Config.Error.SaveFailed.Message">Could not save the configuration file.&#xA;&#xA;Path: {0}</sys:String>
+    <sys:String x:Key="Config.Error.SaveFailed.AccessDenied">Could not write to the configuration folder. Check that the folder is writable.&#xA;&#xA;Configuration file: {0}</sys:String>
     <sys:String x:Key="Config.Error.SaveFailed.Title">Failed to save configuration file</sys:String>
 
     <!-- Crash -->
@@ -4501,6 +4509,13 @@
 <sys:String x:Key="Bedrock.InstanceExport.DuplicateEntry">Multiple files would be written to the same modpack path: {0}</sys:String>
 <sys:String x:Key="Bedrock.InstanceExport.InvalidExtension">Use the .mcpint extension for the modpack.</sys:String>
 <sys:String x:Key="Bedrock.InstanceExport.NoVersion">Select a Bedrock instance first.</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.Icon">Modpack icon</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconHint">Use the instance icon or choose a PNG image (up to 2 MB and 1024×1024).</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.ChooseIcon">Choose icon…</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.UseInstanceIcon">Use instance icon</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconDialogTitle">Choose a modpack icon</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconFilter">PNG image (*.png)|*.png</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.InvalidIcon">Choose a valid PNG image (up to 2 MB and 1024×1024).</sys:String>
 <sys:String x:Key="Download.Left.BedrockLip">DLL mods</sys:String>
 <sys:String x:Key="Download.BedrockLip.SearchHint">Search LeviLamina plugins…</sys:String>
 <sys:String x:Key="Download.BedrockLip.Loading">Loading the Lip plugin list…</sys:String>

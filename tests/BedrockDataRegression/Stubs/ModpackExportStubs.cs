@@ -10,6 +10,12 @@ namespace PCL
         internal static BedrockLocalInstance? Find(string versions, string id) => throw new NotSupportedException();
     }
 
+    internal static class ModBedrockUwp
+    {
+        internal static string GetVersionDirectory(string versions, string id) =>
+            id.StartsWith("extracted", StringComparison.OrdinalIgnoreCase) ? versions : id;
+    }
+
     internal static class ModDownload
     {
         internal static JsonObject? cachedBedrockRawData => null;

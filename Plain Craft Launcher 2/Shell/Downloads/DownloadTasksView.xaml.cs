@@ -103,6 +103,7 @@ public partial class DownloadTasksView
         private readonly SymbioIconButton dismiss;
         private List<ModLoader.LoaderBase>? steps;
         private readonly List<TextBlock> statuses = [];
+        private readonly List<TextBlock> stepTitles = [];
         private bool showingFailure;
 
         public TaskCard(string title, Action onDismiss)
@@ -138,6 +139,7 @@ public partial class DownloadTasksView
                 steps = task.GetLoaderList();
                 body.Children.Clear();
                 statuses.Clear();
+                stepTitles.Clear();
                 dismiss.SetResourceReference(ToolTipProperty, "Common.Action.Cancel");
                 dismiss.SetResourceReference(AutomationProperties.NameProperty, "Common.Action.Cancel");
                 foreach (var step in steps)
@@ -146,15 +148,18 @@ public partial class DownloadTasksView
                     status.SetResourceReference(TextBlock.ForegroundProperty, "SyAccentText");
                     var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
                     row.Children.Add(status);
-                    row.Children.Add(new TextBlock { Text = step.name, TextWrapping = TextWrapping.Wrap });
+                    var title = new TextBlock { Text = step.name, TextWrapping = TextWrapping.Wrap };
+                    row.Children.Add(title);
                     body.Children.Add(row);
                     statuses.Add(status);
+                    stepTitles.Add(title);
                 }
             }
 
             for (var i = 0; i < steps.Count; i++)
             {
                 var step = steps[i];
+                stepTitles[i].Text = step.name;
                 statuses[i].Text = step.State switch
                 {
                     ModBase.LoadState.Waiting => "…",

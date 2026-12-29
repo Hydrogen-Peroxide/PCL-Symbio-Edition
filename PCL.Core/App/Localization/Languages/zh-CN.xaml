@@ -131,18 +131,25 @@
     <sys:String x:Key="Bedrock.Modpack.Import">导入整合包</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">导入基岩版整合包规范 v2（含 pack.json），自动下载对应版本并铺放内容</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">整合包要求 {0} 的 {1} 版本，但数据源里该版本是 {2} 构建，无法导入。</sys:String>
-    <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">正在下载基岩版 {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.ImportCompleted">导入完成：{0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">基岩版 {0} 下载失败，整合包未导入</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">正在铺放整合包内容</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingGame">正在安装基岩版 {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingLoader">正在安装 LeviLamina</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.InstallingFiles">正在补齐整合包模组</sys:String>
     <sys:String x:Key="Bedrock.Modpack.InstallingMods">???? LeviLamina ??????</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ExtractingFile">{0}%</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Failed">整合包导入失败：{0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.Cancelled">已取消导入整合包「{0}」</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.TargetAccessDenied">无法在此处创建整合包的下载目录。请在基岩版页面的「更改路径」中选择一个可写目录，然后重新导入。&#xA;&#xA;路径：{0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Installing">正在安装整合包「{0}」</sys:String>
     <sys:String x:Key="Bedrock.Modpack.LicencePrompt">整合包「{0}」要求在安装前同意其协议。&#xA;作者：{1}&#xA;&#xA;是否继续安装？</sys:String>
     <sys:String x:Key="Bedrock.Modpack.LicenceTitle">整合包协议</sys:String>
     <sys:String x:Key="Bedrock.Modpack.NotV2">不是有效的基岩版整合包规范 v2 文件：{0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.PackageMissing">整合包要求的基岩版 {0} 在数据源中没有可用的下载包。</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Success">整合包「{0}」导入完成</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.MissingLoader">整合包「{0}」内容已导入，LeviLamina 尚未就绪。</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.LoaderRequiresGdk">此整合包的 LeviLamina 加载器需要 GDK 便携版。</sys:String>
     <sys:String x:Key="Bedrock.Modpack.TaskName">基岩版整合包：{0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.VersionMissing">整合包要求的基岩版 {0} 未在数据源中找到。&#xA;数据源中最近的版本：{1}</sys:String>
     <sys:String x:Key="Bedrock.Install.CheckingDependencies">正在检查 UWP 依赖与已安装版本...</sys:String>
@@ -417,6 +424,7 @@
     <sys:String x:Key="Config.Error.LoadFailed.Message">配置系统在 {0} 阶段发生错误。</sys:String>
     <sys:String x:Key="Config.Error.LoadFailed.Title">配置初始化失败</sys:String>
     <sys:String x:Key="Config.Error.SaveFailed.Message">无法保存配置文件。&#xA;&#xA;路径：{0}</sys:String>
+    <sys:String x:Key="Config.Error.SaveFailed.AccessDenied">无法写入配置文件所在目录。请检查该目录的写入权限。&#xA;&#xA;配置文件：{0}</sys:String>
     <sys:String x:Key="Config.Error.SaveFailed.Title">保存配置文件失败</sys:String>
 
     <!-- Crash -->
@@ -4501,6 +4509,13 @@
 <sys:String x:Key="Bedrock.InstanceExport.DuplicateEntry">多个文件会写入同一整合包路径：{0}</sys:String>
 <sys:String x:Key="Bedrock.InstanceExport.InvalidExtension">请使用 .mcpint 作为整合包的文件后缀。</sys:String>
 <sys:String x:Key="Bedrock.InstanceExport.NoVersion">请先选择一个基岩版实例。</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.Icon">整合包图标</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconHint">使用实例当前图标，或选择一张 PNG 图片（最大 2 MB、1024×1024）。</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.ChooseIcon">选择图标…</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.UseInstanceIcon">使用实例图标</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconDialogTitle">选择整合包图标</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.IconFilter">PNG 图片 (*.png)|*.png</sys:String>
+<sys:String x:Key="Bedrock.InstanceExport.InvalidIcon">请选择有效的 PNG 图片（最大 2 MB、1024×1024）。</sys:String>
 <sys:String x:Key="Download.Left.BedrockLip">DLL 模组</sys:String>
 <sys:String x:Key="Download.BedrockLip.SearchHint">搜索 LeviLamina 插件…</sys:String>
 <sys:String x:Key="Download.BedrockLip.Loading">正在读取 Lip 插件列表…</sys:String>

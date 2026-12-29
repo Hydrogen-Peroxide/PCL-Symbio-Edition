@@ -116,8 +116,10 @@
     <ItemGroup>
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockDownload.cs" Link="Modules\Minecraft\BedrockDownload.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockModpackExport.cs" Link="Modules\Minecraft\BedrockModpackExport.cs" />
+        <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockInstanceIcon.cs" Link="Modules\Minecraft\BedrockInstanceIcon.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockAppxDeployment.cs" Link="Modules\Minecraft\BedrockAppxDeployment.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockGameWindow.cs" Link="Modules\Minecraft\BedrockGameWindow.cs" />
+        <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockGdkLaunchPolicy.cs" Link="Modules\Minecraft\BedrockGdkLaunchPolicy.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockWindowMonitor.cs" Link="Modules\Minecraft\BedrockWindowMonitor.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\Minecraft\BedrockDeveloperModePrompt.cs" Link="Modules\Minecraft\BedrockDeveloperModePrompt.cs" />
         <Compile Include="..\Plain Craft Launcher 2\Modules\UI\TelemetryConsentDialog.cs" Link="Modules\UI\TelemetryConsentDialog.cs" />

@@ -17,6 +17,28 @@
                                TextWrapping="Wrap" />
                     <local:SymbioTextField x:Name="TextVersion" MaxLength="100"
                                            AutomationProperties.Name="{DynamicResource Bedrock.InstanceExport.Version}" />
+                    <TextBlock Margin="0,12,0,5" Text="{DynamicResource Bedrock.InstanceExport.Icon}"
+                               TextWrapping="Wrap" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="54" Height="54" Margin="0,0,12,0" CornerRadius="8"
+                                Background="{DynamicResource SyFrostFill}" ClipToBounds="True">
+                            <local:AssetImage x:Name="ImgIcon" Stretch="Uniform"
+                                              EnableCache="False" LoadingSource="{x:Null}" />
+                        </Border>
+                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                            <local:SymbioButton x:Name="BtnChooseIcon" Margin="0,0,8,6" Padding="12,0"
+                                                Text="{DynamicResource Bedrock.InstanceExport.ChooseIcon}" />
+                            <local:SymbioButton x:Name="BtnDefaultIcon" Margin="0,0,0,6" Padding="12,0"
+                                                Text="{DynamicResource Bedrock.InstanceExport.UseInstanceIcon}" />
+                        </WrapPanel>
+                    </Grid>
+                    <TextBlock Margin="0,4,0,0" FontSize="11.5" TextWrapping="Wrap"
+                               Text="{DynamicResource Bedrock.InstanceExport.IconHint}"
+                               Foreground="{DynamicResource SyTextSecondary}" />
                 </StackPanel>
             </local:WorkspaceCard>
 

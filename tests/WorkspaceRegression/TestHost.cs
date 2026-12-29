@@ -77,12 +77,9 @@ internal static class SymbioMotion
 {
     // 测试主动结束退场，避免依赖系统的动效配置或渲染帧率。
     internal static readonly Queue<Action> PendingExits = new();
-    internal static readonly object PageEntrance = new();
-
     internal static void ExitDepth(FrameworkElement element, double drift, double scale, Action completed) =>
         PendingExits.Enqueue(completed);
 
-    internal static void EnterPage(FrameworkElement element, double rise, double scale, object spring, bool cache) { }
     internal static void Reset(FrameworkElement element) { }
     internal static void Stagger(IEnumerable<UIElement> items) { }
     internal static TimeSpan StaggerDuration(int count) => TimeSpan.FromMilliseconds(25);

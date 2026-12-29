@@ -20,7 +20,7 @@
                     <StackPanel Margin="15" Orientation="Vertical" x:Name="PanContent" />
                 </local:MyCard>
                 <local:MyCard Margin="0,0,0,15" Title="{DynamicResource Setup.Java.ScanDirs.Label}">
-                    <StackPanel Margin="15">
+                    <StackPanel Margin="15,38,15,15">
                         <TextBlock Text="{DynamicResource Setup.Java.ScanDirs.ToolTip}" FontSize="11.5"
                                    TextWrapping="Wrap" Foreground="{DynamicResource ColorBrushGray3}" />
                         <local:MyTextBox x:Name="TextJavaScanDirs" Margin="0,10,0,0"

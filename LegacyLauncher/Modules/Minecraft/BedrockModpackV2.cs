@@ -33,9 +33,8 @@ internal static class BedrockModpackV2
         string? CoreLeviLaminaVersion,
         string? MinLeviLaminaVersion);
 
-    internal static bool IsPackFileName(string fileName) =>
-        fileName.EndsWith(".mcpint", StringComparison.OrdinalIgnoreCase) ||
-        fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsDedicatedPackFileName(string fileName) =>
+        string.Equals(Path.GetExtension(fileName), ".mcpint", StringComparison.OrdinalIgnoreCase);
 
     internal static PackInfo? ReadPackJson(string zipPath, out string? error)
     {

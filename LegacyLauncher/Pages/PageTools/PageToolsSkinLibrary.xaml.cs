@@ -287,7 +287,7 @@ public partial class PageToolsSkinLibrary
         var slim = !ViewerCurrent.SlimModel;
         ViewerCurrent.SlimModel = slim;
         UpdateSlimSwitch(slim, true);
-        // 只记录到当前选中的皮肤；未选中皮肤时仅临时预览
+        // 只有保存皮肤模型后才重建缩略图，账号皮肤的临时预览会在重载时恢复原模型。
         if (selectedFile is not null)
         {
             SaveSkinModel(selectedFile, slim);
@@ -300,10 +300,8 @@ public partial class PageToolsSkinLibrary
                 ModLocalSkin.Register(profile);
                 ModLocalSkin.RefreshPreview();
             }
+            Reload();
         }
-
-        // 右侧缩略图也按新模型重画
-        Reload();
     }
 
     /// <summary>更新开关的外观：滑块的位移与轨道配色。</summary>

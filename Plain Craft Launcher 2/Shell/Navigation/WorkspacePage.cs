@@ -4,7 +4,6 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PCL.Core.App.Localization;
-using PCLLF.Wpf.Motion;
 using static PCL.ModLoader;
 
 namespace PCL;
@@ -26,12 +25,6 @@ public class WorkspacePage : AdornerDecorator
     public event Action? PageEnter;
     public event Action? PageExit;
 
-    // 进场期间以整页位图代替真实控件树合成，落位后立即切回。捕捉失败只影响该次动画。
-    private Image? entranceBitmap;
-    private FrameworkElement? entranceSource;
-
-    protected virtual bool UseEntranceBitmap => true;
-
     public WorkspacePage() => lifecycle = new(() => pageLoader?.State, Render, Schedule, Cancel);
 
     private void Cancel()
@@ -43,12 +36,10 @@ public class WorkspacePage : AdornerDecorator
             timer.Tick -= OnTimerTick;
         }
         timers.Clear();
-        EndEntranceBitmap();
     }
 
     private void Schedule(int ms, Action completed)
     {
-        // 状态落位和位图撤销的时机不同，两者都必须能执行。
         var scheduled = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms))
@@ -120,6 +111,10 @@ public class WorkspacePage : AdornerDecorator
         FrameworkElement? panAlways, ModLoader.LoaderBase realLoader, Action<ModLoader.LoaderBase>? finishedInvoke = null,
         Func<object>? inputInvoke = null, bool autoRun = true)
     {
+        // 在进场后才绑定加载器时，之前的进场没有显示新绑定的内容容器。
+        var resumeEntrance = lifecycle.State is WorkspacePhase.ContentEnter or WorkspacePhase.ContentStay;
+        if (resumeEntrance) lifecycle.Detach();
+
         // 初始化参数
         this.panLoader = panLoader;
         this.panContent = panContent;
@@ -177,6 +172,8 @@ public class WorkspacePage : AdornerDecorator
         {
             if (realLoader.State == ModBase.LoadState.Failed) PageLoaderRestart();
         }; // 点击重试事件
+
+        if (resumeEntrance) lifecycle.Enter();
     }
 
     // 重试
@@ -222,11 +219,10 @@ public class WorkspacePage : AdornerDecorator
             else animated.Add(control);
         }
 
-        BeginEntranceBitmap(elements);
-        if (entranceBitmap is null) SymbioMotion.Stagger(animated);
+        // 进场时保留真实控件树，否则 Unloaded 会中断控件尚未完成的初始化。
+        SymbioMotion.Stagger(animated);
         var finish = (int)Math.Ceiling(SymbioMotion.StaggerDuration(animated.Count).TotalMilliseconds);
         Schedule(finish, lifecycle.Entered);
-        if (entranceBitmap is not null) Schedule(finish + 80, EndEntranceBitmap);
     }
 
     private static SettingsGroupPanel? FindGroupPanel(System.Windows.DependencyObject root)
@@ -241,46 +237,6 @@ public class WorkspacePage : AdornerDecorator
             for (var i = 0; i < count; i++) queue.Enqueue(System.Windows.Media.VisualTreeHelper.GetChild(node, i));
         }
         return null;
-    }
-
-    private void BeginEntranceBitmap(FrameworkElement[] elements)
-    {
-        if (!UseEntranceBitmap || !MotionPreferences.AllowsAnimation || Child is not FrameworkElement target) return;
-        // 刚切换可见性的区域要等布局完成，否则捕捉到的可能还是加载提示或空白。
-        if (!target.IsLoaded || !target.IsVisible || !target.IsMeasureValid || !target.IsArrangeValid ||
-            target.ActualWidth < 40 || target.ActualHeight < 40 ||
-            elements.Any(element => !element.IsVisible || !element.IsMeasureValid || !element.IsArrangeValid)) return;
-        if (target is System.Windows.Controls.ScrollViewer { ScrollableHeight: > 40 }) return; // 长页首屏外的内容无法一次捕捉
-        try
-        {
-            double dpi = VisualTreeHelper.GetDpi(target).DpiScaleX;
-            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                (int)Math.Ceiling(target.ActualWidth * dpi), (int)Math.Ceiling(target.ActualHeight * dpi),
-                96 * dpi, 96 * dpi, System.Windows.Media.PixelFormats.Pbgra32);
-            bitmap.Render(target);
-            bitmap.Freeze();
-            var image = new Image { Source = bitmap, Stretch = Stretch.None, IsHitTestVisible = false };
-            entranceSource = target;
-            entranceBitmap = image;
-            Child = image;
-            SymbioMotion.EnterPage(image, 9, .99, SymbioMotion.PageEntrance, cache: true);
-        }
-        catch
-        {
-            // 捕捉失败不影响切页，只放弃这一次位图进场。
-            EndEntranceBitmap();
-        }
-    }
-
-    private void EndEntranceBitmap()
-    {
-        if (entranceBitmap is null) return;
-        var image = entranceBitmap;
-        entranceBitmap = null;
-        var source = entranceSource;
-        entranceSource = null;
-        if (ReferenceEquals(Child, image)) Child = source;
-        SymbioMotion.Reset(image);
     }
 
     // 退出动画：the whole page drifts up a little, shrinks and fades on a quick spring (LF page exit)

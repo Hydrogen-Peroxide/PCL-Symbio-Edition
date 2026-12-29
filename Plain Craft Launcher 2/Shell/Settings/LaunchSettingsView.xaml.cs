@@ -186,8 +186,14 @@ public partial class LaunchSettingsView
 
     private void ComboArgumentIndie_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // 首页预热会构造此页，只有加载完成后更改已保存的默认值才需要提示。
+        if (!IsLoaded || ModAnimation.AniExitsAnyControl() ||
+            sender is not SymbioSelect { SelectedIndex: >= 0 } combo ||
+            combo.SelectedIndex == Config.Launch.IndieSolutionV2)
+            return;
+
         ComboChange(sender, e);
-        ComboArgumentIndie_SelectionChanged(sender, e);
+        ModMain.MyMsgBox(Lang.Text("Setup.Launch.Options.InstanceIsolation.DefaultPolicyHint"));
     }
 
     #region 游戏内存
@@ -361,14 +367,6 @@ public partial class LaunchSettingsView
                     Lang.Text("Setup.Launch.Options.Visibility.CloseImmediately.Warning.Continue"),
                     Lang.Text("Common.Action.Cancel")) == 2)
                 ComboArgumentVisibie.SelectedItem = sizeChangedEventArgs.RemovedItems[0];
-    }
-
-    // 实例隔离提示
-    private void ComboArgumentIndie_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ModAnimation.AniExitsAnyControl())
-            return;
-        ModMain.MyMsgBox(Lang.Text("Setup.Launch.Options.InstanceIsolation.DefaultPolicyHint"));
     }
 
     #endregion

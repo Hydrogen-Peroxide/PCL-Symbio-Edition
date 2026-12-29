@@ -8,6 +8,26 @@ internal static class BedrockGameWindowTests
 {
     internal static void Run(RegressionSuite suite)
     {
+        suite.Check("portable GDK requires direct launch with an Xbox session", _ =>
+        {
+            Assert.True(!BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
+                    hasXboxSession: true, hasPreload: false, loaderSupportsActivation: true),
+                "An active Xbox session was routed through system activation.");
+        });
+
+        suite.Check("portable GDK retains registered activation for supported launches without an Xbox session", _ =>
+        {
+            Assert.True(BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
+                    hasXboxSession: false, hasPreload: false, loaderSupportsActivation: true),
+                "A launch eligible for registered activation was routed directly.");
+            Assert.True(!BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
+                    hasXboxSession: false, hasPreload: true, loaderSupportsActivation: true),
+                "A launch with preload mods was routed through system activation.");
+            Assert.True(!BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
+                    hasXboxSession: false, hasPreload: false, loaderSupportsActivation: false),
+                "A loader that requires direct launch was routed through system activation.");
+        });
+
         suite.Check("same-name game in another instance cannot match even when visible", directory =>
         {
             var requested = directory.At("release");

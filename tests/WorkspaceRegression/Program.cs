@@ -11,43 +11,77 @@ internal static class Program
     public static void Main()
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        FastLoadCompletesEntranceAndRestoresBitmap();
+        FirstOpenWithoutLoaderShowsContent();
+        FinishedLoaderBoundAfterEntranceShowsContent();
+        FastLoadCompletesEntrance();
         LoadFinishesDuringExit();
-        LiveEntranceKeepsContentMounted();
     }
 
-    private static void FastLoadCompletesEntranceAndRestoresBitmap()
+    private static void FirstOpenWithoutLoaderShowsContent()
+    {
+        using var fixture = new PageFixture();
+        var (page, _, root, content) = fixture;
+        var button = new Button { Content = "Action" };
+        content.Children.Add(button);
+        page.UpdateLayout();
+        var unloaded = false;
+        root.Unloaded += (_, _) => unloaded = true;
+
+        page.PageOnEnter();
+        Require(ReferenceEquals(page.Child, root), "The first entrance must keep the real page attached");
+        PumpUntil(() => page.PageState == WorkspacePhase.ContentStay && ReferenceEquals(page.Child, root),
+            "A page without a loader must finish entrance after a single open");
+        Require(!unloaded && button.IsLoaded && button.IsVisible && button.IsHitTestVisible && root.Opacity == 1,
+            "The page must show interactive content on its first open");
+        Console.WriteLine("PASS first opening shows interactive content on pages without loaders");
+    }
+
+    private static void FinishedLoaderBoundAfterEntranceShowsContent()
+    {
+        using var fixture = new PageFixture();
+        var (page, loader, _, content) = fixture;
+        page.PageOnEnter();
+        PumpUntil(() => page.PageState == WorkspacePhase.ContentStay, "Initial content did not settle");
+
+        loader.Start();
+        loader.Finish();
+        int initialized = 0;
+        page.PageLoaderInit(new LoadingIndicator(), fixture.Waiting, content, null, loader,
+            _ => initialized++, autoRun: false);
+
+        PumpUntil(() => page.PageState == WorkspacePhase.ContentStay && content.IsVisible,
+            "A loader bound after entrance must show its existing result without reopening the page");
+        Require(initialized == 1, "The cached result should initialize the content exactly once");
+        Console.WriteLine("PASS late loader initialization shows the cached result on the first open");
+    }
+
+    private static void FastLoadCompletesEntrance()
     {
         using var fixture = new PageFixture();
         var (page, loader, root, content) = fixture;
         page.PageLoaderInit(new LoadingIndicator(), fixture.Waiting, content, null, loader, _ =>
         {
             content.Children.Add(new TextBlock { Text = "Ready" });
-            content.Visibility = Visibility.Visible;
-            page.UpdateLayout();
         }, autoRun: false);
 
         loader.Start();
         page.PageOnEnter();
         Require(page.PageState == WorkspacePhase.LoaderWait, "LoaderWait must be active before completion");
         loader.Finish();
-        Require(page.PageState == WorkspacePhase.ContentEnter && page.Child is Image,
-            "A fast result must start content entrance with both timers active");
+        Require(page.PageState == WorkspacePhase.ContentEnter && ReferenceEquals(page.Child, root),
+            "A fast result must start content entrance without replacing the page tree");
 
-        PumpUntil(() => ReferenceEquals(page.Child, root), "The entrance bitmap was not removed");
-        Require(page.PageState == WorkspacePhase.ContentStay && content.IsVisible && root.Opacity == 1 &&
-                root.IsHitTestVisible && fixture.Waiting.Visibility == Visibility.Collapsed,
-            "The fast result must reach ContentStay with the original page tree and usable content");
+        PumpUntil(() => page.PageState == WorkspacePhase.ContentStay, "The fast result did not finish entrance");
+        Require(content.IsVisible && root.IsHitTestVisible && fixture.Waiting.Visibility == Visibility.Collapsed,
+            "The fast result must show usable content");
 
         page.PageOnForceExit();
-        content.Visibility = Visibility.Visible;
-        page.UpdateLayout();
         page.PageOnEnter();
-        Require(page.Child is Image, "The second entrance must be using a bitmap before force exit");
+        Require(page.PageState == WorkspacePhase.ContentEnter, "The second entrance must be active before force exit");
         page.PageOnForceExit();
-        Require(page.PageState == WorkspacePhase.Empty && ReferenceEquals(page.Child, root) && root.Opacity == 1 &&
-                root.IsHitTestVisible, "Force exit must restore the original page tree immediately");
-        Console.WriteLine("PASS fast LoaderWait completion reaches ContentStay and restores the bitmap");
+        Require(page.PageState == WorkspacePhase.Empty && !content.IsVisible && ReferenceEquals(page.Child, root),
+            "Force exit must cancel entrance and hide the content");
+        Console.WriteLine("PASS fast LoaderWait completion reaches ContentStay and entrance can be interrupted");
     }
 
     private static void LoadFinishesDuringExit()
@@ -88,20 +122,6 @@ internal static class Program
         Console.WriteLine("PASS PreviewFinish releases the worker during PageExit and ContentExit");
     }
 
-    private static void LiveEntranceKeepsContentMounted()
-    {
-        using var fixture = new PageFixture(new LiveWorkspacePage());
-        var (page, _, root, _) = fixture;
-        var unloaded = false;
-        root.Unloaded += (_, _) => unloaded = true;
-
-        page.PageOnEnter();
-        Require(ReferenceEquals(page.Child, root), "The live entrance must keep the real page tree attached");
-        PumpUntil(() => page.PageState == WorkspacePhase.ContentStay, "The live entrance did not settle");
-        Require(!unloaded && root.IsLoaded && root.IsVisible, "The live entrance must not reload the page tree");
-        Console.WriteLine("PASS pages that opt out of the entrance bitmap keep their content mounted");
-    }
-
     private static void PumpUntil(Func<bool> condition, string failure)
     {
         if (condition()) return;
@@ -126,27 +146,21 @@ internal static class Program
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private sealed class LiveWorkspacePage : WorkspacePage
-    {
-        protected override bool UseEntranceBitmap => false;
-    }
-
     private sealed class PageFixture : IDisposable
     {
         private readonly Window window;
-        private readonly WorkspacePage page;
+        private readonly WorkspacePage page = new();
         private readonly ModLoader.LoaderBase loader = new();
         private readonly Grid root = new() { Background = Brushes.White };
         private readonly StackPanel content = new();
         internal readonly Border Waiting = new();
 
-        internal PageFixture(WorkspacePage? page = null)
+        internal PageFixture()
         {
-            this.page = page ?? new WorkspacePage();
             root.Children.Add(content);
             root.Children.Add(Waiting);
-            this.page.Child = root;
-            window = new Window { Width = 200, Height = 160, ShowActivated = false, ShowInTaskbar = false, Content = this.page };
+            page.Child = root;
+            window = new Window { Width = 200, Height = 160, ShowActivated = false, ShowInTaskbar = false, Content = page };
             window.Show();
             PumpUntil(() => root.IsLoaded && root.IsArrangeValid, "The test workspace did not load");
         }

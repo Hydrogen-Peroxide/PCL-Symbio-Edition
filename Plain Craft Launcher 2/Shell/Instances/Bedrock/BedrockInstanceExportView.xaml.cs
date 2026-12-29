@@ -8,13 +8,22 @@ namespace PCL;
 
 public partial class BedrockInstanceExportView : IRefreshable
 {
+    private string? exportIconPath;
+    private string? renderedInstance;
+
     public BedrockInstanceExportView()
     {
         InitializeComponent();
-        Loaded += (_, _) => RefreshData();
-        BtnRefresh.Click += (_, _) => RefreshData();
+        Loaded += (_, _) => LoadExportContext();
+        BtnRefresh.Click += (_, _) =>
+        {
+            exportIconPath = null;
+            RefreshData();
+        };
         BtnExport.Click += BtnExport_Click;
         BtnImport.Click += BtnImport_Click;
+        BtnChooseIcon.Click += BtnChooseIcon_Click;
+        BtnDefaultIcon.Click += BtnDefaultIcon_Click;
     }
 
     public void Refresh() => RefreshData();
@@ -26,6 +35,12 @@ public partial class BedrockInstanceExportView : IRefreshable
             ModBedrockInstance.VersionsDirectory, version);
         var addons = ModBedrockAddons.Scan();
         var plugins = ModBedrockManagedMods.Scan(installDirectory);
+        if (exportIconPath is not null)
+        {
+            ImgIcon.Address = exportIconPath;
+            renderedInstance = version;
+            BtnDefaultIcon.IsEnabled = true;
+        }
 
         TextName.HintText = string.IsNullOrWhiteSpace(version)
             ? ""
@@ -77,7 +92,7 @@ public partial class BedrockInstanceExportView : IRefreshable
         BtnExport.IsEnabled = false;
         try
         {
-            await BedrockModpackExport.ExportWithDialogAsync(instanceId, name, version);
+            await BedrockModpackExport.ExportWithDialogAsync(instanceId, name, version, exportIconPath);
         }
         finally
         {
@@ -86,6 +101,49 @@ public partial class BedrockInstanceExportView : IRefreshable
     }
 
     private void BtnImport_Click(object sender, RoutedEventArgs e) => ModMain.frmMain.ImportBedrockModpack();
+
+    private async void LoadExportContext()
+    {
+        // 从实例操作页刷新进入导出时也要读取原封面；初次挂载不重置用户输入的版本和名称。
+        var instanceId = GetSelectedVersion();
+        var icon = await Task.Run(() => BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, instanceId));
+        if (!IsLoaded || GetSelectedVersion() != instanceId || renderedInstance == instanceId) return;
+        exportIconPath = icon;
+        ImgIcon.Address = icon;
+        renderedInstance = instanceId;
+        BtnDefaultIcon.IsEnabled = icon is not null;
+    }
+
+    private void BtnChooseIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Lang.Text("Bedrock.InstanceExport.IconDialogTitle"),
+            Filter = Lang.Text("Bedrock.InstanceExport.IconFilter"),
+            CheckFileExists = true, Multiselect = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            BedrockInstanceIcon.Validate(dialog.FileName);
+            exportIconPath = dialog.FileName;
+            ImgIcon.Address = exportIconPath;
+            renderedInstance = GetSelectedVersion();
+            BtnDefaultIcon.IsEnabled = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            HintService.Hint(Lang.Text("Bedrock.InstanceExport.InvalidIcon"), HintType.Error);
+        }
+    }
+
+    private void BtnDefaultIcon_Click(object sender, RoutedEventArgs e)
+    {
+        exportIconPath = BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, GetSelectedVersion());
+        ImgIcon.Address = exportIconPath;
+        renderedInstance = GetSelectedVersion();
+        BtnDefaultIcon.IsEnabled = exportIconPath is not null;
+    }
 
     private static string GetSelectedVersion()
     {

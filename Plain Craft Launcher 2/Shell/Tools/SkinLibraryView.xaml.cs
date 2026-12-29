@@ -285,7 +285,7 @@ public partial class SkinLibraryView
         SymbioMotion.Fade(ViewerCurrent, 0.25, immediate: true);
         ViewerCurrent.SlimModel = slim;
         UpdateModelSelection(slim);
-        // 只记录到当前选中的皮肤；未选中皮肤时仅临时预览
+        // 只有保存皮肤模型后才重建缩略图，账号皮肤的临时预览会在重载时恢复原模型。
         if (selectedFile is not null)
         {
             SaveSkinModel(selectedFile, slim);
@@ -298,10 +298,9 @@ public partial class SkinLibraryView
                 ModLocalSkin.Register(profile);
                 ModLocalSkin.RefreshPreview();
             }
+            Reload();
         }
 
-        // 右侧缩略图也按新模型重画
-        Reload();
         SymbioMotion.Fade(ViewerCurrent, 1);
     }
 

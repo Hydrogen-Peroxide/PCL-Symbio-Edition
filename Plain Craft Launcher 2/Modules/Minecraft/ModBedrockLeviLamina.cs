@@ -417,6 +417,7 @@ internal static class ModBedrockLeviLamina
         // 串行化：两个 lip 同时跑会抢同一份缓存和临时目录，还会把同一个仓库克隆两遍
         lock (LipGate)
         {
+            token.ThrowIfCancellationRequested();
             ModBase.Log($"[Bedrock] lip {arguments}（{workingDirectory}）", ModBase.LogLevel.Normal);
 
             var startInfo = new ProcessStartInfo
@@ -477,7 +478,14 @@ internal static class ModBedrockLeviLamina
             var nextCloneCheck = DateTime.UtcNow + CloneCheckInterval;
             while (!process.WaitForExit(250))
             {
-                token.ThrowIfCancellationRequested();
+                if (token.IsCancellationRequested)
+                {
+                    // 保持安装锁直到 lip 退出，否则下次导入可能与残留进程同时写实例。
+                    try { process.Kill(entireProcessTree: true); }
+                    catch (InvalidOperationException) when (process.HasExited) { }
+                    process.WaitForExit();
+                    token.ThrowIfCancellationRequested();
+                }
 
                 // git 克隆被镜像卡住时 lip 自己不会超时，这里按"克隆目录不再变大"判定卡死
                 if (DateTime.UtcNow >= nextCloneCheck)

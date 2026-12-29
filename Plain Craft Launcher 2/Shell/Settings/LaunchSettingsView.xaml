@@ -21,7 +21,7 @@
                                     SelectionChanged="ComboArgumentIndie_OnSelectionChanged">
                     <local:SelectOption Content="{DynamicResource Common.Action.Close}"
                                         ToolTip="{DynamicResource Setup.Launch.Options.InstanceIsolation.None.ToolTip}" />
-                    <local:SelectOption Content="{DynamicResource Setup.Launch.Options.InstanceIsolation.ModdedOnly}" IsSelected="True"
+                    <local:SelectOption Content="{DynamicResource Setup.Launch.Options.InstanceIsolation.ModdedOnly}"
                                         ToolTip="{DynamicResource Setup.Launch.Options.InstanceIsolation.ModdedOnly.ToolTip}" />
                     <local:SelectOption Content="{DynamicResource Setup.Launch.Options.InstanceIsolation.NonRelease}" ToolTip="{DynamicResource Setup.Launch.Options.InstanceIsolation.NonRelease.ToolTip}" />
                     <local:SelectOption Content="{DynamicResource Setup.Launch.Options.InstanceIsolation.ModdedAndNonRelease}" />

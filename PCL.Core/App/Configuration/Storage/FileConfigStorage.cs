@@ -125,8 +125,9 @@ public class FileConfigStorage : ConfigStorage
                 if (Volatile.Read(ref _stopRequested) != 0 || Lifecycle.HasShutdownStarted) return;
                 try
                 {
-                    var summary = Lang.Text("Config.Error.SaveFailed.Message", File.FilePath);
-                    var message = ExceptionDetails.Compose(summary, error);
+                    var message = error is UnauthorizedAccessException
+                        ? Lang.Text("Config.Error.SaveFailed.AccessDenied", File.FilePath)
+                        : ExceptionDetails.Compose(Lang.Text("Config.Error.SaveFailed.Message", File.FilePath), error);
                     MsgBoxWrapper.Show(message, Lang.Text("Config.Error.SaveFailed.Title"), MsgBoxTheme.Error, block: false);
                 }
                 catch (Exception reportError)

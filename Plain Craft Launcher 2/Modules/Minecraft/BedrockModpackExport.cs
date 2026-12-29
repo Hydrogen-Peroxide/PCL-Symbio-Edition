@@ -17,7 +17,8 @@ internal static class BedrockModpackExport
     private const string Extension = ".mcpint";
     private const string HotInjectDirectory = "hotinject";
 
-    internal static async Task ExportWithDialogAsync(string instanceId, string name, string packVersion)
+    internal static async Task ExportWithDialogAsync(string instanceId, string name, string packVersion,
+        string? iconPath = null)
     {
         if (!System.Version.TryParse(packVersion.Trim(), out var version) || version.Build < 0)
         {
@@ -40,7 +41,7 @@ internal static class BedrockModpackExport
 
         try
         {
-            await Task.Run(() => Create(path, instanceId, name, version));
+            await Task.Run(() => Create(path, instanceId, name, version, iconPath));
             HintService.Hint(Lang.Text("Bedrock.InstanceExport.Success", path), HintType.Success);
         }
         catch (Exception ex)
@@ -50,15 +51,17 @@ internal static class BedrockModpackExport
         }
     }
 
-    internal static void Create(string path, string instanceId, string name, Version packVersion)
+    internal static void Create(string path, string instanceId, string name, Version packVersion, string? iconPath = null)
     {
         var instance = BedrockLibraryScanner.Find(ModBedrockInstance.VersionsDirectory, instanceId)
             ?? throw new InvalidOperationException(Lang.Text("Bedrock.InstanceExport.NoVersion"));
         var catalog = ModDownload.cachedBedrockRawData ?? ModDownload.LoadBedrockDataCache();
         var (gameVersion, versionStr) = ResolveGameVersion(instance.Id, instance.Version, catalog);
         var dataDirectory = ModBedrockAddons.GetDataDirectory(instanceId);
+        // 未单独选图时继承实例自己的图标，换台机器也能保留封面。
+        var sourceIcon = iconPath ?? BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, instanceId);
         Write(path, name, packVersion, gameVersion, versionStr, instance.IsGdk, instance.Directory,
-            ModBedrockLoader.GetLoader(instanceId), ModBedrockAddons.Scan(dataDirectory));
+            ModBedrockLoader.GetLoader(instanceId), ModBedrockAddons.Scan(dataDirectory), sourceIcon);
     }
 
     internal static (Version Version, string VersionStr) ResolveGameVersion(string id, string? detectedVersion,
@@ -88,12 +91,15 @@ internal static class BedrockModpackExport
             : version;
 
     internal static void Write(string path, string name, Version packVersion, Version gameVersion, string versionStr,
-        bool isGdk, string instanceDirectory, string loader, IReadOnlyList<BedrockAddonEntry> addons)
+        bool isGdk, string instanceDirectory, string loader, IReadOnlyList<BedrockAddonEntry> addons,
+        string? iconPath = null)
     {
         path = Path.GetFullPath(path);
         var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var dllMods = new JsonObject();
         var llMods = new JsonObject();
+        // 先验证再创建临时包，避免图片有误时留下可供下载的不完整产物。
+        if (iconPath is not null) BedrockInstanceIcon.Validate(iconPath);
 
         if (isGdk)
         {
@@ -160,6 +166,8 @@ internal static class BedrockModpackExport
             {
                 using (var manifest = archive.CreateEntry("pack.json").Open())
                     JsonSerializer.Serialize(manifest, metadata);
+                if (iconPath is not null)
+                    archive.CreateEntryFromFile(iconPath, BedrockInstanceIcon.FileName, CompressionLevel.Optimal);
                 if (llMods.Count != 0 || dllMods.Count != 0)
                 {
                     using var manifest = archive.CreateEntry("mods/manifest.json").Open();

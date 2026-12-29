@@ -911,7 +911,12 @@ public partial class FormMain
 
             // 确定拖放效果
             e.Effects = DragDropEffects.None;
-            if (e.Data.GetDataPresent(DataFormats.Text))
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } modpack &&
+                BedrockModpackV2.IsDedicatedPackFileName(modpack[0]))
+            {
+                e.Effects = DragDropEffects.Copy;
+            }
+            else if (e.Data.GetDataPresent(DataFormats.Text))
             {
                 var str = (string)e.Data.GetData(DataFormats.Text);
                 if (str.StartsWithF("authlib-injector:yggdrasil-server:"))
@@ -936,6 +941,18 @@ public partial class FormMain
                 ModBase.LogLevel.Feedback,
                 userSummary: Lang.Text("Main.Error.OperationFailed"));
         }
+    }
+
+    private void FrmMain_PreviewDrop(object sender, DragEventArgs e)
+    {
+        // 子控件可能先接收文件拖放，专用整合包由窗口统一处理。
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files ||
+            !BedrockModpackV2.IsDedicatedPackFileName(files[0]))
+            return;
+
+        e.Handled = true;
+        e.Effects = DragDropEffects.Copy;
+        FileDrag(files);
     }
 
     private void FrmMain_Drop(object sender, DragEventArgs e)
@@ -1032,6 +1049,16 @@ public partial class FormMain
             if (!File.Exists(filePathList.First()))
             {
                 HintService.Hint(Lang.Text("Main.FileDrag.FileNotFound", filePathList.First()), HintType.Error);
+                return;
+            }
+
+            if (filePathList.Count() == 1 && BedrockModpackV2.IsDedicatedPackFileName(filePath))
+            {
+                ModBase.RunInUi(() =>
+                {
+                    var bedrock = (ModMain.frmGameRight ??= new PageGameRight()).EnsureBedrockPage();
+                    _ = bedrock.ImportModpackV2Async(filePath);
+                });
                 return;
             }
 

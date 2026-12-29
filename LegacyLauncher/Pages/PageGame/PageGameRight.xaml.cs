@@ -31,13 +31,9 @@ public partial class PageGameRight
             return;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            if (ModMain.frmBedrockRight is not null)
-                return;
             try
             {
-                ModMain.frmBedrockRight = new PageBedrockRight();
-                PanHost.Children.Add(ModMain.frmBedrockRight);
-                ModMain.frmBedrockRight.Visibility = Visibility.Collapsed;
+                EnsureBedrockPage();
             }
             catch (Exception ex)
             {
@@ -46,16 +42,18 @@ public partial class PageGameRight
         }));
     }
 
+    internal PageBedrockRight EnsureBedrockPage()
+    {
+        if (ModMain.frmBedrockRight is { } page) return page;
+
+        page = new PageBedrockRight { Visibility = Visibility.Collapsed };
+        PanHost.Children.Add(page);
+        return ModMain.frmBedrockRight = page;
+    }
+
     private void ApplyMode(bool bedrock, bool animate)
     {
-        if (bedrock && ModMain.frmBedrockRight is null)
-        {
-            ModMain.frmBedrockRight = new PageBedrockRight();
-            PanHost.Children.Add(ModMain.frmBedrockRight);
-            ModMain.frmBedrockRight.Visibility = Visibility.Collapsed;
-        }
-
-        FrameworkElement show = bedrock ? ModMain.frmBedrockRight : ModMain.frmLaunchRight;
+        FrameworkElement show = bedrock ? EnsureBedrockPage() : ModMain.frmLaunchRight;
         FrameworkElement? hide = bedrock ? ModMain.frmLaunchRight : ModMain.frmBedrockRight;
         // 返回顶部按钮只对当前可见的页面生效
         PanScroll = bedrock ? null : ModMain.frmLaunchRight.PanScroll;

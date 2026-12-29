@@ -114,7 +114,7 @@ public partial class BedrockLibraryView : IRefreshable
                     Title = game.Name ?? game.Id,
                     Info = string.Join(" · ", details),
                     ToolTip = game.Package ?? game.Directory,
-                    Logo = LogoFor(channel),
+                    Logo = LogoFor(game, channel),
                     Type = SelectionRow.CheckType.CheckBox,
                     Height = 46,
                     Tag = game.Id
@@ -188,6 +188,9 @@ public partial class BedrockLibraryView : IRefreshable
         "beta" => Lang.Text("Download.Bedrock.Channel.Beta"),
         _ => Lang.Text("Download.Bedrock.Channel.Release")
     };
+
+    private static string LogoFor(BedrockLocalInstance game, string channel) =>
+        BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, game.Id) ?? LogoFor(channel);
 
     private static string LogoFor(string channel) => channel switch
     {

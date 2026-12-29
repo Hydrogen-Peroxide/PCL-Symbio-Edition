@@ -9,6 +9,18 @@ internal static class ModpackExportTests
 {
     internal static void Run(RegressionSuite suite)
     {
+        suite.Check("Bedrock modpack drag detection reserves only the .mcpint extension", directory =>
+        {
+            Assert.True(BedrockModpackV2.IsDedicatedPackFileName(directory.At("Example.mcpint")),
+                "An exported Bedrock modpack should be recognized by the drag handler.");
+            Assert.True(BedrockModpackV2.IsDedicatedPackFileName(directory.At("Example.MCPINT")),
+                "File extension matching should be case insensitive.");
+            Assert.True(!BedrockModpackV2.IsDedicatedPackFileName(directory.At("Example.mcpint.zip")),
+                "A ZIP file should still go through ordinary file handling.");
+            Assert.True(!BedrockModpackV2.IsDedicatedPackFileName(directory.At("Example.mrpack")),
+                "A Java modpack should still go through ordinary file handling.");
+        });
+
         suite.Check("RS v2 export round trips bundled mods and active packs", directory =>
         {
             var instance = directory.MakeDirectory("instance");
@@ -78,6 +90,76 @@ internal static class ModpackExportTests
             var (_, preview) = BedrockModpackExport.ResolveGameVersion("Custom Preview", "1.27.22.0", null);
             Assert.Equal("1.21.81", BedrockModpackV2.MatchVersionKey(uwp, catalog, out _), "UWP version did not round trip.");
             Assert.Equal("27.0.22", BedrockModpackV2.MatchVersionKey(preview, catalog, out _), "Preview version did not round trip.");
+        });
+
+        suite.Check("RS v2 export and import preserve the root PNG icon without touching game files", directory =>
+        {
+            var instance = directory.MakeDirectory("instance");
+            var versions = directory.MakeDirectory("versions");
+            var icon = directory.At("custom.png");
+            using (var stream = new MemoryStream())
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                var pixels = new byte[] { 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 0, 255, 255, 0, 255, 255 };
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(2, 2, 96, 96,
+                        System.Windows.Media.PixelFormats.Bgra32, null, pixels, 8)));
+                encoder.Save(stream);
+                File.WriteAllBytes(icon, stream.ToArray());
+            }
+            var result = directory.At("Icon.mcpint");
+            // 正常解包后的便携版目录；测试只访问图标，不构造可执行文件。
+            var unpacked = directory.MakeDirectory("unpacked");
+            File.WriteAllText(directory.At("game-owned-cover.png"), "game-owned icon");
+            ModBedrockInstance.OverrideInstanceDirectoryForTests = unpacked;
+            try
+            {
+            BedrockModpackExport.Write(result, "Icon", new Version(1, 0), new Version(1, 26, 63, 1), "26.63",
+                true, instance, "vanilla", [], icon);
+            using (var archive = ZipFile.OpenRead(result))
+            {
+                var entry = archive.GetEntry("pack_icon.png");
+                Assert.True(entry is not null && entry.Length == new FileInfo(icon).Length,
+                    "The icon must be stored at the RS v2 root.");
+            }
+                Assert.True(BedrockModpackV2.TrySaveIcon(result, "Fake Icon", out var imported), "The icon was not imported.");
+                Assert.True(File.ReadAllBytes(imported!).SequenceEqual(File.ReadAllBytes(icon)), "Imported bytes changed.");
+                Assert.Equal("game-owned icon", File.ReadAllText(directory.At("game-owned-cover.png")),
+                    "The game's resource was overwritten.");
+                BedrockModpackV2.TrySaveIcon(directory.At("missing.mcpint"), "Fake Icon", out _);
+                Assert.True(File.ReadAllBytes(imported!).SequenceEqual(File.ReadAllBytes(icon)), "Failed image read changed the image.");
+            }
+            finally { ModBedrockInstance.OverrideInstanceDirectoryForTests = null; }
+        });
+
+        suite.Check("imported cover replaces stale PNG and copying does not transfer a display alias", directory =>
+        {
+            var instance = directory.MakeDirectory("instance");
+            var versions = directory.MakeDirectory("versions");
+            directory.Write("versions/Fake Icon/PCL/.keep", "instance metadata directory");
+            directory.Write("versions/Fake Icon/pack_icon.png", "older cover");
+            var icon = directory.At("new.png");
+            using (var stream = new MemoryStream())
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+                        System.Windows.Media.PixelFormats.Bgra32, null, new byte[] { 0, 0, 0, 0 }, 4)));
+                encoder.Save(stream);
+                File.WriteAllBytes(icon, stream.ToArray());
+            }
+            var result = directory.At("Icon.mcpint");
+            BedrockModpackExport.Write(result, "Icon", new Version(1, 0), new Version(1, 26, 63, 1), "26.63",
+                true, instance, "vanilla", [], icon);
+            ModBedrockInstance.OverrideInstanceDirectoryForTests = directory.At("versions/Fake Icon");
+            try
+            {
+                Assert.True(BedrockModpackV2.TrySaveIcon(result, "Fake Icon", out var imported), "No icon imported.");
+                Assert.True(File.ReadAllBytes(imported!).SequenceEqual(File.ReadAllBytes(icon)),
+                    "An older cover was not replaced.");
+                Assert.True(BedrockInstanceIcon.Load(imported!) is not null, "The stored icon could not be decoded.");
+            }
+            finally { ModBedrockInstance.OverrideInstanceDirectoryForTests = null; }
         });
 
         suite.Check("conflicting RS v2 entries preserve an existing export", directory =>

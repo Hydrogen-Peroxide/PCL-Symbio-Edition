@@ -79,7 +79,7 @@ public partial class FormMain
         };
         if (dialog.ShowDialog(this) != true) return;
 
-        BedrockLaunchSession.Current.ImportModpackV2(dialog.FileName);
+        _ = BedrockLaunchSession.Current.ImportModpackV2Async(dialog.FileName);
     }
 
     private void LaunchSelectedEdition()
@@ -636,8 +636,9 @@ public partial class FormMain
             var game = ModBedrockInstance.GetSelectedInstance();
             if (game == null)
                 return (false, Lang.Text("Bedrock.Select.Title"), Lang.Text("Bedrock.Status.NotSelected"), BedrockIcon());
+            var icon = BedrockInstanceIcon.GetPath(ModBedrockInstance.VersionsDirectory, game.Id);
             return (true, ModBedrockInstance.GetDisplayName(ModBedrockInstance.VersionsDirectory, game.Id, game.Name),
-                Lang.Text("Bedrock.Select.Instances"), BedrockIcon());
+                Lang.Text("Bedrock.Select.Instances"), icon is null ? BedrockIcon() : SymbioAvatars.Load(icon));
         }
 
         var instance = ModInstanceList.McMcInstanceSelected;
