@@ -16,6 +16,8 @@ internal static class ModLoader
     {
         internal string name = "";
         internal ModBase.LoadState State { get; set; }
+        internal bool ShowProgressPercentage { get; init; } = true;
+        internal string? CompletionWarning { get; set; }
         internal double Progress { get; set; }
     }
 }

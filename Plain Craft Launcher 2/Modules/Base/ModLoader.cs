@@ -273,6 +273,8 @@ public static class ModLoader
         ///     计算总进度时的权重。它应该为预计时间（秒）。
         /// </summary>
         public double ProgressWeight { get; set; } = 1d;
+        internal bool ShowProgressPercentage { get; init; } = true;
+        internal string? CompletionWarning { get; set; }
 
         public bool IsLoader { get; } = true;
 

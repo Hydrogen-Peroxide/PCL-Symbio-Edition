@@ -39,26 +39,28 @@ internal sealed class DownloadTaskRows : Grid
         {
             var task = tasks[row];
             var state = task.State;
+            var warning = state == ModBase.LoadState.Finished ? task.CompletionWarning : null;
             var index = row * 2;
             var status = (FrameworkElement)Children[index];
-            if (!Equals(status.Tag, state))
+            if (!Equals(status.Tag, (state, warning)))
             {
-                status = CreateStatus(state, row);
+                status = CreateStatus(state, row, warning);
                 Children.RemoveAt(index);
                 Children.Insert(index, status);
             }
 
-            if (status is TextBlock progress) progress.Text = Lang.Number(task.Progress, "P2");
+            if (state == ModBase.LoadState.Loading && status is TextBlock progress)
+                progress.Text = task.ShowProgressPercentage ? Lang.Number(task.Progress, "P2") : Lang.Text("Speed.Progress.Working");
             ((TextBlock)Children[index + 1]).Text = task.name;
         }
     }
 
-    private static FrameworkElement CreateStatus(ModBase.LoadState state, int row)
+    private static FrameworkElement CreateStatus(ModBase.LoadState state, int row, string? warning = null)
     {
         FrameworkElement status;
-        if (state == ModBase.LoadState.Loading)
+        if (state == ModBase.LoadState.Loading || warning is not null)
         {
-            var progress = new TextBlock();
+            var progress = new TextBlock { Text = warning is null ? "" : "!", ToolTip = warning };
             progress.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush3");
             status = progress;
         }
@@ -78,7 +80,7 @@ internal sealed class DownloadTaskRows : Grid
             icon.SetResourceReference(Path.FillProperty, "ColorBrush3");
             status = icon;
         }
-        status.Tag = state;
+        status.Tag = (state, warning);
         status.HorizontalAlignment = HorizontalAlignment.Center;
         SetRow(status, row);
         return status;

@@ -132,6 +132,7 @@
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">Import a Bedrock modpack v2 (with pack.json); the matching game version is downloaded automatically and contents are placed</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">The modpack requires the {1} build of {0}, but the catalog provides {2}. Import cancelled.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportCompleted">Import complete: {0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">Download Bedrock {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">Bedrock {0} download failed; the modpack was not imported.</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">Extracting modpack contents</sys:String>
     <sys:String x:Key="Bedrock.Modpack.InstallingGame">Installing Bedrock {0}</sys:String>
@@ -3851,6 +3852,7 @@
     <sys:String x:Key="Speed.Progress.RemainingThreads">Remaining threads</sys:String>
     <sys:String x:Key="Speed.Progress.Speed">Download speed</sys:String>
     <sys:String x:Key="Speed.Progress.Total">Total progress</sys:String>
+    <sys:String x:Key="Speed.Progress.Working">Working</sys:String>
 
     <!-- SystemDialog -->
 

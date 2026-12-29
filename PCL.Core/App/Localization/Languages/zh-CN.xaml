@@ -132,6 +132,7 @@
     <sys:String x:Key="Bedrock.Modpack.ImportToolTip">导入基岩版整合包规范 v2（含 pack.json），自动下载对应版本并铺放内容</sys:String>
     <sys:String x:Key="Bedrock.Modpack.BuildTypeMismatch">整合包要求 {0} 的 {1} 版本，但数据源里该版本是 {2} 构建，无法导入。</sys:String>
     <sys:String x:Key="Bedrock.Modpack.ImportCompleted">导入完成：{0}</sys:String>
+    <sys:String x:Key="Bedrock.Modpack.DownloadingVersion">下载基岩版 {0}</sys:String>
     <sys:String x:Key="Bedrock.Modpack.DownloadFailed">基岩版 {0} 下载失败，整合包未导入</sys:String>
     <sys:String x:Key="Bedrock.Modpack.Extracting">正在铺放整合包内容</sys:String>
     <sys:String x:Key="Bedrock.Modpack.InstallingGame">正在安装基岩版 {0}</sys:String>
@@ -3851,6 +3852,7 @@
     <sys:String x:Key="Speed.Progress.RemainingThreads">剩余线程</sys:String>
     <sys:String x:Key="Speed.Progress.Speed">下载速度</sys:String>
     <sys:String x:Key="Speed.Progress.Total">总进度</sys:String>
+    <sys:String x:Key="Speed.Progress.Working">进行中</sys:String>
 
     <!-- SystemDialog -->
 

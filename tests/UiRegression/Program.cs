@@ -200,6 +200,21 @@ internal static class Program
         Require(((TextBlock)rows.Children[1]).Text == "test <error>", "download failure");
         rows.Refresh([task, new ModLoader.LoaderBase()]);
         Require(rows.RowDefinitions.Count == 2 && rows.Children.Count == 4, "retry with different task count");
+
+        var install = new ModLoader.LoaderBase
+        {
+            name = "LeviLamina",
+            State = ModBase.LoadState.Loading,
+            ShowProgressPercentage = false
+        };
+        rows.Refresh([install]);
+        Require(((TextBlock)rows.Children[0]).Text == PCL.Core.App.Localization.Lang.Text("Speed.Progress.Working"),
+            "installation without measured progress displays its working state");
+        install.CompletionWarning = "Loader unavailable";
+        install.State = ModBase.LoadState.Finished;
+        rows.Refresh([install]);
+        Require(rows.Children[0] is TextBlock { Text: "!", ToolTip: "Loader unavailable" },
+            "installation with a missing dependency displays a warning");
     }
 
     private static void TestDependencyScan()

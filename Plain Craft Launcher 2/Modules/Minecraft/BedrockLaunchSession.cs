@@ -231,93 +231,24 @@ internal sealed class BedrockLaunchSession
             NotifyLibraryChanged();
         }
 
-        var installTask = new ModLoader.LoaderTask<string, string>(
-            Lang.Text("Bedrock.Modpack.InstallingGame", versionKey), task =>
+        ModLoader.LoaderTask<string, string> CreateStage(string title, string description, double weight,
+            bool showPercentage, Action<ModLoader.LoaderTask<string, string>> run)
+        {
+            return new ModLoader.LoaderTask<string, string>(title, task =>
             {
                 if (Interlocked.CompareExchange(ref installState, 1, 0) != 0) return;
 
-                void SetStage(string name, string description, double progress)
+                try
                 {
                     token.ThrowIfCancellationRequested();
-                    task.name = name;
-                    task.Progress = progress;
                     ModBase.RunInUi(() =>
                     {
                         if (token.IsCancellationRequested) return;
-                        Status = name;
+                        Status = title;
                         Detail = description;
                     });
-                }
-
-                try
-                {
-                    ModBase.Log($"[Bedrock] 已下载基岩版 {versionKey}，开始安装整合包 {pack.Name}");
-                    SetStage(task.name, versionId, 0);
-                    string extractDir;
-                    if (buildType == "GDK")
-                    {
-                        using var deployment = BedrockAppxDeployment.Reserve();
-                        extractDir = ModBedrockInstall.InstallGdk(packagePath, BedrockVersionsDir, versionId,
-                            (_, done, total) =>
-                            {
-                                if (total > 0) task.Progress = 0.45 * Math.Clamp((double)done / total, 0, 1);
-                            }, token);
-                    }
-                    else
-                    {
-                        ModBedrockUwp.EnsureDependenciesAsync(packagePath).GetAwaiter().GetResult();
-                        token.ThrowIfCancellationRequested();
-                        InstallWithRegister(packagePath, versionId);
-                        extractDir = ModBedrockUwp.GetVersionDirectory(Path.Combine(BedrockVersionsDir, "extracted"), versionId);
-                    }
-
-                    loaderIssue = needsLevi && buildType != "GDK"
-                        ? Lang.Text("Bedrock.Modpack.LoaderRequiresGdk")
-                        : null;
-                    if (needsLevi && buildType == "GDK")
-                    {
-                        SetStage(Lang.Text("Bedrock.Modpack.InstallingLoader"), pack.Name, 0.45);
-                        try
-                        {
-                            var installedLevi = ModBedrockLeviLamina.EnsureInstalled(extractDir, pack.VersionStr, token);
-                            ModBase.Log($"[Bedrock] 整合包 LeviLamina 已就绪：{installedLevi}", ModBase.LogLevel.Normal);
-                            ModBedrockLoader.SetLoader(versionId, ModBedrockLoader.LeviLamina);
-                        }
-                        catch (Exception ex) when (!token.IsCancellationRequested)
-                        {
-                            loaderIssue = ex.Message;
-                            ModBase.Log(ex, "整合包安装 LeviLamina 失败", ModBase.LogLevel.Debug);
-                        }
-                    }
-
-                    SetStage(Lang.Text("Bedrock.Modpack.InstallingFiles"), pack.Name, 0.65);
-                    var fetched = BedrockModpackV2.InstallMissingMods(modManifest, extractDir, pack.VersionStr,
-                        msg => ModBase.RunInUi(() => Detail = msg), token);
-                    var worldsRoot = BedrockModpackV2.GetWorldsRoot(versionId);
-                    SetStage(Lang.Text("Bedrock.Modpack.Extracting"), pack.Name, 0.8);
-                    var (mods, packs, worlds) = BedrockModpackV2.ExtractContents(sourcePath, extractDir, worldsRoot,
-                        progress => task.Progress = 0.8 + 0.19 * progress, token);
-                    BedrockModpackV2.TrySaveIcon(sourcePath, versionId, out _);
-
-                    ModBase.Log(
-                        $"[Bedrock] 整合包铺放完成：模组文件 {mods}（补拉 {fetched}）、包 {packs}、存档 {worlds}，目录 {extractDir}",
-                        ModBase.LogLevel.Normal);
-
-                    ModBase.RunInUiWait(() =>
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (buildType == "GDK")
-                            ActivateGdkVersion(versionId, extractDir, launchAfterActivate: false);
-                        else
-                            BedrockVersion = versionId;
-                        Config.Launch.BedrockSelectedVersion = versionId;
-                        var completed = Lang.Text(loaderIssue is null ? "Bedrock.Modpack.Success" : "Bedrock.Modpack.MissingLoader",
-                            pack.Name);
-                        Status = completed;
-                        Detail = loaderIssue ?? extractDir;
-                        task.Progress = 1;
-                        task.name = Lang.Text("Bedrock.Modpack.ImportCompleted", versionKey);
-                    });
+                    task.output = task.input;
+                    run(task);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -325,13 +256,100 @@ internal sealed class BedrockLaunchSession
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref installState, 2);
+                    Interlocked.CompareExchange(ref installState, 0, 1);
                     if (token.IsCancellationRequested) ModBase.RunInUi(FinishImport);
+                }
+            }) { ProgressWeight = weight, ShowProgressPercentage = showPercentage, Progress = 0 };
+        }
+
+        var installGame = CreateStage(Lang.Text("Bedrock.Modpack.InstallingGame", versionKey), versionId, 0.45,
+            buildType == "GDK", task =>
+            {
+                ModBase.Log($"[Bedrock] 已下载基岩版 {versionKey}，开始安装整合包 {pack.Name}");
+                if (buildType == "GDK")
+                {
+                    using var deployment = BedrockAppxDeployment.Reserve();
+                    task.output = ModBedrockInstall.InstallGdk(packagePath, BedrockVersionsDir, versionId,
+                        (_, done, total) =>
+                        {
+                            if (total > 0) task.Progress = Math.Clamp((double)done / total, 0, 1);
+                        }, token);
+                }
+                else
+                {
+                    ModBedrockUwp.EnsureDependenciesAsync(packagePath).GetAwaiter().GetResult();
+                    token.ThrowIfCancellationRequested();
+                    InstallWithRegister(packagePath, versionId);
+                    task.output = ModBedrockUwp.GetVersionDirectory(Path.Combine(BedrockVersionsDir, "extracted"), versionId);
                 }
             });
 
-        var combo = new ModLoader.LoaderCombo<string>(Lang.Text("Bedrock.Modpack.TaskName", pack.Name),
-            [downloadTask, installTask]);
+        var stages = new List<ModLoader.LoaderBase> { downloadTask, installGame };
+        if (needsLevi && buildType == "GDK")
+        {
+            stages.Add(CreateStage(Lang.Text("Bedrock.Modpack.InstallingLoader"), pack.Name, 0.2, false, task =>
+            {
+                try
+                {
+                    var installedLevi = ModBedrockLeviLamina.EnsureInstalled(task.input, pack.VersionStr, token);
+                    ModBase.Log($"[Bedrock] 整合包 LeviLamina 已就绪：{installedLevi}", ModBase.LogLevel.Normal);
+                    ModBedrockLoader.SetLoader(versionId, ModBedrockLoader.LeviLamina);
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    loaderIssue = ex.Message;
+                    task.CompletionWarning = ex.Message;
+                    ModBase.Log(ex, "整合包安装 LeviLamina 失败", ModBase.LogLevel.Debug);
+                }
+            }));
+        }
+        else if (needsLevi)
+        {
+            loaderIssue = Lang.Text("Bedrock.Modpack.LoaderRequiresGdk");
+        }
+
+        var fetched = 0;
+        if (modManifest.LlmMods.Count > 0 || modManifest.DllMods.Count > 0)
+        {
+            stages.Add(CreateStage(Lang.Text("Bedrock.Modpack.InstallingFiles"), pack.Name, 0.15, false, task =>
+            {
+                fetched = BedrockModpackV2.InstallMissingMods(modManifest, task.input, pack.VersionStr,
+                    msg => ModBase.RunInUi(() =>
+                    {
+                        if (!token.IsCancellationRequested) Detail = msg;
+                    }), token);
+            }));
+        }
+
+        stages.Add(CreateStage(Lang.Text("Bedrock.Modpack.Extracting"), pack.Name, 0.2, true, task =>
+        {
+            var extractDir = task.input;
+            var worldsRoot = BedrockModpackV2.GetWorldsRoot(versionId);
+            var (mods, packs, worlds) = BedrockModpackV2.ExtractContents(sourcePath, extractDir, worldsRoot,
+                progress => task.Progress = progress, token);
+            token.ThrowIfCancellationRequested();
+            BedrockModpackV2.TrySaveIcon(sourcePath, versionId, out _);
+
+            ModBase.Log(
+                $"[Bedrock] 整合包铺放完成：模组文件 {mods}（补拉 {fetched}）、包 {packs}、存档 {worlds}，目录 {extractDir}",
+                ModBase.LogLevel.Normal);
+
+            ModBase.RunInUiWait(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (buildType == "GDK")
+                    ActivateGdkVersion(versionId, extractDir, launchAfterActivate: false);
+                else
+                    BedrockVersion = versionId;
+                Config.Launch.BedrockSelectedVersion = versionId;
+                var completed = Lang.Text(loaderIssue is null ? "Bedrock.Modpack.Success" : "Bedrock.Modpack.MissingLoader",
+                    pack.Name);
+                Status = completed;
+                Detail = loaderIssue ?? extractDir;
+            });
+        }));
+
+        var combo = new ModLoader.LoaderCombo<string>(Lang.Text("Bedrock.Modpack.TaskName", pack.Name), stages);
         combo.OnStateChangedUi += (_, state, _) =>
         {
             if (finished) return;
@@ -349,7 +367,7 @@ internal sealed class BedrockLaunchSession
                     cancellation.Cancel();
                     Status = Lang.Text("Bedrock.Modpack.Cancelled", pack.Name);
                     Detail = "";
-                    if (Interlocked.CompareExchange(ref installState, 2, 0) == 1) return;
+                    if (Interlocked.Exchange(ref installState, 2) == 1) return;
                     break;
                 case ModBase.LoadState.Finished:
                     NotifyLibraryChanged();

@@ -159,11 +159,16 @@ public partial class DownloadTasksView
             for (var i = 0; i < steps.Count; i++)
             {
                 var step = steps[i];
+                var status = statuses[i];
+                var warning = step.State == ModBase.LoadState.Finished ? step.CompletionWarning : null;
                 stepTitles[i].Text = step.name;
-                statuses[i].Text = step.State switch
+                status.ToolTip = warning;
+                status.Text = step.State switch
                 {
                     ModBase.LoadState.Waiting => "…",
+                    ModBase.LoadState.Loading when !step.ShowProgressPercentage => Lang.Text("Speed.Progress.Working"),
                     ModBase.LoadState.Loading => Lang.Number(step.Progress, "P2"),
+                    ModBase.LoadState.Finished when warning is not null => "!",
                     ModBase.LoadState.Finished => "✓",
                     _ => "×"
                 };
