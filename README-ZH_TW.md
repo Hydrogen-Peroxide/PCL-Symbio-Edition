@@ -30,14 +30,14 @@ PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 維護�
 
 | 版本 | 發行日期 | Windows x64 下載 |
 |---|---|---|
-| [正式版 2.18.1](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1) | 2026-12-24 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1/PCL-Symbio-Edition-2.18.1-x64.exe) |
+| [正式版 2.18.2-hotfix.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.2-hotfix.2) | 2026-12-30 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.2-hotfix.2/PCL-Symbio-Edition-2.18.2-hotfix.2-x64.exe) |
 | [測試版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
 
 新版與經典介面都包含在同一個 EXE 中。可在「設定 → 個人化」切換介面，下次啟動時會保留選擇。
 
-**2.18.1 新增**
+**2.18.2 新增**
 
-新增實例日誌、世界地圖、種子探索器、網路檢測與低佔用模式。支援直接辨識已有的基岩版實例。遊戲安裝套件、UWP 相依套件與 lip 工具支援多執行緒下載。可關閉自動解析本機模組相依性的功能，需要時再開啟「模組關係」手動解析。
+新介面首頁支援自由擺放小工具，新增遊玩日曆、遊玩統計、最近世界、最近遊玩、時鐘、問候、系統監控、伺服器狀態與皮膚展示等卡片；「最近世界」在支援 Quick Play 的 Java 版實例中可一鍵直達存檔。基岩版整合包改用 Round Studio v2 格式（`.mcpint`）匯出與匯入，支援直接把整合包拖進視窗，並在工作清單分階段顯示安裝進度。另外帶來微軟帳號驗證碼頁內顯示、Java 自訂掃描目錄與執行階段下載、影片背景與無邊框視窗拖曳修復等改進。
 
 - 上游基線：PCL `2.12.1`
 - 技術棧：C# / WPF / .NET 10
@@ -51,6 +51,7 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 - 官方正式版、快照與歷史版本一鍵安裝，自動補全依賴並選擇合適的 Java 執行環境
 - 8 種安裝選項：Forge、NeoForge、Fabric、Legacy Fabric、OptiFine、LiteLoader、Cleanroom、LabyMod
 - 支援整合包安裝與模組載入器切換
+- 支援自訂 Java 掃描目錄，並可在「設定 → Java」直接下載 Java 8 / 11 / 17 / 21 / 25 的 JRE 與 JDK（預設 Eclipse Temurin，缺少版本時自動回退 foojay 並校驗 SHA-256）
 
 ### 基岩版
 
@@ -58,6 +59,9 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 - 支援匯入安裝包並解包到獨立目錄，不影響其他版本
 - 內建 Xbox 帳號登入，登入後可直接啟動
 - GDK 可攜版可依版本選擇載入器：原版、LeviLamina（依遊戲版本自動安裝）或 BLoader（隨啟動器分發）
+- 支援匯入 Round Studio v2 整合包（`.mcpint` 或含 `pack.json` 的 ZIP，也可以直接把 `.mcpint` 拖進視窗）：依整合包宣告的版本自動下載並安裝對應基岩版，校驗 GDK / UWP 建置類型，確認作者協議後鋪放模組、資源包、行為包與存檔；匯出與匯入皆保留整合包圖示
+- 可管理已安裝的資源包與行為包、逐一啟停 DLL 模組與外掛；缺少 VCLibs 框架時註冊前自動下載補齊
+- 經典介面同步支援附加包安裝、存檔備份、多帳號登入；Xbox 登入採用裝置碼直登，啟動時自動續期工作階段
 - 依版本類型篩選，支援依版本號搜尋與本機管理
 
 ### 資源下載
@@ -70,6 +74,7 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 - 每個實例擁有獨立的模組、存檔、截圖與設定
 - 單一模組可隨時停用，便於排查衝突
 - 存檔與截圖集中瀏覽、備份，並可一鍵開啟所在目錄
+- 支援單一世界的快速備份與還原，還原前會自動備份目前存檔
 - 實例內維護常用伺服器清單，支援整體打包匯出
 
 ### 皮膚與披風
@@ -82,11 +87,21 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 ### 使用體驗
 
 - Java 版與基岩版共用一個「啟動」頁，頂欄單一入口、左側分段開關切換，切換時帶滑入淡入過渡
+- 新介面首頁可編輯：「編輯首頁」可新增、移動、調整左右兩側的小工具，支援復原、整理和恢復預設版面
+- 支援影片背景（需 WPF 可解碼的 H.264 等格式），無邊框視窗拖曳時介面保持回應，並新增櫻花粉（Blossom）配色預設
+- Microsoft 帳號登入時在啟動器內顯示大號驗證碼與驗證網址，驗證碼自動複製並開啟瀏覽器
 - 簡體中文與 English (US) 提供完整介面資源；繁體中文、English (UK)、日本語、Français、Español 目前僅有語言名稱等預留資源，介面文字回退為簡體中文
 - 主題配色與背景可自訂，頁面切換與清單捲動帶有過場動畫
 - 自動掃描本機 Java，減少手動設定
 - 啟動失敗時分析日誌，給出可讀的原因與建議
 - 在 Java 版與基岩版的多人遊戲大廳中建立房間，或貼上好友的房間代碼後按 Enter 加入
+
+### 遙測與隱私
+
+- 首次啟動時可分別選擇是否分享「崩潰與錯誤診斷」與「啟動器使用統計」，**兩項預設關閉**；選擇「全部關閉」後不再詢問。新版與經典介面共用這份選擇
+- 崩潰診斷只傳送異常類型、脫敏後的堆疊指紋、啟動器版本、架構與介面類型；使用統計只傳送啟動事件、Java / 基岩版啟動結果與效能分桶等。不會傳送日誌正文、玩家名稱、帳號、UUID、伺服器位址、檔案路徑、聊天內容或裝置身分
+- 資料傳送至 Sentry，Sentry 可能依連線 IP 推斷大致地理區域；未設定 PCLSE 獨立遙測接收端的版本不會上傳任何資料
+- 隨時可在「設定 → 匿名遙測」中變更或關閉這兩項，也可以檢視或刪除本機遙測佇列
 
 ## 支援平台
 
@@ -109,7 +124,7 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 
 ## 下載與使用
 
-1. 在 Windows x64 上安裝 [.NET 10 桌面執行階段](https://dotnet.microsoft.com/download/dotnet/10.0)。2.18.1 需要 10.0.0 或更新的 10.0 版本。
+1. 在 Windows x64 上安裝 [.NET 10 桌面執行階段](https://dotnet.microsoft.com/download/dotnet/10.0)。2.18.2-hotfix.2 需要 10.0.0 或更新的 10.0 版本。
 2. 將正式版 EXE 放在有寫入權限的資料夾中。若下載 ZIP，請先解壓縮。
 3. 按兩下 `PCL-Symbio-Edition-<版本>-x64.exe`，選擇 Java 版或基岩版。
 
@@ -121,7 +136,7 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 .\package.ps1 -Configuration Release -Platform x64
 ```
 
-若要建置與 2.18.1 對應的版本，請先切換到 [`v2.18.1`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.1)。只檢查編譯時可執行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`。
+若要建置與 2.18.2-hotfix.2 對應的版本，請先切換到 [`v2.18.2-hotfix.2`](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/tree/v2.18.2-hotfix.2)。只檢查編譯時可執行 `dotnet build "Plain Craft Launcher 2/Plain Craft Launcher 2.csproj" -c Debug`。
 
 測試命令、離線測試範圍與發行設定見 [貢獻指南](CONTRIBUTING.md#本地构建与测试)。解決方案預設不建置核心測試專案，需要單獨執行該專案。
 
@@ -129,10 +144,12 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 
 | 目錄 | 說明 |
 |---|---|
-| `Plain Craft Launcher 2/` | WPF 主程式：介面、頁面與 Minecraft 啟動邏輯 |
+| `Plain Craft Launcher 2/` | WPF 主程式：新介面、頁面與 Minecraft 啟動邏輯 |
+| `LegacyLauncher/` | 經典介面的頁面與邏輯，與新介面一起打包進同一個 EXE |
 | `PCL.Core/` | 核心程式庫：設定、網路與下載、Java、存檔、動畫、在地化、日誌等 |
 | `PCL.Core.SourceGenerators/` | 設定與相依性注入相關的來源產生器 |
 | `PCL.Core.Test/` | PCL.Core 的單元測試 |
+| `tests/` | 基岩版資料、安裝、啟動器服務與介面回歸測試 |
 | `.github/` | CI 建置與發行工作流程 |
 
 ## 與上游的差異
