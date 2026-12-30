@@ -32,11 +32,6 @@ PCL SE（Plain Craft Launcher Symbio Edition）是由 Hydrogen-Peroxide 维护�
 |---|---|---|
 | [正式版 2.18.2-hotfix.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.2-hotfix.2) | 2026-12-30 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.2-hotfix.2/PCL-Symbio-Edition-2.18.2-hotfix.2-x64.exe) |
 | [测试版 2.18.1-beta.2](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/tag/v2.18.1-beta.2) | 2026-12-19 | [EXE](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.exe) · [ZIP](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip) · [ZIP SHA-256](https://github.com/Hydrogen-Peroxide/PCL-Symbio-Edition/releases/download/v2.18.1-beta.2/PCL-Symbio-Edition-2.18.1-beta.2-x64.zip.sha256) |
-新版和经典界面打包在同一个 EXE 中。在「设置 → 个性化」中切换界面，重启后会保留选择。
-
-**2.18.2 新增**
-
-新界面首页支持自由摆放小组件，新增游玩日历、游玩统计、最近世界、最近游玩、时钟、问候、系统监控、服务器状态与皮肤展示等卡片；「最近世界」在支持 Quick Play 的 Java 版实例中可一键直达存档。基岩版整合包改用 Round Studio v2 格式（`.mcpint`）导出与导入，支持直接把整合包拖进窗口，并在任务列表分阶段显示安装进度。另外带来微软账号验证码页内显示、Java 自定义扫描目录与运行库下载、视频背景与无边框窗口拖动修复等改进。
 
 - 上游基线：PCL `2.12.1`
 - 技术栈：C# / WPF / .NET 10
