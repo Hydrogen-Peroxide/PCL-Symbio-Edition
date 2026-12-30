@@ -102,6 +102,7 @@ PCL SE has no affiliation with the official PCL, so please do not report PCL SE 
 - Crash diagnostics send only error types, redacted stack fingerprints, launcher version, architecture and UI type; usage statistics send only launch events, Java / Bedrock launch results and performance buckets. Log text, player names, accounts, UUIDs, server addresses, file paths, chat content and device identities are never sent
 - Data goes to Sentry, which may infer an approximate geographic region from the connection IP; builds without a PCL SE-owned telemetry endpoint upload nothing
 - Both options can be changed or turned off at any time under Settings → Anonymous telemetry, and the local telemetry queue can be viewed or deleted there
+- For details, see the [Privacy Policy](PRIVACY-EN.md)
 
 ## Supported platforms
 
