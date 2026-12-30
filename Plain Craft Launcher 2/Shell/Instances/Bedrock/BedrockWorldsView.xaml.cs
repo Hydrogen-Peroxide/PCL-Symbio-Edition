@@ -188,7 +188,7 @@ public partial class BedrockWorldsView : IRefreshable
 
     private static string CurrentDirectory => ModBedrockAddons.DataDirectory;
 
-    private static string? ReadWorldName(string folder)
+    internal static string? ReadWorldName(string folder)
     {
         try
         {

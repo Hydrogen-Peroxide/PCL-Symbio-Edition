@@ -44,7 +44,8 @@ public partial class AuthenticationDialog
     {
         userCode = (string)data["user_code"];
         deviceCode = (string)data["device_code"];
-        ModBase.ClipboardSet(deviceCode);
+        LabCode.Text = userCode;
+        ModBase.ClipboardSet(userCode, false);
         if (data["verification_uri_complete"] is not null)
         {
             website = (string)data["verification_uri_complete"];
@@ -74,7 +75,6 @@ public partial class AuthenticationDialog
         if (myConverter.IsExited)
             return;
         ModBase.OpenWebsite(website);
-        ModBase.ClipboardSet(userCode);
         var delayTime = (data["interval"].ToObject<int>() - 1) * 1000;
         // 轮询
         var unknownFailureCount = 0;
@@ -171,7 +171,7 @@ public partial class AuthenticationDialog
             // 动画
             DialogPresentation.Show(this);
             // 记录日志
-            ModBase.Log($"[Control] 正版验证弹窗：{LabTitle.Text}\r\n{LabCaption.Text}");
+            ModBase.Log($"[Control] 正版验证弹窗：{LabTitle.Text}");
         }
         catch (Exception ex)
         {

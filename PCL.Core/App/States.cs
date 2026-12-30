@@ -201,6 +201,9 @@ public static partial class States
         /// <summary>是否已经完成 Symbio 新界面引导。</summary>
         [ConfigItem<bool>("UiSymbioGuideCompleted", false, ConfigSource.Local)] public partial bool SymbioGuideCompleted { get; set; }
 
+        [ConfigItem<string>("UiHomeWidgets", "[]", ConfigSource.Local)] public partial string HomeWidgets { get; set; }
+        [ConfigItem<string>("UiHomePlayHistory", "{}", ConfigSource.Local)] public partial string HomePlayHistory { get; set; }
+
     }
 
     /// <summary>

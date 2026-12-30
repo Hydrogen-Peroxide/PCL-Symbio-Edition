@@ -9,7 +9,7 @@ internal static class BedrockWindowMonitor
 {
     internal static async Task<bool> WaitAsync(Process? process, Action<int> reportSeconds,
         Action<bool, string, string> endLaunchProgress, string instancePath, IReadOnlySet<int>? existing = null,
-        string? appId = null, string? targetDirectory = null)
+        string? appId = null, string? targetDirectory = null, Action<Process>? onVisible = null)
     {
         if (process is null) ArgumentNullException.ThrowIfNull(existing);
         var watch = Stopwatch.StartNew();
@@ -71,6 +71,7 @@ internal static class BedrockWindowMonitor
             switch (result)
             {
                 case BedrockGameWindow.State.Visible:
+                    if (observed != null) onVisible?.Invoke(observed);
                     return true;
                 case BedrockGameWindow.State.Exited:
                     throw new InvalidOperationException(Lang.Text("Bedrock.Launch.Exited", exitCode?.ToString() ?? Lang.Text("Common.State.Placeholder")));

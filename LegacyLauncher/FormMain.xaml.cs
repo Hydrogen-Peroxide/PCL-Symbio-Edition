@@ -717,6 +717,7 @@ public partial class FormMain
     // 按键事件
     private void FormMain_KeyDown(object sender, KeyEventArgs e)
     {
+        if (Verification.IsVisible) return;
         if (e.IsRepeat)
             return;
         // 调用弹窗：回车选择第一个，Esc 选择最后一个

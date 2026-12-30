@@ -1,0 +1,59 @@
+<UserControl x:Class="PCL.Core.UI.Controls.MicrosoftVerification"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed" Background="#75000000" KeyboardNavigation.TabNavigation="Cycle"
+             Foreground="{DynamicResource ColorBrush1}" PreviewKeyDown="HandleKey" Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+            <Setter Property="Background" Value="#15808080"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="8"
+                                Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="#45808080">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#30808080"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ColorBrush2}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value=".65"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Border x:Name="Card" MaxWidth="562" VerticalAlignment="Center" Margin="20" Padding="24,20"
+            CornerRadius="16" Background="{DynamicResource ColorBrushBackground}" BorderThickness="1" BorderBrush="#40808080">
+        <StackPanel>
+            <TextBlock x:Name="Heading" FontSize="21" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Instructions" FontSize="14" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="21"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="Details" Visibility="Collapsed">
+                <Border Background="#20808080" CornerRadius="10" Margin="0,14,0,10" Padding="8,10">
+                    <TextBlock x:Name="Code" FontFamily="Consolas" FontWeight="Bold" FontSize="36"
+                               TextAlignment="Center" AutomationProperties.LiveSetting="Assertive"/>
+                </Border>
+                <TextBlock x:Name="CopyStatus" TextWrapping="Wrap" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="Link" TextWrapping="Wrap" FontSize="13" Margin="0,6,0,0" Opacity=".85"/>
+                <UniformGrid Columns="2" Margin="0,16,0,0">
+                    <Button Style="{StaticResource Action}" Click="CopyClick" Margin="0,0,4,0"
+                            Content="{DynamicResource Launch.Account.LoginDialog.CopyCode}"/>
+                    <Button Style="{StaticResource Action}" Click="OpenClick" Margin="4,0,0,0"
+                            Content="{DynamicResource Launch.Account.LoginDialog.ReopenWebpage}"/>
+                </UniformGrid>
+            </StackPanel>
+            <Button x:Name="CancelButton" Style="{StaticResource Action}" Margin="0,10,0,0"
+                    Content="{DynamicResource Common.Action.Cancel}" Click="CancelClick"/>
+        </StackPanel>
+    </Border>
+</UserControl>

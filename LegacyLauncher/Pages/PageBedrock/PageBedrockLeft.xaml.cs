@@ -655,18 +655,14 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
         }
 
         BtnSwitchAccount.IsEnabled = false;
-        LabAccountHint.Text = Lang.Text("Bedrock.Account.WaitingSignIn");
+        LabAccountHint.Text = Lang.Text("Bedrock.Account.Waiting");
         ModBase.RunInNewThread(() =>
         {
+            using var cancellation = new CancellationTokenSource();
             try
             {
-                var result = BLoaderXUserLogin.LoginAsync((code, url) =>
-                {
-                    ModBase.ClipboardSet(code);
-                    ModBase.OpenWebsite(url);
-                    ModBase.RunInUi(() =>
-                        LabAccountHint.Text = Lang.Text("Bedrock.Account.DeviceCode", code));
-                }).GetAwaiter().GetResult();
+                var result = ModMain.frmMain!.Verification.RunAsync<BLoaderXUserLogin.LoginResult>(
+                    true, cancellation, BLoaderXUserLogin.LoginAsync).GetAwaiter().GetResult();
 
                 var account = ModBedrockAccounts.SaveLogin(result);
                 ModBedrockAccounts.QueueAvatar(account, result.Session, refresh: true);
@@ -680,6 +676,10 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
                     RefreshAccount();
                     RefreshStatus();
                 });
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                ModBase.RunInUi(() => RefreshAccount());
             }
             catch (Exception ex)
             {

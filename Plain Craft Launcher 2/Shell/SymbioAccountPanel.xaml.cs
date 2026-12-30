@@ -489,7 +489,7 @@ public partial class SymbioAccountPanel
                 case AccountKind.Microsoft:
                     microsoftLogin = new CancellationTokenSource();
                     UpdateAddButton();
-                    await NewMicrosoftLogin.LoginAsync(microsoftLogin.Token);
+                    await NewMicrosoftLogin.LoginAsync(microsoftLogin);
                     break;
                 case AccountKind.Offline:
                     var name = LoginInputText;

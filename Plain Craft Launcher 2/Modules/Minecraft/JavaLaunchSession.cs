@@ -152,7 +152,7 @@ internal static class JavaLaunchSession
     internal static bool CanExecute(JavaLaunchAction action) =>
         action == JavaLaunchAction.Download || action == JavaLaunchAction.Launch && !AccountSignIn.IsActive && ModProfile.selectedProfile is not null;
 
-    internal static bool TryLaunch()
+    internal static bool TryLaunch(string? worldFolder = null)
     {
         if (ModLaunch.mcLaunchLoader.State == ModBase.LoadState.Loading ||
             !CanExecute(Action(false)) || ModInstanceList.McMcInstanceSelected is not { } instance) return false;
@@ -161,7 +161,16 @@ internal static class JavaLaunchSession
             HintService.Hint(Lang.Text("Launch.Home.Instance.InstallingCannotLaunch"), HintType.Error);
             return false;
         }
-        return ModLaunch.McLaunchStart();
+        if (worldFolder == null) return ModLaunch.McLaunchStart();
+        // 快捷启动接收存档目录名；点击时实例可能已经切换。
+        var folder = new DirectoryInfo(worldFolder);
+        if (!string.Equals(folder.Parent?.FullName, Path.GetFullPath(Path.Combine(instance.PathIndie, "saves")),
+                StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(folder.FullName, "level.dat")))
+        {
+            HintService.Hint(Lang.Text("Widgets.WorldUnavailable"), HintType.Error);
+            return false;
+        }
+        return ModLaunch.McLaunchStart(new ModLaunch.McLaunchOptions { instance = instance, WorldName = folder.Name });
     }
 
     internal static void Cancel()

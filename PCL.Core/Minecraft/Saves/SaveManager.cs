@@ -279,7 +279,19 @@ public class SaveManager
             ?? throw new SaveCorruptedException(folderPath,
                 $"找不到与存档 '{folderPath}' 匹配的解析器（DataVersion: {dataVersion}）");
 
-        return parser.Parse(folderPath, data, createdAt, modifiedAt);
+        var info = parser.Parse(folderPath, data, createdAt, modifiedAt);
+        data.TryGet<NbtCompound>("Player", out var player);
+        return info with
+        {
+            DayTime = data["DayTime"] is NbtLong day ? day.Value : null,
+            Health = player?["Health"] switch
+            {
+                NbtFloat health when float.IsFinite(health.Value) => health.Value,
+                NbtShort legacy => legacy.Value,
+                _ => null
+            },
+            FoodLevel = player?["foodLevel"] is NbtInt food ? food.Value : null
+        };
     }
 
     /// <summary>以异步方式加载 NBT 文件，自动检测压缩格式。</summary>

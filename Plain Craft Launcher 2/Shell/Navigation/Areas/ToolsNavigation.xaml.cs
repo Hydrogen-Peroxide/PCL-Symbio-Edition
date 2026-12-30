@@ -137,14 +137,18 @@ public partial class ToolsNavigation
             return;
 
         var id = (FormMain.PageSubType)ModBase.Val(sender.Tag);
+        if (CanOpen(id)) PageChange(id);
+    }
+
+    internal static bool CanOpen(FormMain.PageSubType id)
+    {
         if ((id == FormMain.PageSubType.ToolsSaves || id == FormMain.PageSubType.ToolsSchematic) &&
             !EnsureInstance())
         {
             HintService.Hint(Lang.Text("Tools.Saves.NoInstance"), HintType.Error);
-            return;
+            return false;
         }
-
-        PageChange(id);
+        return true;
     }
 
     /// <summary>存档页依赖当前实例，未选择时回退到启动页选中的实例。</summary>

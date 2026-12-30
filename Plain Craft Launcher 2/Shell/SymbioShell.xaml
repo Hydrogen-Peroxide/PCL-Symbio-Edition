@@ -33,6 +33,86 @@
             <Setter Property="HighlightOpacity" Value="0" />
         </Style>
 
+        <Style x:Key="HomeButton" TargetType="Button" BasedOn="{StaticResource SyButton}">
+            <Setter Property="Foreground" Value="{DynamicResource SyText}" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Background" Value="{DynamicResource SyCardFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SySurfaceStroke}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" CornerRadius="{StaticResource SyRadiusControl}" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <Grid>
+                                <Border x:Name="Light" CornerRadius="{StaticResource SyRadiusControl}" Background="{TemplateBinding Foreground}" Opacity="0" />
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Light" Property="Opacity" Value=".09" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Light" Property="Opacity" Value=".17" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value=".45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HomePrimary" TargetType="Button" BasedOn="{StaticResource HomeButton}">
+            <Setter Property="Background" Value="{DynamicResource SyAccentFill}" />
+            <Setter Property="Foreground" Value="{DynamicResource SyPrimaryButtonText}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="HomeInput" TargetType="TextBox" BasedOn="{StaticResource SyTextBox}">
+            <Setter Property="Background" Value="{DynamicResource SyCardFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SySurfaceStroke}" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Field" CornerRadius="{StaticResource SyRadiusControl}" BorderThickness="1"
+                                BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" IsHitTestVisible="False"
+                                           Visibility="Collapsed" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource SyTextSecondary}"/>
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
+                                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Field" Property="Background" Value="{DynamicResource SyControlHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource SyAccentFill}"/>
+                                <Setter TargetName="Field" Property="Background" Value="{DynamicResource SyControlInputActive}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HomeQuiet" TargetType="Button" BasedOn="{StaticResource HomeButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SyTextSecondary}" />
+        </Style>
+        <Style x:Key="HomeSelected" TargetType="Button" BasedOn="{StaticResource HomeButton}">
+            <Setter Property="Background" Value="{DynamicResource SyButtonPressed}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
         <Style x:Key="SyAccountButton" TargetType="Button" BasedOn="{StaticResource SySubtleButton}">
             <Setter Property="Height" Value="36" />
             <Setter Property="Padding" Value="6,0,10,0" />
@@ -150,13 +230,45 @@
             <Grid x:Name="StageContent" Grid.Row="1">
 
                 <!-- Home: an acrylic launch card anchored bottom-left; the wallpaper stays visible -->
-                <Grid x:Name="HomeLayer">
+                <Grid x:Name="HomeLayer" Background="Transparent">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="HeroHost" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                          Margin="24,0,0,92" Width="380" RenderTransformOrigin="0.5,1">
+                    <Grid x:Name="WidgetCanvas" Grid.ColumnSpan="2" Grid.Row="1" Visibility="Collapsed"
+                          IsHitTestVisible="False" Margin="20,0" ClipToBounds="True"/>
+                    <DockPanel x:Name="WidgetTools" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="26,6,26,8">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button x:Name="UndoWidgets" Style="{StaticResource HomeButton}"
+                                    Content="{DynamicResource Widgets.Undo}" Click="UndoWidgets_Click" />
+                            <Button Style="{StaticResource HomeButton}" Margin="6,0"
+                                    Content="{DynamicResource Widgets.Organize}" Click="OrganizeWidgets_Click" />
+                            <Button Style="{StaticResource HomeButton}" Content="{DynamicResource Widgets.Reset}" Click="ResetWidgets_Click" />
+                            <Button x:Name="LibraryToggle" Style="{StaticResource HomeButton}" Padding="8,3" Margin="6,0"
+                                    Click="AddWidget_Click" ToolTip="{DynamicResource Widgets.Add}">
+                                <svgIcon:SvgIcon Icon="lucide/circle-plus" Style="{StaticResource SyIcon}"/>
+                            </Button>
+                            <Button x:Name="FinishEditing" Style="{StaticResource HomePrimary}" Padding="18,4"
+                                    Content="{DynamicResource Widgets.Done}" Click="FinishEditing_Click" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <svgIcon:SvgIcon Icon="lucide/layout-dashboard" Width="16" Height="16" IconBrush="{DynamicResource SyAccentText}" />
+                            <TextBlock Margin="9,0,0,0" Text="{DynamicResource Widgets.Edit}" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid x:Name="LeftWidgetArea" Grid.Row="1" Margin="18,8,0,8">
+                        <ScrollViewer x:Name="LeftWidgetScroll" Style="{DynamicResource ScrollViewerNoMargin}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Grid x:Name="LeftBoard" VerticalAlignment="Top" />
+                        </ScrollViewer>
+                    </Grid>
+                    <Grid x:Name="HeroHost" Grid.Row="2" VerticalAlignment="Bottom"
+                          Margin="26,0,6,92" RenderTransformOrigin="0.5,1">
                         <Grid.RenderTransform>
                             <TransformGroup>
                                 <ScaleTransform x:Name="HeroScale" />
@@ -164,16 +276,24 @@
                             </TransformGroup>
                         </Grid.RenderTransform>
                         <Border Style="{StaticResource SyElevationHost}" CacheMode="BitmapCache" />
-                        <glass:GlassSurface x:Name="HeroSurface" Style="{StaticResource SyAcrylic}" Padding="20">
+                        <glass:GlassSurface x:Name="HeroSurface" Style="{StaticResource SyAcrylic}" Padding="18">
                             <StackPanel x:Name="HeroContent">
                                 <StackPanel.RenderTransform>
                                     <TranslateTransform x:Name="HeroContentTranslation" />
                                 </StackPanel.RenderTransform>
-                                <TextBlock x:Name="EditionBadgeText" Text="Java 版"
-                                           FontSize="{StaticResource SyFontCaption}" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource SyAccentText}" />
-
-                                <Grid Margin="0,12,0,0">
+                                <DockPanel Margin="0,-6,-6,6">
+                                    <Button x:Name="AddWidget" DockPanel.Dock="Right" Style="{StaticResource SySubtleButton}"
+                                            Padding="6,2" ToolTip="{DynamicResource Widgets.Edit}" Click="AddWidget_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <svgIcon:SvgIcon Icon="lucide/pencil" Width="13" Height="13" Style="{StaticResource SyIcon}"/>
+                                            <TextBlock Margin="6,0,0,0" Text="{DynamicResource Widgets.Edit}" FontSize="12"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock x:Name="EditionBadgeText" Text="Java 版" VerticalAlignment="Center"
+                                               FontSize="{StaticResource SyFontCaption}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SyAccentText}" />
+                                </DockPanel>
+                                <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -252,9 +372,48 @@
                     </Grid>
                     <ContentControl x:Name="HomepageContentSlot" Visibility="Hidden" Width="0" Height="0"
                                     Focusable="False" />
-                    <local:HomepageWidgetsView x:Name="InlineHomepage" Grid.Column="1" Margin="16,0,20,88"
-                                               MaxWidth="540" VerticalAlignment="Bottom"
-                                               DataContext="{Binding Content.Preview, ElementName=HomepageContentSlot}" />
+                    <Grid x:Name="WidgetArea" Grid.Column="1" Grid.Row="1" Grid.RowSpan="2">
+                        <ScrollViewer x:Name="WidgetScroll" Style="{DynamicResource ScrollViewerNoMargin}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <local:WidgetBoard x:Name="Board" />
+                                <local:HomepageWidgetsView x:Name="InlineHomepage"
+                                    DataContext="{Binding Content.Preview, ElementName=HomepageContentSlot}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                    <glass:GlassSurface x:Name="WidgetLibrary" Style="{StaticResource SyAcrylic}" Grid.ColumnSpan="2" Grid.Row="3"
+                                        Visibility="Collapsed" VerticalAlignment="Bottom" Margin="28,8,28,16" CornerRadius="{StaticResource SyRadiusOverlay}"
+                                        MaxWidth="982" MaxHeight="262" Background="{DynamicResource SyAcrylicTint}" Padding="14,10,14,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="4,0,4,6">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource HomeQuiet}" Width="32" Height="32" Padding="0"
+                                        Click="CloseLibrary_Click" ToolTip="{DynamicResource Widgets.Collapse}">
+                                    <svgIcon:SvgIcon Icon="lucide/chevron-right" Style="{StaticResource SyIcon}" RenderTransformOrigin=".5,.5">
+                                        <svgIcon:SvgIcon.RenderTransform>
+                                            <RotateTransform Angle="90"/>
+                                        </svgIcon:SvgIcon.RenderTransform>
+                                    </svgIcon:SvgIcon>
+                                </Button>
+                                <Grid DockPanel.Dock="Left" Width="160" Margin="0,0,10,0">
+                                    <TextBox x:Name="WidgetSearch" Style="{StaticResource HomeInput}" Padding="32,0,8,0"
+                                             Tag="{DynamicResource Widgets.Search}" AutomationProperties.Name="{DynamicResource Widgets.Search}"
+                                             TextChanged="WidgetSearch_Changed" />
+                                    <svgIcon:SvgIcon Icon="lucide/search" Style="{StaticResource SyIcon}" Margin="10,0,0,0"
+                                                     HorizontalAlignment="Left" IsHitTestVisible="False" />
+                                </Grid>
+                                <TextBlock x:Name="LibraryTip" Visibility="Collapsed" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"
+                                           Margin="8,0" Foreground="{DynamicResource SyTextSecondary}" Text="{DynamicResource Widgets.Place}" />
+                                <WrapPanel x:Name="WidgetFilters" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ScrollViewer x:Name="LibraryScroll" Style="{DynamicResource ScrollViewerNoMargin}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <Grid>
+                                    <UniformGrid x:Name="LibraryCards" Columns="4" VerticalAlignment="Top" />
+                                    <TextBlock x:Name="LibraryEmpty" Visibility="Collapsed" Margin="20"
+                                               Text="{DynamicResource Widgets.NoResults}" HorizontalAlignment="Center" />
+                                </Grid>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </glass:GlassSurface>
                 </Grid>
 
                 <!-- Pages: an acrylic surface above the dock; content sits on a Fluent layer -->

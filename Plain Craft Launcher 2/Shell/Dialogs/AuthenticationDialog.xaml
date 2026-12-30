@@ -30,9 +30,15 @@
                                   Padding="7,0,15,0"
                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   local:ScrollInput.DeltaMultiplier="0.7">
-                <TextBlock VerticalAlignment="Top" TextTrimming="None" TextWrapping="Wrap" Name="LabCaption"
-                           FontSize="15" LineHeight="18"
-                           Foreground="{DynamicResource SyText}" FontWeight="Normal" Padding="1" />
+                <StackPanel>
+                    <Border Background="#20808080" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                        <TextBlock x:Name="LabCode" FontSize="32" FontFamily="Consolas" FontWeight="Bold"
+                                   Foreground="{DynamicResource SyText}" TextAlignment="Center" />
+                    </Border>
+                    <TextBlock VerticalAlignment="Top" TextTrimming="None" TextWrapping="Wrap" Name="LabCaption"
+                               FontSize="15" LineHeight="18"
+                               Foreground="{DynamicResource SyText}" FontWeight="Normal" Padding="1" />
+                </StackPanel>
             </ScrollViewer>
             <StackPanel Grid.Row="4" Name="PanBtn" VerticalAlignment="Top" HorizontalAlignment="Right"
                         Margin="150,0,8,0" Orientation="Horizontal">

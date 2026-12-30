@@ -76,7 +76,7 @@ public partial class SymbioShell
             Bottom = insideBottom ? InsideSheetBottom : DetachedDockBand + 12
         };
         HeroHost.Margin = HeroHost.Margin with { Bottom = insideBottom ? InsideHeroBottom : DetachedDockBand + 24 };
-        InlineHomepage.Margin = InlineHomepage.Margin with { Bottom = DockAtTop ? 20 : 88 };
+        UpdateHomeLayout();
         // The dock's drop shadow would be cut off by the window shape; a detached dock relies on its stroke.
         DockShadow.Visibility = DockDetached ? Visibility.Collapsed : Visibility.Visible;
         WindowShapeChanged?.Invoke(this, EventArgs.Empty);

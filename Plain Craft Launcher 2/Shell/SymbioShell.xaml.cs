@@ -58,6 +58,7 @@ public partial class SymbioShell : UserControl
     private readonly record struct GuideStep(string TitleKey, string BodyKey, Func<FrameworkElement?> Target);
 
     public event Action<SymbioDestination>? NavigationRequested;
+    internal event Action<FormMain.PageSubType>? ToolRequested;
     public event Action<bool>? EditionRequested;
     internal event EventHandler? HomeDetailsRequested;
     internal event Action<HomepageWidget?>? CustomHomepageRequested;
@@ -77,6 +78,18 @@ public partial class SymbioShell : UserControl
     {
         InitializeComponent();
         InlineHomepage.OpenRequested += widget => CustomHomepageRequested?.Invoke(widget);
+        Board.AttachColumns(LeftBoard, LeftWidgetScroll, WidgetScroll);
+        LibraryScroll.SizeChanged += (_, _) =>
+        {
+            LibraryCards.Columns = Math.Clamp((int)(LibraryScroll.ActualWidth / 180), 1, 4);
+            LibraryTip.Visibility = LibraryScroll.ActualWidth > 835 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        Board.HistoryChanged += () => UndoWidgets.IsEnabled = Board.CanUndo;
+        Board.LayoutChanged += UpdateHomeLayout;
+        WidgetCanvas.SizeChanged += (_, _) => DrawWidgetSlots();
+        HomeLayer.SizeChanged += (_, _) => WidgetLibrary.MaxHeight = Math.Clamp(HomeLayer.ActualHeight * .52, 165, 266);
+        Board.ToolRequested += page => ToolRequested?.Invoke(page);
+        Board.Play += history => RecentRequested?.Invoke(history);
         _guideSteps =
         [
             new("Symbio.Guide.Welcome.Title", "Symbio.Guide.Welcome.Body", static () => null),
@@ -547,6 +560,8 @@ public partial class SymbioShell : UserControl
     {
         var previous = _state;
         _state = state;
+        if (!state.IsHome && Board.IsEditing) Board.SetEditing(false);
+        Board.UpdateState(state);
         var pageChanged = initial || previous.Destination != state.Destination;
         var editionChanged = initial || previous.IsBedrock != state.IsBedrock;
         var homeChanged = initial || previous.IsHome != state.IsHome;
@@ -869,7 +884,8 @@ public partial class SymbioShell : UserControl
     {
         if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source) return;
         if (IsWithin(source, PageContent) || IsWithin(source, SidebarHost) ||
-            IsWithin(source, HostedPageHeader) || IsWithin(source, InlineHomepage)) return;
+            IsWithin(source, HostedPageHeader) || IsWithin(source, Board) || IsWithin(source, InlineHomepage) || IsWithin(source, LeftBoard) ||
+            IsWithin(source, WidgetLibrary)) return;
         for (var item = source; item is not null && !ReferenceEquals(item, ShellRoot); item = Parent(item))
             if (item is ButtonBase or TextBoxBase) return;
         DragRequested?.Invoke(this, EventArgs.Empty);
@@ -891,6 +907,93 @@ public partial class SymbioShell : UserControl
         if (sender is Button { Tag: string tag } && int.TryParse(tag, out var index))
             NavigationRequested?.Invoke((SymbioDestination)index);
     }
+
+    internal event Action<HomePlayHistory>? RecentRequested;
+
+    private void UpdateHomeLayout()
+    {
+        var edit = Board.IsEditing;
+        WidgetLibrary.Visibility = Visibility.Collapsed;
+        WidgetCanvas.Visibility = WidgetTools.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
+        HeroHost.Visibility = edit ? Visibility.Collapsed : Visibility.Visible;
+        DockLayer.Visibility = edit && !DockDetached ? Visibility.Hidden : Visibility.Visible;
+        LeftWidgetArea.Visibility = edit || LeftBoard.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+        var top = edit ? 0 : DockAtTop ? InsideSheetTop : 8;
+        LeftWidgetArea.Margin = new Thickness(20, top, 0, edit ? 0 : 6);
+        WidgetArea.Margin = new Thickness(0, top, 20, edit ? 0 : HeroHost.Margin.Bottom - 6);
+        HomeLayer.Margin = new Thickness(0, 0, 0, edit ? DetachedDockBand : 0);
+        DrawWidgetSlots();
+    }
+
+    private void DrawWidgetSlots()
+    {
+        if (!Board.IsEditing || WidgetCanvas.ActualWidth <= 0) return;
+        var columns = WidgetCanvas.ActualWidth < 2 * WidgetBoard.TwoColumnWidth ? 2 : 4;
+        var rows = (int)Math.Ceiling(WidgetCanvas.ActualHeight / WidgetBoard.RowHeight);
+        if (WidgetCanvas.ColumnDefinitions.Count == columns && WidgetCanvas.RowDefinitions.Count == rows) return;
+        WidgetCanvas.Children.Clear();
+        WidgetCanvas.ColumnDefinitions.Clear();
+        WidgetCanvas.RowDefinitions.Clear();
+        for (var column = 0; column < columns; column++) WidgetCanvas.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var row = 0; row < rows; row++)
+        {
+            WidgetCanvas.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WidgetBoard.RowHeight) });
+            for (var column = 0; column < columns; column++)
+            {
+                var slot = new Border { Margin = new Thickness(6), Opacity = .32 };
+                slot.SetResourceReference(Border.CornerRadiusProperty, "SyRadiusOverlay");
+                slot.SetResourceReference(Border.BackgroundProperty, "SyCardFill");
+                Grid.SetRow(slot, row);
+                Grid.SetColumn(slot, column);
+                WidgetCanvas.Children.Add(slot);
+            }
+        }
+    }
+
+    private void AddWidget_Click(object sender, RoutedEventArgs e)
+    {
+        if (WidgetLibrary.IsVisible) WidgetLibrary.Visibility = Visibility.Collapsed;
+        else OpenLibrary();
+    }
+
+    private void FinishEditing_Click(object sender, RoutedEventArgs e)
+    {
+        Board.SetEditing(false);
+        if (!ShouldSnap) StaggeredEntrance.Play([HeroHost, LeftWidgetArea, WidgetArea], new Vector(0, 18));
+    }
+
+    private void OpenLibrary()
+    {
+        var entering = !Board.IsEditing;
+        Board.SetEditing(true);
+        WidgetLibrary.Visibility = Visibility.Visible;
+        WidgetSearch.Clear();
+        Board.ShowLibrary(WidgetFilters, LibraryCards, LibraryEmpty, LibraryScroll, WidgetLibrary, HomePlayHistory.Read());
+        if (ShouldSnap) return;
+        if (entering)
+        {
+            StaggeredEntrance.Play([WidgetTools, WidgetCanvas], new Vector(0, -14));
+            StaggeredEntrance.Play([LeftWidgetArea, WidgetArea], new Vector(0, 16));
+        }
+        var lift = new TranslateTransform();
+        WidgetLibrary.RenderTransform = lift;
+        var duration = TimeSpan.FromMilliseconds(310);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        lift.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(54, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        WidgetLibrary.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+    }
+
+    private void WidgetSearch_Changed(object sender, TextChangedEventArgs e)
+    {
+        Board.FilterLibrary(WidgetSearch.Text);
+    }
+
+    private void CloseLibrary_Click(object sender, RoutedEventArgs e) => WidgetLibrary.Visibility = Visibility.Collapsed;
+    private void UndoWidgets_Click(object sender, RoutedEventArgs e) => Board.Undo();
+    private void OrganizeWidgets_Click(object sender, RoutedEventArgs e) => Board.Organize();
+    private void ResetWidgets_Click(object sender, RoutedEventArgs e) => Board.ResetLayout();
 
     private void JavaButton_Click(object sender, RoutedEventArgs e) => EditionRequested?.Invoke(false);
     private void BedrockButton_Click(object sender, RoutedEventArgs e) => EditionRequested?.Invoke(true);

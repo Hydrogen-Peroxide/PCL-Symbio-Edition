@@ -33,6 +33,24 @@ public sealed class AssetImage : Image
     public string? LoadingSource { get => (string?)GetValue(LoadingSourceProperty); set => SetValue(LoadingSourceProperty, value); }
     public bool EnableCache { get => (bool)GetValue(EnableCacheProperty); set => SetValue(EnableCacheProperty, value); }
     public CornerRadius CornerRadius { get => (CornerRadius)GetValue(CornerRadiusProperty); set => SetValue(CornerRadiusProperty, value); }
+    public bool CenterCrop { get; set; }
+
+    protected override Size ArrangeOverride(Size arrangeSize) =>
+        CenterCrop ? arrangeSize : base.ArrangeOverride(arrangeSize);
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        if (!CenterCrop)
+        {
+            base.OnRender(drawingContext);
+            return;
+        }
+        if (Source == null) return;
+        drawingContext.DrawRectangle(new ImageBrush(Source)
+        {
+            Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center
+        }, null, new Rect(RenderSize));
+    }
 
     private static void OnAddressChanged(DependencyObject element, DependencyPropertyChangedEventArgs args) =>
         ((AssetImage)element).Reload();

@@ -105,6 +105,7 @@
                                          Click="BtnExtraMusic_Click" RightClick="BtnExtraMusic_RightClick"
                                          Visibility="Collapsed" CanRightClick="True" UsePlaybackWave="True" />
                 </StackPanel>
+                <controls:MicrosoftVerification x:Name="Verification" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="3"/>
                 <Grid x:Name="DialogLayer" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2"
                       Panel.ZIndex="2" Visibility="Collapsed">
                     <controls:BlurBorder x:Name="PanMsgBackground" Background="#4D000000" Opacity="0" />

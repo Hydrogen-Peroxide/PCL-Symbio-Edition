@@ -47,10 +47,12 @@
 
                             <local:AssetImage
                                 HorizontalAlignment="Stretch"
+                                CenterCrop="True"
+                                Height="116"
                                 CornerRadius="6"
                                 SnapsToDevicePixels="True"
                                 Address="{Binding Image}"
-                                Stretch="UniformToFill"
+                                Stretch="Fill"
                                 ToolTip="{Binding ImageAltText}"
                                 UseLayoutRounding="True" />
 

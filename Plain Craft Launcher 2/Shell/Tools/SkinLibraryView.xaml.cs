@@ -259,10 +259,7 @@ public partial class SkinLibraryView
         {
             selectedFile = null;
             // 账号皮肤没有单独记录，离线档案按已应用皮肤的模型预览，其余按经典模型预览
-            var slim = ModProfile.selectedProfile is { Type: ModLaunch.McLoginType.Legacy } &&
-                       !string.IsNullOrWhiteSpace(ModProfile.selectedProfile.LocalSkin) &&
-                       File.Exists(ModProfile.selectedProfile.LocalSkin) &&
-                       ModProfile.selectedProfile.LocalSkinSlim;
+            var slim = AccountUsesSlimSkin();
             ViewerCurrent.SlimModel = slim;
             UpdateModelSelection(slim);
             ViewerCurrent.SetSkin(GetAccountSkinSource());
@@ -503,7 +500,11 @@ public partial class SkinLibraryView
     }
 
     /// <summary>获取账号当前皮肤的文件路径，未加载时回退到默认皮肤。</summary>
-    private static string GetAccountSkinSource()
+    internal static bool AccountUsesSlimSkin() =>
+        ModProfile.selectedProfile is { Type: ModLaunch.McLoginType.Legacy, LocalSkinSlim: true } profile &&
+        File.Exists(profile.LocalSkin);
+
+    internal static string GetAccountSkinSource()
     {
         var profile = ModProfile.selectedProfile;
         // 离线档案优先显示已启用的本地皮肤，避免预览与实际进游戏后的效果不一致

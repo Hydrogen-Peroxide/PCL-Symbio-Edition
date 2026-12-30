@@ -54,6 +54,30 @@ public class SaveManagerTest
     #region Scan / Load
 
     [TestMethod]
+    public async Task LoadSaveAsync_ReadsWorldCardFieldsWhenPresent()
+    {
+        WriteLevelDat(_tempRoot, data =>
+        {
+            data.Add(new fNbt.NbtLong("DayTime", 24500));
+            data.Add(new fNbt.NbtCompound("Player")
+            {
+                new fNbt.NbtFloat("Health", 19f),
+                new fNbt.NbtInt("foodLevel", 17)
+            });
+        });
+        var save = await _saveManager.LoadSaveAsync(_tempRoot);
+        Assert.AreEqual(24500L, save.DayTime);
+        Assert.AreEqual(19f, save.Health);
+        Assert.AreEqual(17, save.FoodLevel);
+
+        WriteLevelDat(_tempRoot, data => data.Add(new fNbt.NbtString("LevelName", "Empty")));
+        save = await _saveManager.LoadSaveAsync(_tempRoot);
+        Assert.IsNull(save.DayTime);
+        Assert.IsNull(save.Health);
+        Assert.IsNull(save.FoodLevel);
+    }
+
+    [TestMethod]
     public async Task ScanSaveFoldersAsync_EmptyDirectory_ReturnsEmptyList()
     {
         var result = await _saveManager.ScanSaveFoldersAsync(_tempRoot);

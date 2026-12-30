@@ -45,6 +45,10 @@ public sealed record SaveInfo
     /// <summary>累计游戏时间。</summary>
     public TimeSpan PlayTime { get; init; }
 
+    public long? DayTime { get; init; }
+    public float? Health { get; init; }
+    public int? FoodLevel { get; init; }
+
     /// <summary>存档文件夹的绝对路径。</summary>
     public required string FolderPath { get; init; }
 

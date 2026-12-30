@@ -243,7 +243,7 @@ public partial class WorldDetailsView : IRefreshable
         AddSettingRow(Lang.Text("Instance.Saves.Info.GameDifficultyLabel"), panel);
     }
 
-    private static string GameModeName(GameMode mode) => mode switch
+    internal static string GameModeName(GameMode mode) => mode switch
     {
         GameMode.Hardcore => Lang.Text("Instance.Saves.Info.GameMode.Hardcore"),
         GameMode.Creative => Lang.Text("Instance.Saves.Info.GameMode.Creative"),

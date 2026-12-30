@@ -3824,7 +3824,9 @@ public static class ModLaunch
         var jStackPath = Path.Combine(mcLaunchJavaSelected.Installation.JavaFolder, "jstack.exe");
 
         // 初始化等待
-        var watcher = new ModWatcher.Watcher(loader, ModInstanceList.McMcInstanceSelected, windowTitle,
+        var launchedInstance = ModInstanceList.McMcInstanceSelected;
+        var launchedProcess = mcLaunchProcess;
+        var watcher = new ModWatcher.Watcher(loader, launchedInstance, windowTitle,
             File.Exists(jStackPath) ? jStackPath : "", currentLaunchOptions.IsTest);
         mcLaunchWatcher = watcher;
 
@@ -3839,6 +3841,7 @@ public static class ModLaunch
         while (watcher.State == ModWatcher.Watcher.MinecraftState.Loading)
             Thread.Sleep(100);
         if (watcher.State == ModWatcher.Watcher.MinecraftState.Crashed) throw new Exception("$$");
+        if (!currentLaunchOptions.IsTest) HomePlayHistory.Track(launchedProcess, launchedInstance.PathInstance, false);
     }
 
     private static void McLaunchEnd()

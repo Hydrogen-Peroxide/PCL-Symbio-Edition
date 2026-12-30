@@ -66,7 +66,7 @@ public partial class SkinPreviewView : UserControl
         try
         {
             BitmapSource? skin = null;
-            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            if (!string.IsNullOrWhiteSpace(path) && (File.Exists(path) || path.StartsWith(ModBase.pathImage, StringComparison.Ordinal)))
             {
                 var image = new BitmapImage();
                 image.BeginInit();

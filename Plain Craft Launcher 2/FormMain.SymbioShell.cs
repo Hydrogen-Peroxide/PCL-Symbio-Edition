@@ -82,6 +82,39 @@ public partial class FormMain
         _ = BedrockLaunchSession.Current.ImportModpackV2Async(dialog.FileName);
     }
 
+    private void LaunchRecent(HomePlayHistory history)
+    {
+        if (history.Bedrock)
+        {
+            SwitchEdition(true);
+            if (!ModBedrockInstance.GetLocalVersions().Contains(history.Instance))
+            {
+                PageChange(PageType.BedrockInstanceSelect);
+                return;
+            }
+            BedrockLaunchSession.Current.SelectVersion(history.Instance);
+        }
+        else
+        {
+            SwitchEdition(false);
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(history.Instance));
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(ModFolder.mcFolderSelected))
+            {
+                PageChange(PageType.InstanceSelect);
+                return;
+            }
+            var instance = new McInstance(name);
+            if (!string.Equals(instance.PathInstance, history.Instance, StringComparison.OrdinalIgnoreCase) || !instance.Check())
+            {
+                PageChange(PageType.InstanceSelect);
+                return;
+            }
+            ModInstanceList.McMcInstanceSelected = instance;
+            States.Game.SelectedInstance = instance.Name;
+        }
+        LaunchSelectedEdition();
+    }
+
     private void LaunchSelectedEdition()
     {
         if (BedrockMode)
@@ -176,6 +209,13 @@ public partial class FormMain
         ModBedrockAccounts.AvatarChanged += RefreshBedrockAvatar;
         Closed += (_, _) => ModBedrockAccounts.AvatarChanged -= RefreshBedrockAvatar;
 
+        view.ToolRequested += page =>
+        {
+            if (!ToolsNavigation.CanOpen(page)) return;
+            LeaveAccountPage();
+            PageChange(PageType.Tools, page);
+            RefreshShell();
+        };
         view.NavigationRequested += destination =>
         {
             LeaveAccountPage();
@@ -224,6 +264,7 @@ public partial class FormMain
         Loaded += (_, _) => JavaLaunchSession.Initialize();
         LiveGameLogs.SessionsChanged += () => ModBase.RunInUi(() => BtnExtraLog?.ShowRefresh());
         view.StartRequested += (_, _) => LaunchSelectedEdition();
+        view.RecentRequested += LaunchRecent;
         view.CancelRequested += (_, _) =>
         {
             if (!BedrockMode) JavaLaunchSession.Cancel();
@@ -712,20 +753,17 @@ public partial class FormMain
         // The device-code flow waits for the browser; concurrent flows would overwrite each other's account.
         if (Interlocked.Exchange(ref bedrockLoginRunning, 1) == 1)
         {
-            HintService.Hint("基岩版 Xbox 登录正在进行，请先在浏览器中完成验证", HintType.Info);
+            HintService.Hint(Lang.Text("Bedrock.Account.Waiting"), HintType.Info);
             return;
         }
 
         ModBase.RunInNewThread(() =>
         {
+            using var cancellation = new CancellationTokenSource();
             try
             {
-                var result = BLoaderXUserLogin.LoginAsync((code, url) =>
-                {
-                    ModBase.ClipboardSet(code);
-                    ModBase.OpenWebsite(url);
-                    HintService.Hint($"已打开 Xbox 登录页面，验证码：{code}");
-                }).GetAwaiter().GetResult();
+                var result = ModMain.frmMain!.Verification.RunAsync<BLoaderXUserLogin.LoginResult>(
+                    true, cancellation, BLoaderXUserLogin.LoginAsync).GetAwaiter().GetResult();
 
                 // Persist the account: a memory-only session falls back to the system Xbox account after restart.
                 var account = ModBedrockAccounts.SaveLogin(result);
@@ -738,13 +776,17 @@ public partial class FormMain
                 {
                     onSuccess?.Invoke();
                 });
-                HintService.Hint($"基岩版 Xbox 登录成功：{result.Session.XblGamertag}", HintType.Success);
+                HintService.Hint(Lang.Text("Bedrock.Account.Switched", result.Session.XblGamertag), HintType.Success);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                HintService.Hint(Lang.Text("Launch.Account.Auth.Cancelled"), HintType.Info);
             }
             catch (Exception ex)
             {
                 ModBase.Log(ex, "基岩版 Xbox 登录失败", ModBase.LogLevel.Hint,
-                    userSummary: $"基岩版 Xbox 登录失败：{ex.Message}");
-                HintService.Hint($"基岩版 Xbox 登录失败：{ex.Message}", HintType.Error);
+                    userSummary: Lang.Text("Symbio.Account.SwitchFailed", ex.Message));
+                HintService.Hint(Lang.Text("Symbio.Account.SwitchFailed", ex.Message), HintType.Error);
             }
             finally
             {

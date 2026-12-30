@@ -943,7 +943,8 @@ internal sealed class BedrockLaunchSession
                     }
 
                     if (!await BedrockWindowMonitor.WaitAsync(process, ReportWindowWait, EndLaunchProgress,
-                            installPath, beforeRegistration, registeredAppId, installPath)) return;
+                            installPath, beforeRegistration, registeredAppId, installPath,
+                            game => HomePlayHistory.Track(game, version, true))) return;
 
                     // 进程句柄统一在 finally 中回收，隔离还原由后端负责
 
@@ -982,7 +983,8 @@ internal sealed class BedrockLaunchSession
 
                 SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
                 if (!await BedrockWindowMonitor.WaitAsync(null, ReportWindowWait, EndLaunchProgress,
-                        instancePath, beforeActivation, activatedAppId, targetDirectory)) return;
+                        instancePath, beforeActivation, activatedAppId, targetDirectory,
+                        game => HomePlayHistory.Track(game, version, true))) return;
 
                 SetLaunchStage(0.9);
                 EndLaunchProgress(true, Lang.Text("Bedrock.Status.Launched"),
