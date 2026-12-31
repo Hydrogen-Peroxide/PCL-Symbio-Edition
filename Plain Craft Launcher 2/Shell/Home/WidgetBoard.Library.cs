@@ -232,7 +232,8 @@ public sealed partial class WidgetBoard
                 var radius = (CornerRadius)FindResource("SyRadiusControl");
                 return new Grid { Children =
                 {
-                    new AssetImage { Address = image, LoadingSource = null, Stretch = Stretch.Fill, CenterCrop = true, CornerRadius = radius },
+                    new AssetImage { Address = image, LoadingSource = null, Stretch = Stretch.Fill, CenterCrop = true,
+                        CornerRadius = radius, ThumbnailSize = 256 },
                     new Border { Background = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(195, 0, 0, 0), 90),
                         CornerRadius = radius, Child = headline }
                 } };

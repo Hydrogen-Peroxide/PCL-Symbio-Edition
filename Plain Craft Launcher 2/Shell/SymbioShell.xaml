@@ -34,6 +34,7 @@
         </Style>
 
         <Style x:Key="HomeButton" TargetType="Button" BasedOn="{StaticResource SyButton}">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource SyText}" />
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="FontSize" Value="13" />
@@ -47,7 +48,7 @@
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                             <Grid>
                                 <Border x:Name="Light" CornerRadius="{StaticResource SyRadiusControl}" Background="{TemplateBinding Foreground}" Opacity="0" />
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"
                                                   Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
                             </Grid>
                         </Border>
@@ -190,14 +191,8 @@
 
                 <Button x:Name="AccountChip" Grid.Column="2" Style="{StaticResource SyAccountButton}"
                         VerticalAlignment="Center" Margin="0,0,16,0" Click="AccountChip_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <Grid x:Name="AccountFace" Width="24" Height="24" RenderTransformOrigin=".5,.5">
-                            <Grid.RenderTransform>
-                                <TransformGroup>
-                                    <ScaleTransform x:Name="AccountFaceScale" />
-                                    <TranslateTransform x:Name="AccountFaceLift" />
-                                </TransformGroup>
-                            </Grid.RenderTransform>
+                    <StackPanel x:Name="AccountContent" Orientation="Horizontal">
+                        <Grid Width="24" Height="24">
                             <Border Background="{DynamicResource SyControl}" BorderBrush="{DynamicResource SyControlStroke}"
                                     BorderThickness="1" />
                             <svgIcon:SvgIcon x:Name="AccountFallbackIcon" Icon="lucide/user" Width="13" Height="13"
@@ -264,7 +259,11 @@
                     </DockPanel>
                     <Grid x:Name="LeftWidgetArea" Grid.Row="1" Margin="18,8,0,8">
                         <ScrollViewer x:Name="LeftWidgetScroll" Style="{DynamicResource ScrollViewerNoMargin}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <Grid x:Name="LeftBoard" VerticalAlignment="Top" />
+                            <Grid x:Name="LeftBoard" VerticalAlignment="Top">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="LeftWidgetTranslation" />
+                                </Grid.RenderTransform>
+                            </Grid>
                         </ScrollViewer>
                     </Grid>
                     <Grid x:Name="HeroHost" Grid.Row="2" VerticalAlignment="Bottom"
@@ -375,7 +374,11 @@
                     <Grid x:Name="WidgetArea" Grid.Column="1" Grid.Row="1" Grid.RowSpan="2">
                         <ScrollViewer x:Name="WidgetScroll" Style="{DynamicResource ScrollViewerNoMargin}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <local:WidgetBoard x:Name="Board" />
+                                <local:WidgetBoard x:Name="Board">
+                                    <local:WidgetBoard.RenderTransform>
+                                        <TranslateTransform x:Name="WidgetTranslation" />
+                                    </local:WidgetBoard.RenderTransform>
+                                </local:WidgetBoard>
                                 <local:HomepageWidgetsView x:Name="InlineHomepage"
                                     DataContext="{Binding Content.Preview, ElementName=HomepageContentSlot}" />
                             </StackPanel>

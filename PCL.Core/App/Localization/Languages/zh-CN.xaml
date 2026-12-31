@@ -4572,7 +4572,7 @@
 <sys:String x:Key="Widgets.Scale2">大</sys:String>
 <sys:String x:Key="Widgets.Desc.Greeting">账号与日期</sys:String>
 <sys:String x:Key="Widgets.Desc.Clock">指针与数字时钟</sys:String>
-<sys:String x:Key="Widgets.Desc.Calendar">近 14 周游玩记录</sys:String>
+<sys:String x:Key="Widgets.Desc.Calendar">按卡片宽度显示最近 14 至 52 周的游玩记录</sys:String>
 <sys:String x:Key="Widgets.Desc.Statistics">今日与累计时长</sys:String>
 <sys:String x:Key="Widgets.Desc.Recent">继续上次的游戏</sys:String>
 <sys:String x:Key="Widgets.Desc.Server">在线人数与延迟</sys:String>
@@ -4614,6 +4614,7 @@
 <sys:String x:Key="Widgets.Times">今日 {0} 分钟&#10;累计 {1} 分钟</sys:String>
 <sys:String x:Key="Widgets.Empty">暂无游玩记录</sys:String>
 <sys:String x:Key="Widgets.Address">Java 服务器地址</sys:String>
+<sys:String x:Key="Widgets.ServerUnavailable">无法连接</sys:String>
 <sys:String x:Key="Widgets.Configure">在「编辑首页」中设置服务器地址</sys:String>
 <sys:String x:Key="Widgets.Loading">正在加载新闻…</sys:String>
 <sys:String x:Key="Widgets.Retry">点击重试</sys:String>

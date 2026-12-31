@@ -23,6 +23,10 @@ public class SaveManager
 {
     private readonly SaveParserFactory _parserFactory;
     private readonly IReadOnlyList<ISaveEditor> _editors;
+    // 仅供周期性扫描复用，单次读取和编辑始终访问磁盘。
+    public bool CacheUnchangedSaves { get; init; }
+    private readonly record struct SaveStamp(string Path, long Length, DateTime Modified);
+    private Dictionary<SaveStamp, SaveInfo>? previousScan;
 
     /// <summary>
     /// 创建新的存档管理器。
@@ -47,19 +51,34 @@ public class SaveManager
         string savesPath, CancellationToken ct = default)
     {
         if (!Directory.Exists(savesPath))
+        {
+            previousScan = null;
             return [];
+        }
 
         var folderPaths = Directory.GetDirectories(savesPath);
         var results = new List<SaveInfo>(folderPaths.Length);
+        var previous = previousScan;
+        var next = CacheUnchangedSaves ? new Dictionary<SaveStamp, SaveInfo>() : null;
 
         foreach (var folder in folderPaths)
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                var info = await LoadSaveAsync(folder, ct).ConfigureAwait(false);
-                if (info is not null)
-                    results.Add(info);
+                var path = ResolveLevelDatPath(folder);
+                if (path == null) continue;
+                if (next == null)
+                {
+                    results.Add(await LoadFromPathAsync(folder, path, ct).ConfigureAwait(false));
+                    continue;
+                }
+                var file = new FileInfo(path);
+                var stamp = new SaveStamp(path, file.Length, file.LastWriteTimeUtc);
+                if (previous == null || !previous.TryGetValue(stamp, out var info))
+                    info = await LoadFromPathAsync(folder, path, ct).ConfigureAwait(false);
+                next[stamp] = info;
+                results.Add(info);
             }
             catch (SaveNotFoundException)
             {
@@ -75,6 +94,8 @@ public class SaveManager
             }
         }
 
+        ct.ThrowIfCancellationRequested();
+        previousScan = next;
         return results.OrderByDescending(s => s.LastPlayedUtc).ToList();
     }
 

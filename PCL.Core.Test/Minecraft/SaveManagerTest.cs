@@ -78,6 +78,26 @@ public class SaveManagerTest
     }
 
     [TestMethod]
+    public async Task CachedScan_ReusesOnlyUnchangedWorldsAndTracksBackupAndDeletion()
+    {
+        var manager = new SaveManager { CacheUnchangedSaves = true };
+        var folder = Directory.CreateDirectory(Path.Combine(_tempRoot, "world")).FullName;
+        var path = Path.Combine(folder, "level.dat");
+        WriteLevelDat(folder, data => data.Add(new fNbt.NbtString("LevelName", "One")));
+        var first = (await manager.ScanSaveFoldersAsync(_tempRoot))[0];
+        Assert.AreSame(first, (await manager.ScanSaveFoldersAsync(_tempRoot))[0]);
+        Assert.AreNotSame(first, await manager.LoadSaveAsync(folder));
+        WriteLevelDat(folder, data => data.Add(new fNbt.NbtString("LevelName", "Two")));
+        File.SetLastWriteTimeUtc(path, first.ModifiedAt.AddMinutes(1));
+        var updated = (await manager.ScanSaveFoldersAsync(_tempRoot))[0];
+        Assert.AreEqual("Two", updated.LevelName);
+        File.Move(path, path + "_old");
+        Assert.AreNotSame(updated, (await manager.ScanSaveFoldersAsync(_tempRoot))[0]);
+        File.Delete(path + "_old");
+        Assert.AreEqual(0, (await manager.ScanSaveFoldersAsync(_tempRoot)).Count);
+    }
+
+    [TestMethod]
     public async Task ScanSaveFoldersAsync_EmptyDirectory_ReturnsEmptyList()
     {
         var result = await _saveManager.ScanSaveFoldersAsync(_tempRoot);

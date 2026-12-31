@@ -2,6 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.IO;
+using System.IO.Compression;
+using System.Windows.Media.Imaging;
 
 namespace PCL;
 
@@ -15,6 +18,47 @@ internal static class Program
         FinishedLoaderBoundAfterEntranceShowsContent();
         FastLoadCompletesEntrance();
         LoadFinishesDuringExit();
+        DrawWorldMetersAfterBackgroundDecode(false);
+        DrawWorldMetersAfterBackgroundDecode(true);
+    }
+
+    private static void DrawWorldMetersAfterBackgroundDecode(bool legacy)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = File.Create(path))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+            {
+                string[] names = legacy ? ["icons"] :
+                    ["sprites/hud/heart/container", "sprites/hud/heart/half", "sprites/hud/heart/full",
+                     "sprites/hud/food_empty", "sprites/hud/food_half", "sprites/hud/food_full"];
+                var size = legacy ? 256 : 9;
+                var pixels = Enumerable.Repeat((byte)255, size * size * 4).ToArray();
+                var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+                using var png = new MemoryStream();
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                encoder.Save(png);
+                foreach (var name in names)
+                {
+                    using var stream = zip.CreateEntry($"assets/minecraft/textures/gui/{name}.png").Open();
+                    png.WriteTo(stream);
+                }
+            }
+            var hud = Task.Run(() => WidgetBoard.ReadHudJar(path, false)).GetAwaiter().GetResult()
+                ?? throw new InvalidOperationException("Failed to load test HUD");
+            File.Delete(path);
+            foreach (var health in new[] { true, false })
+            {
+                var artwork = WidgetBoard.DrawMeter(17, health, health ? hud.Hearts : hud.Food);
+                Require(artwork.IsFrozen && artwork.Children.Count == 19, "Expected ten slots, eight full and one half");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static void FirstOpenWithoutLoaderShowsContent()

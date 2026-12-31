@@ -26,6 +26,8 @@ public sealed partial class WidgetBoard : Grid
     private readonly List<Tile> tiles = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<Action> refresh = [];
+    private Action? refreshGreeting;
+    private Window? host;
     private SymbioShellState state = new();
     private bool editing;
     private bool initialized;
@@ -49,6 +51,8 @@ public sealed partial class WidgetBoard : Grid
     {
         Loaded += (_, _) =>
         {
+            host = Window.GetWindow(this);
+            if (host != null) host.StateChanged += WindowStateChanged;
             if (!initialized)
             {
                 initialized = true;
@@ -73,7 +77,12 @@ public sealed partial class WidgetBoard : Grid
             }
             UpdateTimer();
         };
-        Unloaded += (_, _) => timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            if (host != null) host.StateChanged -= WindowStateChanged;
+            host = null;
+            StopRefreshing();
+        };
         IsVisibleChanged += (_, _) => UpdateTimer();
         timer.Tick += (_, _) => RefreshValues();
         SizeChanged += ColumnSizeChanged;
@@ -87,15 +96,34 @@ public sealed partial class WidgetBoard : Grid
 
     internal void UpdateState(SymbioShellState value)
     {
+        var wasRunning = timer.IsEnabled;
+        var greetingChanged = state.IsBedrock != value.IsBedrock ||
+            state.AccountIdentity != value.AccountIdentity || state.AccountName != value.AccountName ||
+            !ReferenceEquals(state.AccountAvatar, value.AccountAvatar);
         state = value;
         UpdateTimer();
+        if (!wasRunning || !timer.IsEnabled) return;
+        if (greetingChanged) refreshGreeting?.Invoke();
+        if (showWorld != null && RefreshWorld())
+            showWorld();
+    }
+
+    private void WindowStateChanged(object? sender, EventArgs e) => UpdateTimer();
+
+    private void StopRefreshing()
+    {
+        timer.Stop();
+        if (worldRequest == null) return;
+        worldRequest.Cancel();
+        worldRequest = null;
+        nextWorldRefresh = DateTime.MinValue;
     }
 
     private void UpdateTimer()
     {
-        if (!IsLoaded || !IsVisible || !state.IsHome || refresh.Count == 0)
+        if (!IsLoaded || !IsVisible || !state.IsHome || host?.WindowState == WindowState.Minimized || refresh.Count == 0)
         {
-            timer.Stop();
+            StopRefreshing();
             return;
         }
         if (timer.IsEnabled) return;
@@ -204,11 +232,19 @@ public sealed partial class WidgetBoard : Grid
     {
         timer.Stop();
         refresh.Clear();
-        if (worldRequest != null)
+        refreshGreeting = null;
+        showWorld = null;
+        var world = tiles.FirstOrDefault(tile => tile.Kind == Kind.World);
+        if (world == null || showMeters != (world.Size == 2))
         {
-            worldRequest.Cancel();
-            worldRequest = null;
+            StopRefreshing();
+            showMeters = world?.Size == 2;
             nextWorldRefresh = DateTime.MinValue;
+            if (world == null)
+            {
+                currentWorld = null;
+                worldScanner = null;
+            }
         }
         Children.Clear();
         leftBoard.Children.Clear();

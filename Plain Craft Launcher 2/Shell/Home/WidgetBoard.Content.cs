@@ -15,7 +15,7 @@ public sealed partial class WidgetBoard
 {
     private NewsViewModel? news;
     private ServerStatusView? server;
-    private Viewbox? serverBox;
+    private Border? serverBox;
     private string? queriedAddress;
     private DateTime nextQuery;
     private Task? query;
@@ -45,26 +45,42 @@ public sealed partial class WidgetBoard
                 } };
             case Kind.Statistics:
                 var stats = Label("");
+                HomePlayHistory? displayed = null;
+                var lastDay = DateTime.MinValue;
                 refresh.Add(() =>
                 {
                     var history = HomePlayHistory.Read();
-                    var today = history.Day == DateTime.Today ? history.TodaySeconds : 0;
+                    var day = DateTime.Today;
+                    if (ReferenceEquals(displayed, history) && day == lastDay) return;
+                    displayed = history;
+                    lastDay = day;
+                    var today = history.Day == day ? history.TodaySeconds : 0;
                     stats.Text = Lang.Text("Widgets.Times", today / 60, history.TotalSeconds / 60);
                 });
                 return stats;
             case Kind.Recent:
                 var recent = Label("");
                 var history = new HomePlayHistory();
-                var launch = ActionButton(recent, () => Play?.Invoke(history));
-                launch.SetResourceReference(StyleProperty, "HomePrimary");
-                recent.SetResourceReference(TextBlock.ForegroundProperty, "SyPrimaryButtonText");
+                recent.FontWeight = FontWeights.SemiBold;
+                var playIcon = new SvgIcon { Icon = "lucide/play", Width = 15, Height = 15,
+                    Margin = new Thickness(10, 0, 0, 0) };
+                playIcon.SetResourceReference(SvgIcon.IconBrushProperty, "SyAccentText");
+                var row = new DockPanel { Children = { playIcon, recent } };
+                DockPanel.SetDock(playIcon, Dock.Right);
+                var launch = ActionButton(row, () => Play?.Invoke(history));
+                launch.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                launch.MinHeight = 42;
+                launch.Margin = new Thickness(0);
                 refresh.Add(() =>
                 {
-                    history = HomePlayHistory.Read();
-                    var available = !string.IsNullOrEmpty(history.Instance);
-                    recent.Text = (available ? "▶  " : "") + RecentName(history);
-                    launch.ToolTip = recent.Text;
+                    var current = HomePlayHistory.Read();
+                    var available = !string.IsNullOrEmpty(current.Instance);
                     launch.IsEnabled = available && !state.IsLaunching && !editing;
+                    if (ReferenceEquals(history, current)) return;
+                    history = current;
+                    recent.Text = RecentName(history);
+                    playIcon.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+                    launch.ToolTip = recent.Text;
                 });
                 return launch;
             case Kind.Monitor:
@@ -177,6 +193,7 @@ public sealed partial class WidgetBoard
         if (queriedAddress != tile.Address)
         {
             server = new ServerStatusView();
+            server.UseWidgetLayout(tile.Address);
             queriedAddress = tile.Address;
             query = null;
             nextQuery = DateTime.MinValue;
@@ -189,8 +206,8 @@ public sealed partial class WidgetBoard
             nextQuery = DateTime.UtcNow.AddMinutes(1);
             query = view.UpdateServerInfoAsync(tile.Address);
         });
-        view.Width = 450;
-        serverBox = new Viewbox { Child = view, StretchDirection = StretchDirection.DownOnly, ToolTip = tile.Address };
+        serverBox = new Border { Child = view, ToolTip = tile.Address };
+        serverBox.SizeChanged += (_, e) => view.SetWidgetSize(e.NewSize);
         return serverBox;
     }
 

@@ -52,16 +52,43 @@ public static class ModBedrockAddons
 
     /// <summary>返回当前实例实际读取游戏数据的 com.mojang 目录。</summary>
     public static string DataDirectory
+        => GetDataDirectory(SelectedDataVersion());
+
+    internal static string WorldDataDirectory
+        => GetDataDirectory(SelectedDataVersion(), forWorlds: true);
+
+    internal static IEnumerable<string> FindWorldFolders()
     {
-        get
+        var versionId = SelectedDataVersion();
+        var preferred = GetDataDirectory(versionId, forWorlds: true);
+        IEnumerable<string> roots = [preferred];
+        if (!string.IsNullOrWhiteSpace(versionId))
         {
-            var versionId = Config.Launch.BedrockSelectedVersion;
-            if (string.IsNullOrWhiteSpace(versionId)) versionId = ModBedrockInstance.SelectedVersionId;
-            return GetDataDirectory(versionId);
+            var instance = ModBedrockInstance.GetInstanceFolder(ModBedrockInstance.VersionsDirectory, versionId);
+            if (ModBedrockGdk.IsGdkBuild(instance))
+            {
+                var profileRoot = Config.Launch.BedrockVersionIsolation
+                    ? ModBedrockIsolation.GetIsolationRoot(versionId)
+                    : ModBedrockIsolation.GetSharedRoot(instance);
+                roots = roots.Concat(UserProfileCandidates(profileRoot));
+            }
         }
+        else
+        {
+            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            roots = roots.Concat(UserProfileCandidates(Path.Combine(roaming, "Minecraft Bedrock")));
+        }
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(root => WorldSaveFolders.Scan(Path.Combine(root, "minecraftWorlds")));
     }
 
-    internal static string GetDataDirectory(string? versionId)
+    private static string? SelectedDataVersion()
+    {
+        var versionId = Config.Launch.BedrockSelectedVersion;
+        return string.IsNullOrWhiteSpace(versionId) ? ModBedrockInstance.SelectedVersionId : versionId;
+    }
+
+    internal static string GetDataDirectory(string? versionId, bool forWorlds = false)
     {
         if (!string.IsNullOrWhiteSpace(versionId))
         {
@@ -69,22 +96,30 @@ public static class ModBedrockAddons
                 versionId);
             if (Directory.Exists(instanceDirectory))
             {
-                var local = FindBestMojangRoot([
+                string[] localCandidates = [
                     Path.Combine(instanceDirectory, "games", "com.mojang"),
                     Path.Combine(instanceDirectory, "data", "games", "com.mojang"),
+                    Path.Combine(instanceDirectory, "data", "com.mojang"),
                     Path.Combine(instanceDirectory, "com.mojang"),
                     instanceDirectory
-                ]);
+                ];
+                var local = forWorlds ? FindWorldRoot(localCandidates.Append(Path.Combine(instanceDirectory, "data"))) :
+                    FindBestMojangRoot(localCandidates);
                 if (local is not null) return local;
 
                 if (ModBedrockGdk.IsGdkBuild(instanceDirectory))
                 {
                     if (Config.Launch.BedrockVersionIsolation)
-                        return Path.Combine(ModBedrockIsolation.GetIsolationRoot(versionId), "games", "com.mojang");
+                    {
+                        var isolated = ModBedrockIsolation.GetIsolationRoot(versionId);
+                        return (forWorlds ? FindWorldRoot(UserProfileCandidates(isolated, ModBedrockAccounts.ActiveXuid)) : null)
+                            ?? Path.Combine(isolated, "games", "com.mojang");
+                    }
 
                     var shared = ModBedrockIsolation.GetSharedRoot(instanceDirectory);
                     var sharedMojang = Path.Combine(shared, "games", "com.mojang");
-                    var profile = FindBestMojangRoot(UserProfileCandidates(shared));
+                    var profile = forWorlds ? FindWorldRoot(UserProfileCandidates(shared, ModBedrockAccounts.ActiveXuid)) :
+                        FindBestMojangRoot(UserProfileCandidates(shared));
                     return profile ?? sharedMojang;
                 }
             }
@@ -101,9 +136,10 @@ public static class ModBedrockAddons
         }
 
         foreach (var profile in new[] { "Minecraft Bedrock", "Minecraft Bedrock Preview" })
-            candidates.AddRange(UserProfileCandidates(Path.Combine(roaming, profile)));
+            candidates.AddRange(UserProfileCandidates(Path.Combine(roaming, profile),
+                forWorlds ? ModBedrockAccounts.ActiveXuid : null));
 
-        return FindBestMojangRoot(candidates) ?? candidates[0];
+        return (forWorlds ? FindWorldRoot(candidates) : null) ?? FindBestMojangRoot(candidates) ?? candidates[0];
     }
 
     public static IReadOnlyList<BedrockAddonEntry> Scan() => Scan(DataDirectory);
@@ -451,8 +487,11 @@ public static class ModBedrockAddons
         return result;
     }
 
-    private static IEnumerable<string> UserProfileCandidates(string root)
+    internal static IEnumerable<string> UserProfileCandidates(string root, string? preferredXuid = null)
     {
+        if (ulong.TryParse(preferredXuid, out var xuid))
+            yield return Path.Combine(root, "Users", xuid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "games", "com.mojang");
         yield return Path.Combine(root, "games", "com.mojang");
         yield return Path.Combine(root, "Users", "Shared", "games", "com.mojang");
 
@@ -473,6 +512,11 @@ public static class ModBedrockAddons
         foreach (var user in userDirectories)
             yield return Path.Combine(user, "games", "com.mojang");
     }
+
+    // 判断实际世界文件，避免空存档目录和只有资源包的 Shared 目录截断查找。
+    internal static string? FindWorldRoot(IEnumerable<string> candidates) =>
+        candidates.Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(candidate =>
+            WorldSaveFolders.Scan(Path.Combine(candidate, "minecraftWorlds")).Count > 0);
 
     private static string? FindBestMojangRoot(IEnumerable<string> candidates)
     {

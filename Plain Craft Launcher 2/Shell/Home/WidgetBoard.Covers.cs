@@ -1,10 +1,8 @@
 using System.IO;
-using System.IO.Compression;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using PCL.Core.App;
 using PCL.Core.App.Localization;
 using PCL.Core.Minecraft.Saves;
@@ -21,6 +19,11 @@ public sealed partial class WidgetBoard
     private WorldCover? currentWorld;
     private string? worldKey;
     private DateTime nextWorldRefresh;
+    private SaveManager? worldScanner;
+    private bool showMeters;
+    private Action? showWorld;
+    private (string? Key, WorldCover? World) javaWorldCache;
+    private (string? Key, WorldCover? World) bedrockWorldCache;
 
     private static TextBlock CoverText(double size, bool bold = false)
     {
@@ -40,7 +43,8 @@ public sealed partial class WidgetBoard
             var radius = Math.Max(0, ((CornerRadius)root.FindResource("SyRadiusOverlay")).TopLeft - 1);
             root.Clip = new RectangleGeometry(new Rect(root.RenderSize), radius, radius);
         };
-        var image = new AssetImage { Stretch = Stretch.UniformToFill, LoadingSource = null, FallbackSource = null };
+        var image = new AssetImage { Stretch = Stretch.UniformToFill, LoadingSource = null, FallbackSource = null,
+            ThumbnailSize = 768 };
         root.Children.Add(image);
         var shade = new LinearGradientBrush { StartPoint = new Point(.5, 0), EndPoint = new Point(.5, 1) };
         shade.GradientStops.Add(new GradientStop(Color.FromArgb(editing ? (byte)155 : (byte)30, 7, 10, 21), 0));
@@ -100,8 +104,8 @@ public sealed partial class WidgetBoard
                 if (new Rect(root.RenderSize).Contains(e.GetPosition(root))) PlayWorld();
             };
             title.Text = Lang.Text("Widgets.WorldLoading");
-            refresh.Add(RefreshWorld);
-            refresh.Add(() =>
+            refresh.Add(() => RefreshWorld());
+            showWorld = () =>
             {
                 root.Focusable = CanPlay();
                 root.Cursor = root.Focusable ? Cursors.Hand : null;
@@ -139,7 +143,8 @@ public sealed partial class WidgetBoard
                 date.Text = Lang.Text(shown.Info == null || shown.Info.LastPlayedUtc <= DateTime.UnixEpoch ?
                     "Widgets.WorldSaved" : "Widgets.WorldPlayed",
                     Lang.Date(shown.Date, "yyyy-MM-dd"));
-            });
+            };
+            refresh.Add(showWorld);
         }
         return root;
     }
@@ -203,19 +208,25 @@ public sealed partial class WidgetBoard
         });
     }
 
-    private void RefreshWorld()
+    private bool RefreshWorld()
     {
         var bedrock = state.IsBedrock;
         var instance = bedrock ? null : ModInstanceList.McMcInstanceSelected;
-        var key = bedrock ? "bedrock:" + Config.Launch.BedrockSelectedVersion + "|" + ModBedrockInstance.SelectedVersionId :
+        var key = bedrock ? $"bedrock:{Config.Launch.BedrockSelectedVersion}|{ModBedrockInstance.SelectedVersionId}|{state.AccountIdentity}" :
             instance?.PathInstance;
-        if (worldKey == key && (worldRequest != null || DateTime.UtcNow < nextWorldRefresh)) return;
-        if (worldKey != key) currentWorld = null;
+        if (worldKey == key && (worldRequest != null || DateTime.UtcNow < nextWorldRefresh)) return false;
+        if (worldKey != key)
+        {
+            var cached = bedrock ? bedrockWorldCache : javaWorldCache;
+            currentWorld = cached.Key == key ? cached.World : null;
+            worldScanner = null;
+        }
         worldKey = key;
         nextWorldRefresh = DateTime.UtcNow.AddMinutes(1);
         worldRequest?.Cancel();
         worldRequest = new CancellationTokenSource();
         _ = LoadWorldAsync(instance, bedrock, worldRequest);
+        return true;
     }
 
     private async Task LoadWorldAsync(McInstance? instance, bool bedrock, CancellationTokenSource request)
@@ -223,21 +234,26 @@ public sealed partial class WidgetBoard
         try
         {
             var token = request.Token;
+            var scanner = bedrock ? null : worldScanner ??= new SaveManager { CacheUnchangedSaves = true };
+            var previous = currentWorld;
+            var meters = showMeters;
             var world = await Task.Run(async () =>
             {
                 if (!bedrock && instance == null) return null;
-                var path = bedrock ? Path.Combine(ModBedrockAddons.DataDirectory, "minecraftWorlds") :
-                    Path.Combine(instance!.PathIndie, "saves");
                 if (bedrock)
                 {
-                    var folder = WorldSaveFolders.Scan(path).MaxBy(dir => File.GetLastWriteTimeUtc(Path.Combine(dir, "level.dat")));
+                    var folder = ModBedrockAddons.FindWorldFolders()
+                        .MaxBy(dir => File.GetLastWriteTimeUtc(Path.Combine(dir, "level.dat")));
                     if (folder == null) return null;
                     return new WorldCover(BedrockWorldsView.ReadWorldName(folder) ?? Path.GetFileName(folder),
                         Path.Combine(folder, "world_icon.jpeg"), File.GetLastWriteTime(Path.Combine(folder, "level.dat")), null);
                 }
-                var saves = await new SaveManager().ScanSaveFoldersAsync(path, token);
+                var saves = await scanner!.ScanSaveFoldersAsync(Path.Combine(instance!.PathIndie, "saves"), token);
                 var latest = saves.FirstOrDefault();
                 if (latest == null) return null;
+                var needsHud = meters && (latest.Health != null || latest.FoodLevel != null);
+                if (ReferenceEquals(previous?.Info, latest) && (!needsHud || previous.Textures != null))
+                    return previous;
                 var played = latest.LastPlayedUtc > DateTime.UnixEpoch ? latest.LastPlayedUtc : latest.ModifiedAt;
                 var quickPlay = false;
                 try
@@ -249,9 +265,15 @@ public sealed partial class WidgetBoard
                     ModBase.Log(ex, "[Widgets] 检查存档快捷启动失败", ModBase.LogLevel.Debug);
                 }
                 return new WorldCover(latest.LevelName, Path.Combine(latest.FolderPath, "icon.png"),
-                    played.ToLocalTime(), latest, ReadHud(instance!, latest.IsHardcore), quickPlay);
+                    played.ToLocalTime(), latest, needsHud ? ReadHud(instance!, latest.IsHardcore) : null, quickPlay);
             }, token);
-            if (!token.IsCancellationRequested) currentWorld = world;
+            if (!token.IsCancellationRequested && worldRequest == request)
+            {
+                if (Equals(currentWorld, world)) world = currentWorld;
+                currentWorld = world;
+                if (bedrock) bedrockWorldCache = (worldKey, world);
+                else javaWorldCache = (worldKey, world);
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
@@ -260,13 +282,14 @@ public sealed partial class WidgetBoard
         }
         finally
         {
-            if (worldRequest == request) worldRequest = null;
+            if (worldRequest == request)
+            {
+                worldRequest = null;
+                showWorld?.Invoke();
+            }
             request.Dispose();
         }
     }
-
-    private sealed record Icons(BitmapSource Empty, BitmapSource Half, BitmapSource Full);
-    private sealed record Hud(Icons Hearts, Icons Food);
 
     private static Hud? ReadHud(McInstance instance, bool hardcore)
     {
@@ -289,46 +312,6 @@ public sealed partial class WidgetBoard
         return null;
     }
 
-    private static Hud? ReadHudJar(string path, bool hardcore)
-    {
-        using var jar = ZipFile.OpenRead(path);
-        const string gui = "assets/minecraft/textures/gui/";
-        const string hud = gui + "sprites/hud/";
-        BitmapSource? Read(string name)
-        {
-            var entry = jar.GetEntry(name + ".png");
-            if (entry == null || entry.Length > 1024 * 1024) return null;
-            using var stream = entry.Open();
-            // ZIP 解压流不支持定位，直接交给 WPF 会触发异步下载解码器。
-            using var buffer = new MemoryStream((int)entry.Length);
-            stream.CopyTo(buffer);
-            buffer.Position = 0;
-            var frame = BitmapFrame.Create(buffer, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
-            frame.Freeze();
-            return frame;
-        }
-
-        var heart = hardcore ? "heart/hardcore_" : "heart/";
-        if (Read(hud + (hardcore ? "heart/container_hardcore" : "heart/container")) is { } container &&
-            Read(hud + heart + "half") is { } half && Read(hud + heart + "full") is { } full &&
-            Read(hud + "food_empty") is { } emptyFood && Read(hud + "food_half") is { } halfFood &&
-            Read(hud + "food_full") is { } fullFood)
-            return new Hud(new Icons(container, half, full), new Icons(emptyFood, halfFood, fullFood));
-
-        // 旧客户端把 HUD 存在同一张图集里，按原始 256 像素坐标换算。
-        var atlas = Read(gui + "icons") ?? Read("gui/icons");
-        if (atlas == null || atlas.PixelWidth < 256 || atlas.PixelHeight < 256) return null;
-        var scale = atlas.PixelWidth / 256;
-        BitmapSource Sprite(int x, int y)
-        {
-            var sprite = new CroppedBitmap(atlas, new Int32Rect(x * scale, y * scale, 9 * scale, 9 * scale));
-            sprite.Freeze();
-            return sprite;
-        }
-        Icons Row(int y) => new(Sprite(16, y), Sprite(61, y), Sprite(52, y));
-        return new Hud(Row(hardcore ? 45 : 0), Row(27));
-    }
-
     private static FrameworkElement Meter(float value, bool health, Icons? icons)
     {
         var description = Lang.Text(health ? "Widgets.Health" : "Widgets.Food", value);
@@ -339,19 +322,7 @@ public sealed partial class WidgetBoard
             return label;
         }
 
-        var points = (int)Math.Ceiling(Math.Clamp(value, 0, 20));
-        var artwork = new DrawingGroup();
-        using (var dc = artwork.Open())
-        {
-            for (var i = 0; i < 10; i++)
-            {
-                var bounds = new Rect((health ? i : 9 - i) * 8, 0, 9, 9);
-                dc.DrawImage(icons.Empty, bounds);
-                if (points > i * 2)
-                    dc.DrawImage(points == i * 2 + 1 ? icons.Half : icons.Full, bounds);
-            }
-        }
-        artwork.Freeze();
+        var artwork = DrawMeter(value, health, icons);
         var image = new Image { Source = new DrawingImage(artwork), Width = 162, Height = 18,
             HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0),
             SnapsToDevicePixels = true, ToolTip = description };

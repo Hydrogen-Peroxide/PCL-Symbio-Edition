@@ -16,7 +16,7 @@
                Foreground="{DynamicResource SyTextOnAccent}" />
     <controls:MotdRenderer Grid.Column="1" x:Name="MotdRenderer" Margin="0,20,3,1"
                            IsHitTestVisible="False" Width="300" Height="Auto" VerticalAlignment="Center" />
-    <StackPanel Grid.Column="2" Margin="6" HorizontalAlignment="Right">
+    <StackPanel x:Name="ServerMetrics" Grid.Column="2" Margin="6" HorizontalAlignment="Right">
         <TextBlock x:Name="LabServerPlayer" HorizontalAlignment="Right" TextAlignment="Right"
                    FontSize="12" Foreground="{DynamicResource SyTextOnAccent}" />
         <TextBlock x:Name="LabServerLatency" HorizontalAlignment="Right" TextAlignment="Right"

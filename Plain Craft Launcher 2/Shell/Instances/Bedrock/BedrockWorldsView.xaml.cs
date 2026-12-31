@@ -37,7 +37,7 @@ public partial class BedrockWorldsView : IRefreshable
         var worlds = new List<string>();
         try
         {
-            if (path.Length > 0 && Directory.Exists(path)) worlds.AddRange(Directory.GetDirectories(path));
+            worlds.AddRange(ModBedrockAddons.FindWorldFolders());
         }
         catch (Exception ex)
         {
@@ -81,7 +81,7 @@ public partial class BedrockWorldsView : IRefreshable
             item.Buttons = new[] { backup };
         }
 
-        var currentRoot = CurrentDirectory;
+        var currentRoot = ModBedrockAddons.DataDirectory;
         if (currentRoot.Length == 0) return;
         foreach (var snapshot in ModBedrockWorldSnapshots.List(currentRoot))
         {
@@ -114,7 +114,7 @@ public partial class BedrockWorldsView : IRefreshable
     {
         try
         {
-            var root = CurrentDirectory;
+            var root = ModBedrockAddons.DataDirectory;
             if (string.IsNullOrWhiteSpace(root)) return;
             ModBedrockWorldSnapshots.Backup(path, root, name);
             HintService.Hint(Lang.Text("Bedrock.World.BackupSuccess", name), HintType.Success);
@@ -128,7 +128,7 @@ public partial class BedrockWorldsView : IRefreshable
 
     private void RestoreBackup()
     {
-        var root = CurrentDirectory;
+        var root = ModBedrockAddons.DataDirectory;
         if (string.IsNullOrWhiteSpace(root)) return;
         var backups = ModBedrockWorldSnapshots.List(root);
         if (backups.Count == 0)
@@ -171,7 +171,7 @@ public partial class BedrockWorldsView : IRefreshable
                 Lang.Text("Common.Action.Cancel"), isWarn: true) != 1) return;
         try
         {
-            ModBedrockWorldSnapshots.Restore(snapshot, SavesDirectory, CurrentDirectory);
+            ModBedrockWorldSnapshots.Restore(snapshot, SavesDirectory, ModBedrockAddons.DataDirectory);
             HintService.Hint(Lang.Text("Bedrock.World.Restored", snapshot.Name), HintType.Success);
             RefreshData();
         }
@@ -186,7 +186,7 @@ public partial class BedrockWorldsView : IRefreshable
         ? $"{bytes / 1024d:0.#} KB"
         : $"{bytes / (1024d * 1024):0.#} MB";
 
-    private static string CurrentDirectory => ModBedrockAddons.DataDirectory;
+    private static string CurrentDirectory => ModBedrockAddons.WorldDataDirectory;
 
     internal static string? ReadWorldName(string folder)
     {

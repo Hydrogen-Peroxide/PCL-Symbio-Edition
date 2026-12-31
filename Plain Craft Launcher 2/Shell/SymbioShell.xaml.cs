@@ -52,7 +52,8 @@ public partial class SymbioShell : UserControl
     private int _guideIndex;
     private bool _guideOpen;
     private bool _guideAnimating;
-    private double _accountFlipFrom = 1;
+    private double _accountFadeFrom = 1;
+    private SymbioShellState? _shownAccount;
     private ImageSource? _fallbackInstanceIcon;
 
     private readonly record struct GuideStep(string TitleKey, string BodyKey, Func<FrameworkElement?> Target);
@@ -107,7 +108,7 @@ public partial class SymbioShell : UserControl
         GlassSurface.PinBackdrop(HeroHost, HeroHost.RenderTransform);
         _sheetMotion = new SpringMotion(this, 0, ApplySheet, EntranceSpring);
         _heroMotion = new SpringMotion(this, 0, ApplyHeroContent, EntranceSpring);
-        _accountFlip = new SpringMotion(AccountFace, 1, ApplyAccountFace, new SpringParameters(.36, 1, .001, .01));
+        _accountFlip = new SpringMotion(AccountContent, 1, ApplyAccountFace, new SpringParameters(.36, 1, .001, .01));
         _editionMotion = new LeafSelectionMotion(EditionPill);
         _indicatorMotion = new LeafSelectionMotion(DockIndicator);
         _labelXMotion = new SpringMotion(this, 0, value => DockLabelTranslation.X = value, TooltipSpring);
@@ -588,26 +589,18 @@ public partial class SymbioShell : UserControl
             EditionBadgeText.Text = state.IsBedrock ? "基岩版" : "Java 版";
         }
 
-        if (initial || previous.AccountName != state.AccountName || previous.AccountDetail != state.AccountDetail)
-        {
-            var accountName = string.IsNullOrWhiteSpace(state.AccountName) ? "未登录" : state.AccountName;
-            AccountNameText.Text = accountName;
-            AccountDetailText.Text = state.AccountDetail;
-            AccountDetailText.Visibility = string.IsNullOrWhiteSpace(state.AccountDetail) ? Visibility.Collapsed : Visibility.Visible;
-            AutomationProperties.SetName(AccountChip, $"当前账号：{accountName}");
-            AccountChip.ToolTip = "切换账号";
-        }
         if (identityChanged)
         {
             if (snap) _accountFlip.Snap(1);
             else
             {
-                _accountFlipFrom = AccountFaceScale.ScaleX;
+                _accountFadeFrom = AccountContent.Opacity;
                 _accountFlip.Snap(0);
                 _accountFlip.Retarget(1);
             }
         }
-        else if (!ReferenceEquals(previous.AccountAvatar, state.AccountAvatar)) ApplyAccountFace(_accountFlip.Value);
+        else if (previous.AccountName != state.AccountName || previous.AccountDetail != state.AccountDetail ||
+                 !ReferenceEquals(previous.AccountAvatar, state.AccountAvatar)) ApplyAccountFace(_accountFlip.Value);
 
         if (initial || previous.InstanceName != state.InstanceName || previous.InstanceDescription != state.InstanceDescription)
         {
@@ -682,10 +675,19 @@ public partial class SymbioShell : UserControl
     private void ApplyAccountFace(double value)
     {
         var progress = Math.Clamp(value, 0, 1);
-        var face = Math.Cos(Math.PI * progress);
-        AccountFaceScale.ScaleX = progress < .5 ? _accountFlipFrom * face : -face;
-        AccountFaceLift.Y = -4 * Math.Sin(Math.PI * progress);
+        AccountContent.Opacity = progress < .5 ? _accountFadeFrom * (1 - 2 * progress) : 2 * progress - 1;
         if (progress < .5) return;
+        if (_shownAccount is not { } shown || shown.AccountName != _state.AccountName ||
+            shown.AccountDetail != _state.AccountDetail)
+        {
+            var accountName = string.IsNullOrWhiteSpace(_state.AccountName) ? "未登录" : _state.AccountName;
+            AccountNameText.Text = accountName;
+            AccountDetailText.Text = _state.AccountDetail;
+            AccountDetailText.Visibility = string.IsNullOrWhiteSpace(_state.AccountDetail) ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(AccountChip, $"当前账号：{accountName}");
+            AccountChip.ToolTip = "切换账号";
+        }
+        _shownAccount = _state;
         var avatar = _state.AccountAvatar;
         if (!ReferenceEquals(AccountAvatarImage.Source, avatar)) AccountAvatarImage.Source = avatar;
         var fallback = avatar is null ? Visibility.Visible : Visibility.Collapsed;
@@ -713,6 +715,7 @@ public partial class SymbioShell : UserControl
         HomeLayer.Opacity = 1 - Math.Clamp(value * 1.4, 0, 1);
         HeroTranslation.Y = 20 * value;
         HeroScale.ScaleX = HeroScale.ScaleY = 1 - .04 * value;
+        WidgetTranslation.Y = LeftWidgetTranslation.Y = ShouldSnap ? 0 : 14 * value;
         HomeLayer.Visibility = _state.IsHome || p < 1 - MotionTokens.VisibilityThreshold ? Visibility.Visible : Visibility.Hidden;
         HomeLayer.IsHitTestVisible = _state.IsHome;
 
@@ -728,6 +731,8 @@ public partial class SymbioShell : UserControl
         // value runs from ±1 (entering from the side of the chosen edition) to 0 (rest), overshooting a little.
         HeroContent.Opacity = 1 - Math.Min(1, Math.Abs(value) * 1.2);
         HeroContentTranslation.X = 26 * value;
+        Board.Opacity = LeftBoard.Opacity = ShouldSnap ? 1 : HeroContent.Opacity;
+        WidgetTranslation.X = LeftWidgetTranslation.X = ShouldSnap ? 0 : 18 * value;
     }
 
     private void InitializeDockIconMotion(Button button)

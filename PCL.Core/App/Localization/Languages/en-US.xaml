@@ -4572,7 +4572,7 @@
 <sys:String x:Key="Widgets.Scale2">L</sys:String>
 <sys:String x:Key="Widgets.Desc.Greeting">Profile and date</sys:String>
 <sys:String x:Key="Widgets.Desc.Clock">Analog and digital</sys:String>
-<sys:String x:Key="Widgets.Desc.Calendar">Last 14 weeks</sys:String>
+<sys:String x:Key="Widgets.Desc.Calendar">Last 14–52 weeks of play, depending on card width</sys:String>
 <sys:String x:Key="Widgets.Desc.Statistics">Today and total</sys:String>
 <sys:String x:Key="Widgets.Desc.Recent">Resume play</sys:String>
 <sys:String x:Key="Widgets.Desc.Server">Players and ping</sys:String>
@@ -4614,6 +4614,7 @@
 <sys:String x:Key="Widgets.Times">Today  {0} min&#10;Total  {1} min</sys:String>
 <sys:String x:Key="Widgets.Empty">No recent games</sys:String>
 <sys:String x:Key="Widgets.Address">Java server address</sys:String>
+<sys:String x:Key="Widgets.ServerUnavailable">Can't connect</sys:String>
 <sys:String x:Key="Widgets.Configure">Set the server address in Edit Home</sys:String>
 <sys:String x:Key="Widgets.Loading">Loading news…</sys:String>
 <sys:String x:Key="Widgets.Retry">Click to retry</sys:String>

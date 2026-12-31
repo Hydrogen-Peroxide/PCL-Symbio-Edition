@@ -8,6 +8,9 @@ internal sealed record HomePlayHistory(string Instance = "", bool Bedrock = fals
     long TotalSeconds = 0, DateTime Day = default, long TodaySeconds = 0)
 {
     private static readonly object Gate = new();
+    internal const int MaxWeeks = 52;
+    private static string? cachedJson;
+    private static HomePlayHistory cached = new();
     public Dictionary<DateOnly, long>? DailySeconds { get; init; }
 
     internal long PlayedOn(DateOnly date) =>
@@ -16,9 +19,10 @@ internal sealed record HomePlayHistory(string Instance = "", bool Bedrock = fals
     internal HomePlayHistory AddTime(DateTime now, long seconds)
     {
         var today = DateOnly.FromDateTime(now);
-        var days = DailySeconds?.Where(pair => pair.Key > today.AddDays(-98))
+        var cutoff = today.AddDays(-MaxWeeks * 7);
+        var days = DailySeconds?.Where(pair => pair.Key > cutoff)
             .ToDictionary(pair => pair.Key, pair => pair.Value) ?? [];
-        if (Day != default && Day > now.Date.AddDays(-98)) days[DateOnly.FromDateTime(Day)] = TodaySeconds;
+        if (DateOnly.FromDateTime(Day) > cutoff) days[DateOnly.FromDateTime(Day)] = TodaySeconds;
         var current = Math.Min(seconds, (long)now.TimeOfDay.TotalSeconds);
         if (seconds > current)
         {
@@ -35,13 +39,20 @@ internal sealed record HomePlayHistory(string Instance = "", bool Bedrock = fals
 
     internal static HomePlayHistory Read()
     {
-        try
+        lock (Gate)
         {
-            return JsonSerializer.Deserialize<HomePlayHistory>(States.UI.HomePlayHistory) ?? new();
-        }
-        catch (JsonException)
-        {
-            return new();
+            var json = States.UI.HomePlayHistory;
+            if (json == cachedJson) return cached;
+            try
+            {
+                cached = JsonSerializer.Deserialize<HomePlayHistory>(json) ?? new();
+            }
+            catch (JsonException)
+            {
+                cached = new();
+            }
+            cachedJson = json;
+            return cached;
         }
     }
 

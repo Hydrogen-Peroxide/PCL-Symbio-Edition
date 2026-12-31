@@ -14,8 +14,9 @@ public sealed partial class WidgetBoard
 
     private FrameworkElement Greeting(bool live)
     {
-        var avatar = new Ellipse { Width = live ? 40 : 25, Height = live ? 40 : 25,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, live ? 10 : 5, 0) };
+        var avatar = new Rectangle { Width = live ? 40 : 25, Height = live ? 40 : 25,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, live ? 10 : 5, 0),
+            RadiusX = live ? 4 : 3, RadiusY = live ? 4 : 3, SnapsToDevicePixels = true };
         var hello = Label("", live ? 15 : 10);
         hello.FontWeight = FontWeights.SemiBold;
         var date = Label("", live ? 12 : 9);
@@ -30,12 +31,17 @@ public sealed partial class WidgetBoard
             hello.Text = string.IsNullOrWhiteSpace(state.AccountName) ? salutation :
                 Lang.Text("Widgets.Hello", salutation, state.AccountName);
             date.Text = Lang.Date(now, "M") + "  " + Lang.Date(now, "ddd");
-            avatar.Visibility = state.AccountAvatar == null ? Visibility.Collapsed : Visibility.Visible;
-            if (state.AccountAvatar != null && (avatar.Fill as ImageBrush)?.ImageSource != state.AccountAvatar)
-                avatar.Fill = new ImageBrush(state.AccountAvatar) { Stretch = Stretch.UniformToFill };
+            var source = state.AccountAvatar;
+            avatar.Visibility = source == null ? Visibility.Collapsed : Visibility.Visible;
+            if (!ReferenceEquals((avatar.Fill as ImageBrush)?.ImageSource, source))
+                avatar.Fill = source == null ? null : new ImageBrush(source) { Stretch = Stretch.UniformToFill };
         }
         Update();
-        if (live) refresh.Add(Update);
+        if (live)
+        {
+            refreshGreeting = Update;
+            refresh.Add(Update);
+        }
         return panel;
     }
 
@@ -78,14 +84,27 @@ public sealed partial class WidgetBoard
 
     private sealed class CalendarGrid : Panel
     {
-        private const int Weeks = 14;
-        private const int Days = 7;
-        internal const int CellCount = Weeks * Days;
+        private const int MinWeeks = 14;
+        internal const int Days = 7;
+
+        internal int CellCount(Size size)
+        {
+            if (size.Height <= 0 || size.Width <= 0) return MinWeeks * Days;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var width = Math.Round(size.Width * dpi.DpiScaleX);
+            var height = Math.Round(size.Height * dpi.DpiScaleY);
+            var gap = Gap(Math.Floor(height / Days), dpi);
+            var pitch = Math.Max(1, Math.Floor((height + gap) / Days));
+            return Math.Clamp((int)((width + gap) / pitch), MinWeeks, HomePlayHistory.MaxWeeks) * Days;
+        }
+
+        private static double Gap(double pitch, DpiScale dpi) =>
+            Math.Min(Math.Round(3 * dpi.DpiScaleX), Math.Round(pitch / 6));
 
         protected override Size MeasureOverride(Size availableSize)
         {
             foreach (UIElement child in InternalChildren) child.Measure(availableSize);
-            return new Size(Math.Min(availableSize.Width, Weeks * 18), Math.Min(availableSize.Height, Days * 18));
+            return new Size(Math.Min(availableSize.Width, MinWeeks * 18), Math.Min(availableSize.Height, Days * 18));
         }
 
         protected override Size ArrangeOverride(Size finalSize)
@@ -94,19 +113,21 @@ public sealed partial class WidgetBoard
             var dpi = VisualTreeHelper.GetDpi(this);
             var width = Math.Round(finalSize.Width * dpi.DpiScaleX);
             var height = Math.Round(finalSize.Height * dpi.DpiScaleY);
-            var pitch = Math.Floor(Math.Min(width / Weeks, height / Days));
-            var gap = Math.Min(Math.Round(3 * dpi.DpiScaleX), Math.Round(pitch / 6));
-            var side = Math.Floor(Math.Min((width - (Weeks - 1) * gap) / Weeks,
+            var weeks = InternalChildren.Count / Days;
+            if (weeks == 0) return finalSize;
+            var pitch = Math.Floor(Math.Min(width / weeks, height / Days));
+            var gap = Gap(pitch, dpi);
+            var side = Math.Floor(Math.Min((width - (weeks - 1) * gap) / weeks,
                 (height - (Days - 1) * gap) / Days));
             var step = side + gap;
-            var left = Math.Floor((width - Weeks * step + gap) / 2);
+            var left = Math.Floor((width - weeks * step + gap) / 2);
             var top = Math.Floor((height - Days * step + gap) / 2);
             var radius = new CornerRadius(Math.Min(4, side / dpi.DpiScaleX * .2));
             for (var i = 0; i < InternalChildren.Count; i++)
             {
                 var cell = (Border)InternalChildren[i];
                 cell.CornerRadius = ((Border)cell.Child).CornerRadius = radius;
-                cell.Arrange(new Rect((left + i / Days * step) / dpi.DpiScaleX,
+                cell.Arrange(new Rect((left + (weeks - 1 - i / Days) * step) / dpi.DpiScaleX,
                     (top + i % Days * step) / dpi.DpiScaleY, side / dpi.DpiScaleX, side / dpi.DpiScaleY));
             }
             return finalSize;
@@ -116,43 +137,61 @@ public sealed partial class WidgetBoard
     private FrameworkElement Calendar(HomePlayHistory history, bool live)
     {
         var grid = new CalendarGrid();
-        var cells = new List<(Border Cell, Border Fill)>();
-        for (var i = 0; i < CalendarGrid.CellCount; i++)
+        void ResizeCalendar(Size size)
         {
-            var fill = new Border();
-            fill.SetResourceReference(Border.BackgroundProperty, "SyAccentFill");
-            var cell = new Border { Child = fill };
-            cell.SetResourceReference(Border.BackgroundProperty, "SyButtonPressed");
-            grid.Children.Add(cell);
-            cells.Add((cell, fill));
+            var count = grid.CellCount(size);
+            var previous = grid.Children.Count;
+            if (count == previous) return;
+            if (count < previous)
+            {
+                grid.Children.RemoveRange(count, previous - count);
+                return;
+            }
+            // 从本周向过去排列，拉宽时只需补画最左边新增的周。
+            for (var i = previous; i < count; i++)
+            {
+                var fill = new Border();
+                fill.SetResourceReference(Border.BackgroundProperty, "SyAccentFill");
+                var cell = new Border { Child = fill };
+                cell.SetResourceReference(Border.BorderBrushProperty, "SyTextSecondary");
+                cell.SetResourceReference(Border.BackgroundProperty, "SyButtonPressed");
+                grid.Children.Add(cell);
+            }
+            Paint(previous);
         }
-        void Paint(HomePlayHistory record)
+        void Paint(int first)
         {
             var today = DateOnly.FromDateTime(DateTime.Now);
-            var start = today.AddDays(-91 - ((int)today.DayOfWeek + 6) % 7);
-            for (var i = 0; i < cells.Count; i++)
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            for (var i = first; i < grid.Children.Count; i++)
             {
-                var date = start.AddDays(i);
-                var (cell, fill) = cells[i];
+                var date = monday.AddDays(i % CalendarGrid.Days - i / CalendarGrid.Days * CalendarGrid.Days);
+                var cell = (Border)grid.Children[i];
+                var fill = (Border)cell.Child;
                 cell.Visibility = date > today ? Visibility.Hidden : Visibility.Visible;
                 cell.BorderThickness = new Thickness(date == today ? 1 : 0);
-                cell.SetResourceReference(Border.BorderBrushProperty, "SyTextSecondary");
-                var seconds = record.PlayedOn(date);
+                var seconds = history.PlayedOn(date);
                 fill.Opacity = seconds switch { 0 => 0, < 900 => .3, < 3600 => .55, < 7200 => .8, _ => 1 };
                 cell.ToolTip = Lang.Date(date.ToDateTime(TimeOnly.MinValue), "d") + "  " + Lang.Text("Widgets.Minutes", seconds / 60);
             }
         }
-        Paint(history);
         if (live)
         {
-            var last = DateTime.MinValue;
-            refresh.Add(() =>
+            history = HomePlayHistory.Read();
+            var lastDay = DateTime.Today;
+            grid.SizeChanged += (_, e) => ResizeCalendar(e.NewSize);
+            void Update()
             {
-                if ((DateTime.Now - last).TotalSeconds < 30 && DateTime.Today == last.Date) return;
-                last = DateTime.Now;
-                Paint(HomePlayHistory.Read());
-            });
+                var current = HomePlayHistory.Read();
+                var today = DateTime.Today;
+                if (today == lastDay && ReferenceEquals(current, history)) return;
+                history = current;
+                lastDay = today;
+                Paint(0);
+            }
+            refresh.Add(Update);
         }
+        ResizeCalendar(default);
         return grid;
     }
 }

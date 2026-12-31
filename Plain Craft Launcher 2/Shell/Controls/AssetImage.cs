@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace PCL;
 
@@ -34,6 +35,7 @@ public sealed class AssetImage : Image
     public bool EnableCache { get => (bool)GetValue(EnableCacheProperty); set => SetValue(EnableCacheProperty, value); }
     public CornerRadius CornerRadius { get => (CornerRadius)GetValue(CornerRadiusProperty); set => SetValue(CornerRadiusProperty, value); }
     public bool CenterCrop { get; set; }
+    public int ThumbnailSize { get; set; }
 
     protected override Size ArrangeOverride(Size arrangeSize) =>
         CenterCrop ? arrangeSize : base.ArrangeOverride(arrangeSize);
@@ -107,7 +109,9 @@ public sealed class AssetImage : Image
     {
         try
         {
-            var bitmap = await Task.Run(() => (ImageSource)new MyBitmap(path));
+            var size = ThumbnailSize;
+            var bitmap = await Task.Run(() => size > 0 && File.Exists(path)
+                ? LoadThumbnail(path, size) : (ImageSource)new MyBitmap(path));
             if (request != number || bitmap is null) return false;
             SetCurrentValue(SourceProperty, bitmap);
             return true;
@@ -116,6 +120,33 @@ public sealed class AssetImage : Image
         {
             ModBase.Log(ex, $"解码图片失败（{path}）", ModBase.LogLevel.Developer);
             return false;
+        }
+    }
+
+    private static ImageSource LoadThumbnail(string path, int maxSide)
+    {
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            var frame = decoder.Frames[0];
+            var width = frame.PixelWidth;
+            var height = frame.PixelHeight;
+            stream.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            if (width >= height && width > maxSide) image.DecodePixelWidth = maxSide;
+            if (height > width && height > maxSide) image.DecodePixelHeight = maxSide;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (NotSupportedException)
+        {
+            // 部分系统的 WebP 只能通过现有的兼容解码器读取。
+            return (ImageSource)new MyBitmap(path);
         }
     }
 

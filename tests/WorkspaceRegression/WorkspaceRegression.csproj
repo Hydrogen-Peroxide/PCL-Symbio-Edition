@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Plain Craft Launcher 2/Shell/Home/WidgetBoard.Hud.cs" Link="WidgetBoard.Hud.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Shell/Navigation/PageLifecycle.cs" Link="PageLifecycle.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Shell/Navigation/WorkspacePage.cs" Link="WorkspacePage.cs" />
   </ItemGroup>

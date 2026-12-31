@@ -27,3 +27,8 @@ internal static class ModBedrockMods
     internal const string ModsFolderName = "mods";
     internal const string PreloadFolderName = "preload";
 }
+
+internal static class ModBedrockAccounts
+{
+    internal static string? ActiveXuid => null;
+}

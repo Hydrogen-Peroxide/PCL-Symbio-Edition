@@ -9,6 +9,18 @@ internal static class BedrockModsTests
 {
     internal static void Run(RegressionSuite suite)
     {
+        suite.Check("Bedrock world discovery prefers the active GDK profile and skips empty roots", directory =>
+        {
+            directory.MakeDirectory("instance/minecraftWorlds/Incomplete");
+            directory.MakeDirectory("shared/Users/Shared/games/com.mojang/resource_packs");
+            directory.Write("shared/Users/123/games/com.mojang/minecraftWorlds/First/level.dat", "fixture");
+            directory.Write("shared/Users/456/games/com.mojang/minecraftWorlds/Second/level.dat", "fixture");
+            var candidates = ModBedrockAddons.UserProfileCandidates(directory.At("shared"), "456")
+                .Prepend(directory.At("instance"));
+            Assert.Equal(directory.At("shared", "Users", "456", "games", "com.mojang"),
+                ModBedrockAddons.FindWorldRoot(candidates), "Expected a populated account directory.");
+        });
+
         suite.Check("managed mods scan and toggle both DLLs and plugin folders", directory =>
         {
             var root = directory.MakeDirectory("instance");
