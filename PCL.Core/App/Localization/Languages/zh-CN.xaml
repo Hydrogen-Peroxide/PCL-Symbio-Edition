@@ -3126,7 +3126,7 @@
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Bmclapi">提供 BMCLAPI 镜像源和 Forge 安装工具，详见 https://bmclapi.bangbang93.com</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Cloud">提供了 PCL CE 的相关云服务</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcim">提供了 MCIM 中国模组下载镜像源和帮助库图床！</sys:String>
-    <sys:String x:Key="Setup.About.SpecialThanks.Info.DDZmumo">改进了基岩版安装和下载进度显示</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Info.DDZmumo">协助开发 PCL Symbio Edition</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcappx">提供基岩版在线版本列表数据</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcmod">提供了模组名称的中文翻译和更多相关信息！</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.BedrockBoot">BedrockBoot @ Round Studio</sys:String>

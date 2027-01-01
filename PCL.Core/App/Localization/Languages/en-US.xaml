@@ -3126,7 +3126,7 @@
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Bmclapi">Provided BMCLAPI mirror and Forge installation tool. Details at https://bmclapi.bangbang93.com</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Cloud">Provided cloud services for PCL CE.</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcim">Provided MCIM community resource mirrors and image hosting services for the help center!</sys:String>
-    <sys:String x:Key="Setup.About.SpecialThanks.Info.DDZmumo">Improved Bedrock installation and download progress.</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Info.DDZmumo">Helped develop PCL Symbio Edition.</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcappx">Provides data for the Bedrock version list.</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcmod">Provided Chinese translation of mods and more related information!</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.BedrockBoot">BedrockBoot @ Round Studio</sys:String>
