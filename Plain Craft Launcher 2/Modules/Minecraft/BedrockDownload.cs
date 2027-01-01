@@ -13,13 +13,16 @@ internal static class BedrockDownload
         };
     }
 
-    public static Task DownloadArchiveAsync(string url, string path, CancellationToken token)
-        => DownloadArchiveAsync([url], path, token);
+    public static Task DownloadArchiveAsync(string url, string path, CancellationToken token,
+        Action<long, long>? onProgress = null)
+        => DownloadArchiveAsync([url], path, token, onProgress);
 
-    public static Task DownloadArchiveAsync(IEnumerable<string> urls, string path, CancellationToken token)
+    public static Task DownloadArchiveAsync(IEnumerable<string> urls, string path, CancellationToken token,
+        Action<long, long>? onProgress = null)
     {
         var file = CreatePackage(urls, path, null);
-        return FileDownloader.DownloadAsync(file.Urls, path, cancellationToken: token, trackedFile: file);
+        return FileDownloader.DownloadAsync(file.Urls, path, cancellationToken: token, trackedFile: file,
+            onProgress: onProgress);
     }
 
     public static async Task DownloadDependencyAsync(string url, string path)

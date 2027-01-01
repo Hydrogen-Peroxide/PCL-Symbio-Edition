@@ -187,10 +187,8 @@
                                         <StackPanel>
                                             <local:MyRadioBox x:Name="RadioVanilla" Margin="0,0,0,10"
                                                               Text="{DynamicResource Bedrock.Loader.Vanilla}" />
-                                            <local:MyRadioBox x:Name="RadioLeviLamina" Margin="0,0,0,10"
+                                            <local:MyRadioBox x:Name="RadioLeviLamina"
                                                               Text="{DynamicResource Bedrock.Loader.LeviLamina}" />
-                                            <local:MyRadioBox x:Name="RadioBLoader"
-                                                              Text="{DynamicResource Bedrock.Loader.BLoader}" />
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

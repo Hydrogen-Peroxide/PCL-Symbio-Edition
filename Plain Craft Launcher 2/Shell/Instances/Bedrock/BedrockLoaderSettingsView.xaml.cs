@@ -37,7 +37,6 @@ public partial class BedrockLoaderSettingsView : IRefreshable
         var loader = ModBedrockLoader.GetLoader(version);
         RadioVanilla.Checked = loader == ModBedrockLoader.Vanilla;
         RadioLeviLamina.Checked = loader == ModBedrockLoader.LeviLamina;
-        RadioBLoader.Checked = loader == ModBedrockLoader.BLoader;
         LabTarget.Text = Lang.Text("Bedrock.Instance.Loader", version);
     }
 
@@ -47,9 +46,7 @@ public partial class BedrockLoaderSettingsView : IRefreshable
         if (version is null) return;
         var loader = RadioLeviLamina.Checked
             ? ModBedrockLoader.LeviLamina
-            : RadioBLoader.Checked
-                ? ModBedrockLoader.BLoader
-                : ModBedrockLoader.Vanilla;
+            : ModBedrockLoader.Vanilla;
         if (ModBedrockLoader.GetLoader(version) == loader) return;
         ModBedrockLoader.SetLoader(version, loader);
         HintService.Hint(Lang.Text("Bedrock.Instance.LoaderSaved", version), HintType.Success);

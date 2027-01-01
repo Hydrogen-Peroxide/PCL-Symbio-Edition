@@ -105,7 +105,11 @@ public sealed class FloatingIconAction : ElevatedActionBase
         Glyph.Width = Glyph.Height = 20;
         Content = Glyph;
         SetResourceReference(StyleProperty, "SyFloatingIconAction");
-        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(ToolTip)) { Source = this });
+        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(ToolTip))
+        {
+            Source = this,
+            TargetNullValue = string.Empty
+        });
     }
 
     public Func<bool>? ShowWhen { get; set; }

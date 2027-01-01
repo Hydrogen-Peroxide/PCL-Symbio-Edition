@@ -500,9 +500,7 @@ ModBase.Log($"[Bedrock] 已载入系统头像：{path}", ModBase.LogLevel.Debug)
         {
             var loader = RadioLeviLamina.Checked == true
                 ? ModBedrockLoader.LeviLamina
-                : RadioBLoader.Checked == true
-                    ? ModBedrockLoader.BLoader
-                    : ModBedrockLoader.Vanilla;
+                : ModBedrockLoader.Vanilla;
             ModBedrockLoader.SetLoader(version, loader);
             HintService.Hint(Lang.Text("Bedrock.Instance.LoaderSaved", version), HintType.Success);
         }

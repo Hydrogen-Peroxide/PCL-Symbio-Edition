@@ -13,19 +13,21 @@ public static class FileDownloader
 
     public static async Task DownloadAsync(string url, string localPath, bool useBrowserUserAgent = false,
         string customUserAgent = "", CancellationToken cancellationToken = default,
-        bool enableParallelChunks = true, DownloadFile? trackedFile = null)
+        bool enableParallelChunks = true, DownloadFile? trackedFile = null,
+        Action<long, long>? onProgress = null)
     {
         await DownloadAsync([url], localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
-            enableParallelChunks, trackedFile).ConfigureAwait(false);
+            enableParallelChunks, trackedFile, onProgress).ConfigureAwait(false);
     }
 
     public static async Task DownloadAsync(IEnumerable<string> urls, string localPath, bool useBrowserUserAgent = false,
         string customUserAgent = "", CancellationToken cancellationToken = default,
-        bool enableParallelChunks = true, DownloadFile? trackedFile = null)
+        bool enableParallelChunks = true, DownloadFile? trackedFile = null,
+        Action<long, long>? onProgress = null)
     {
         using var lease = await DownloadPathLock.AcquireAsync(localPath, cancellationToken).ConfigureAwait(false);
         await DownloadCoreAsync(urls, localPath, useBrowserUserAgent, customUserAgent, cancellationToken,
-            enableParallelChunks, trackedFile).ConfigureAwait(false);
+            enableParallelChunks, trackedFile, onProgress).ConfigureAwait(false);
     }
 
     public static void DownloadByLoader(string url, string localPath, bool useBrowserUserAgent = false,
@@ -56,7 +58,7 @@ public static class FileDownloader
             {
                 file.State = NetState.Connecting;
                 await DownloadCoreAsync(file.Urls, path, file.UseBrowserUserAgent, file.CustomUserAgent,
-                    token, enableParallelChunks, file).ConfigureAwait(false);
+                    token, enableParallelChunks, file, null).ConfigureAwait(false);
             }
 
             try
@@ -85,7 +87,8 @@ public static class FileDownloader
     }
 
     private static async Task DownloadCoreAsync(IEnumerable<string> urls, string localPath, bool useBrowserUserAgent,
-        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
+        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks,
+        DownloadFile? trackedFile, Action<long, long>? onProgress)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var urlList = urls.Select(url => RequestSigning.SecretCdnSign(url.Trim())).Where(url => !string.IsNullOrWhiteSpace(url))
@@ -106,7 +109,7 @@ public static class FileDownloader
             {
                 ModBase.Log($"[Download] 开始下载：{url} -> {localPath}");
                 await DownloadSingleAsync(url, staging, useBrowserUserAgent, customUserAgent, cancellationToken,
-                    enableParallelChunks, trackedFile).ConfigureAwait(false);
+                    enableParallelChunks, trackedFile, onProgress).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(staging, localPath, overwrite: true);
                 ModBase.Log($"[Download] 下载成功：{localPath}");
@@ -131,7 +134,8 @@ public static class FileDownloader
     }
 
     private static async Task DownloadSingleAsync(string url, string localPath, bool useBrowserUserAgent,
-        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks, DownloadFile? trackedFile)
+        string customUserAgent, CancellationToken cancellationToken, bool enableParallelChunks,
+        DownloadFile? trackedFile, Action<long, long>? onProgress)
     {
         var perFileThreadLimit = enableParallelChunks ? Math.Max(1, ModNet.NetTaskThreadLimit) : 1;
         var useConfiguredChunks = trackedFile?.UseConfiguredChunkCount == true;
@@ -169,6 +173,9 @@ public static class FileDownloader
         var tcs = new TaskCompletionSource<bool>();
         void UpdateDownloadStat(DownloadProgressChangedEventArgs args)
         {
+            // 进度回调与 trackedFile 无关：调用方可能只想显示进度而不需要 DownloadFile 统计
+            try { onProgress?.Invoke(args.ReceivedBytesSize, args.TotalBytesToReceive); }
+            catch { /* 进度回调异常不影响下载 */ }
             if (trackedFile is null)
                 return;
 

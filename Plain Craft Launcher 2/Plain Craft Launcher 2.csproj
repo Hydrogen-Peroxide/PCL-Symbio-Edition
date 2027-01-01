@@ -85,6 +85,8 @@
         <ProjectReference Include="../ThirdParty/PCLLF/PCLLF.WorldPreview.Wpf/PCLLF.WorldPreview.Wpf.csproj" />
         <ProjectReference Include="..\PCL.Core\PCL.Core.csproj" />
     <ProjectReference Include="..\Multiplayer.Protocol\Multiplayer.Protocol.csproj" />
+        <!-- PE 导入表改写用根目录 submodule\PeNet 子模块（Round-Studio 分叉，带 AddImports 写支持） -->
+        <ProjectReference Include="..\submodule\PeNet\src\PeNet\PeNet.csproj" />
     </ItemGroup>
     <ItemGroup>
         <Using Include="System.Text.Json" />
@@ -127,6 +129,9 @@
         <Content Include="LICENCE" />
         <Content Include="LICENSE-APACHE-2.0" />
         <Content Include="THIRD-PARTY\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup>
+      <Folder Include="Modules\Minecraft\Bedrock\" />
     </ItemGroup>
     <Target Name="BuildLegacyLauncher" BeforeTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
         <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)../LegacyLauncher/Plain Craft Launcher 2.csproj&quot; -c $(Configuration) -p:Platform=$(Platform) -p:SelfContained=false -p:PublishSingleFile=false --nologo" />

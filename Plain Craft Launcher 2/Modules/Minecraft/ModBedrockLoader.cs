@@ -7,32 +7,30 @@ namespace PCL;
 
 /// <summary>
 ///     基岩版 GDK 便携版的模组加载器选择（参考 BedrockBoot）。
-///     GDK 版安装完成后在版本列表里为每个版本选择加载器：
-///     原版不加载任何 DLL，LeviLamina 注入该版本 mods 目录内的 DLL，
-///     BLoader 则按需下载并注入 BLoader.dll（自带 Mod 装载与文件重定向）。
+///     BLoader 始终作为底层注入（常驻），为 Xbox 登录和 PreLoader 提供装载基础；
+///     可选的加载器只有 LeviLamina：选择后由 BLoader 在游戏入口前拉起它的 PreLoader。
 /// </summary>
 public static class ModBedrockLoader
 {
     public const string Vanilla = "vanilla";
     public const string LeviLamina = "levilamina";
-    public const string BLoader = "bloader";
 
-    /// <summary>读取指定版本的加载器，未设置或无法识别时按原版处理。</summary>
+    /// <summary>读取指定版本的加载器；旧版本记录过 BLoader 的按原版处理（BLoader 现在常驻）。</summary>
     public static string GetLoader(string? versionId)
     {
         if (string.IsNullOrEmpty(versionId)) return Vanilla;
         var loaders = Config.Launch.BedrockLoaders;
         if (loaders is null || !loaders.TryGetValue(versionId, out var loader)) return Vanilla;
-        return loader is LeviLamina or BLoader ? loader : Vanilla;
+        return loader == LeviLamina ? LeviLamina : Vanilla;
     }
 
-    /// <summary>保存指定版本的加载器；选择原版时直接移除记录。</summary>
+    /// <summary>保存指定版本的加载器；未选择 LeviLamina 时直接移除记录。</summary>
     public static void SetLoader(string versionId, string loader)
     {
         if (string.IsNullOrEmpty(versionId)) return;
         var loaders = new Dictionary<string, string>(Config.Launch.BedrockLoaders ?? [],
             StringComparer.OrdinalIgnoreCase);
-        if (loader is LeviLamina or BLoader)
+        if (loader == LeviLamina)
             loaders[versionId] = loader;
         else
             loaders.Remove(versionId);
@@ -42,11 +40,8 @@ public static class ModBedrockLoader
     /// <summary>加载器的显示名称。</summary>
     public static string GetDisplayName(string loader)
     {
-        return loader switch
-        {
-            LeviLamina => Lang.Text("Bedrock.Loader.LeviLamina"),
-            BLoader => Lang.Text("Bedrock.Loader.BLoader"),
-            _ => Lang.Text("Bedrock.Loader.Vanilla")
-        };
+        return loader == LeviLamina
+            ? Lang.Text("Bedrock.Loader.LeviLamina")
+            : Lang.Text("Bedrock.Loader.Vanilla");
     }
 }

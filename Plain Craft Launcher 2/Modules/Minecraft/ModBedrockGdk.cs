@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -51,32 +52,28 @@ public static class ModBedrockGdk
     }
 
     /// <summary>
-    ///     收集一次启动需要注入的 DLL。
-    ///     逻辑同时供“直接创建进程”与“包激活后附加”使用，避免两条路径注入集不一致。
+    ///     收集一次启动需要静态导入的 DLL。
+    ///     逻辑同时供“直接创建进程”与“包激活后附加”使用，避免两条路径的加载集不一致。
     /// </summary>
     public static IReadOnlyList<string> GetMods(string gameDirectory, string? versionId,
         BLoaderXUserBridge.Session? xuserSession)
     {
-        var loader = ModBedrockLoader.GetLoader(versionId);
         var mods = new List<string>();
 
-        var useBLoader = loader == ModBedrockLoader.BLoader || xuserSession is not null;
-        if (useBLoader)
+        // BLoader 常驻静态导入：它是 Xbox 登录和 LeviLamina PreLoader 的底层装载入口
+        var bLoaderPath = ModBedrockBLoader.GetDllPath();
+        if (File.Exists(bLoaderPath))
         {
-            var bLoaderPath = ModBedrockBLoader.GetDllPath();
-            if (File.Exists(bLoaderPath))
-            {
-                mods.Add(bLoaderPath);
-            }
-            else if (xuserSession is not null)
-            {
-                throw new FileNotFoundException("基岩版登录会话需要 BLoader.dll，但文件尚未准备完成。", bLoaderPath);
-            }
-            else
-            {
-                ModBase.Log($"[Bedrock] 版本 {versionId} 需要 BLoader，但 BLoader.dll 尚未就绪，本次按原版启动",
-                    ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Loader.BLoader.Missing"));
-            }
+            mods.Add(bLoaderPath);
+        }
+        else if (xuserSession is not null)
+        {
+            throw new FileNotFoundException("基岩版登录会话需要 BLoader.dll，但文件尚未准备完成。", bLoaderPath);
+        }
+        else
+        {
+            ModBase.Log($"[Bedrock] 版本 {versionId} 需要 BLoader 作为底层加载器，但 BLoader.dll 尚未就绪，本次按原版启动",
+                ModBase.LogLevel.Hint, userSummary: Lang.Text("Bedrock.Loader.BLoader.Missing"));
         }
 
         mods.AddRange(ModBedrockMods.GetPreloadFiles(gameDirectory));
@@ -154,8 +151,8 @@ public static class ModBedrockGdk
 
     /// <summary>
     ///     直接启动 GDK 版：不经过系统包注册，多版本可同时运行。
-    ///     版本目录下的 preload 文件夹中的 DLL 一律注入；BLoader 会先注入 BLoader.dll（均需要 x64 启动器）。
-    ///     LeviLamina 通过 lip 给 exe 打补丁后自行加载，这里不再重复注入 mods 目录，否则会重复装载。
+    ///     版本目录下的 preload 文件夹中的 DLL 一律静态导入；BLoader.dll 始终最先加载（常驻底层，需要 x64 启动器）。
+    ///     LeviLamina 的 PreLoader 由 BLoader 在游戏入口前拉起，这里不再导入 mods 目录，否则会重复装载。
     ///     返回游戏进程，供调用方在游戏退出后做清理（例如还原版本隔离）；找不到主程序时返回 null。
     /// </summary>
     public static Process? Launch(string gameDirectory, string? arguments = null, string? versionId = null,
@@ -169,9 +166,13 @@ public static class ModBedrockGdk
         var mods = GetMods(gameDirectory, versionId, xuserSession);
 
         if (mods.Count > 0)
+        {
+            // 静态导入后 BLoader 从 exe 所在目录读 config.json，先把启动器管理的开关同步过去
+            ModBedrockBLoader.SyncConfigTo(workingDirectory);
             ModBase.Log(
-                $"[Bedrock] 检测到 {mods.Count} 个待注入 DLL（加载器 {loader}）: {ModBedrockMods.GetPreloadDirectory(gameDirectory)}",
+                $"[Bedrock] 检测到 {mods.Count} 个待静态导入 DLL（加载器 {loader}）: {string.Join(", ", mods.Select(Path.GetFileName))}",
                 ModBase.LogLevel.Normal);
+        }
 
         return ModBedrockMods.Launch(exePath, workingDirectory, arguments, mods, xuserSession);
     }

@@ -188,10 +188,8 @@
                                         <StackPanel>
                                             <local:SymbioRadio x:Name="RadioVanilla" Margin="0,0,0,10"
                                                               Text="{DynamicResource Bedrock.Loader.Vanilla}" />
-                                            <local:SymbioRadio x:Name="RadioLeviLamina" Margin="0,0,0,10"
+                                            <local:SymbioRadio x:Name="RadioLeviLamina"
                                                               Text="{DynamicResource Bedrock.Loader.LeviLamina}" />
-                                            <local:SymbioRadio x:Name="RadioBLoader"
-                                                              Text="{DynamicResource Bedrock.Loader.BLoader}" />
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

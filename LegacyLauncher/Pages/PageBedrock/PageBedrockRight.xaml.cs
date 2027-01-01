@@ -998,9 +998,7 @@ public partial class PageBedrockRight
                         return;
                     }
 
-                    var useBLoader = loader == ModBedrockLoader.BLoader || xuserSession is not null;
-
-                    // LeviLamina 需要按游戏版本通过 lip 安装（会给 Minecraft.Windows.exe 打补丁）
+                    // LeviLamina 按游戏版本直接下载安装；PreLoader 交给常驻的 BLoader 预加载
                     if (loader == ModBedrockLoader.LeviLamina)
                     {
                         SetLaunchStage(0.12, Lang.Text("Bedrock.Loader.LeviLamina.Preparing"));
@@ -1016,52 +1014,25 @@ public partial class PageBedrockRight
                         }
                     }
 
-                    // BLoader 按需释放并校验 DLL；登录会话存在时即使用户选的是原版加载器也必须启用。
-                    if (useBLoader)
+                    // BLoader 常驻注入：登录会话、BLoader 模组与 LeviLamina 的 PreLoader 都依赖它
+                    SetLaunchStage(0.18, Lang.Text("Bedrock.Loader.BLoader.Preparing"));
+                    try
                     {
-                        SetLaunchStage(0.18, Lang.Text("Bedrock.Loader.BLoader.Preparing"));
-                        try
-                        {
-                            ModBedrockBLoader.EnsureInstalled();
-                        }
-                        catch (Exception ex)
-                        {
-                            ModBase.Log(ex, "BLoader 准备失败，本次按原版启动",
-                                ModBase.LogLevel.Hint,
-                                userSummary: Lang.Text("Bedrock.Loader.BLoader.Failed", ex.Message));
-                        }
+                        ModBedrockBLoader.EnsureInstalled();
+                    }
+                    catch (Exception ex)
+                    {
+                        ModBase.Log(ex, "BLoader 准备失败，本次按原版启动",
+                            ModBase.LogLevel.Hint,
+                            userSummary: Lang.Text("Bedrock.Loader.BLoader.Failed", ex.Message));
                     }
 
-                    var cancelLaunch = false;
-                    var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
-                    var register = BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
-                        hasXboxSession: xuserSession is not null, hasPreload: hasPreload,
-                        loaderSupportsActivation: loader == ModBedrockLoader.Vanilla);
+                    // BLoader 需要在游戏入口前注入，注册式启动由系统拉起进程无法注入，这里始终直接启动
+                    var beforeRegistration = (HashSet<int>?)null;
                     string? registeredAppId = null;
-                    var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
-                    var registeredProcess = register
-                        ? TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId)
-                        : null;
-                    if (registeredProcess is not null)
-                    {
-                        var registeredMods = ModBedrockGdk.GetMods(installPath, version, xuserSession: null);
-                        if (registeredMods.Count > 0)
-                            registeredProcess = ModBedrockMods.AttachToExistingProcess(
-                                registeredProcess, registeredMods);
-
-                        SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
-                    }
-                    else if (cancelLaunch)
-                    {
-                        AbortLaunch(Lang.Text("Minecraft.Launch.Cancelled"), "");
-                        return;
-                    }
-                    else
-                    {
-                        process = ModBedrockGdk.Launch(installPath, null, version, xuserSession)
-                                  ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
-                        SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
-                    }
+                    process = ModBedrockGdk.Launch(installPath, null, version, xuserSession)
+                              ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
+                    SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
 
                     CountLaunch();
 
@@ -1711,12 +1682,7 @@ public partial class PageBedrockRight
             return;
 
         var current = ModBedrockLoader.GetLoader(versionId);
-        var currentIndex = current switch
-        {
-            ModBedrockLoader.LeviLamina => 1,
-            ModBedrockLoader.BLoader => 2,
-            _ => 0
-        };
+        var currentIndex = current == ModBedrockLoader.LeviLamina ? 1 : 0;
         List<MyMsgCardOption> options =
         [
             new()
@@ -1732,13 +1698,6 @@ public partial class PageBedrockRight
                 Description = Lang.Text("Bedrock.Loader.LeviLamina.Description"),
                 SvgIcon = "lucide/puzzle",
                 Tag = currentIndex == 1 ? Lang.Text("Bedrock.Loader.CurrentTag") : ""
-            },
-            new()
-            {
-                Title = Lang.Text("Bedrock.Loader.BLoader"),
-                Description = Lang.Text("Bedrock.Loader.BLoader.Description"),
-                SvgIcon = "lucide/boxes",
-                Tag = currentIndex == 2 ? Lang.Text("Bedrock.Loader.CurrentTag") : ""
             }
         ];
 
@@ -1748,12 +1707,9 @@ public partial class PageBedrockRight
             button2: Lang.Text("Common.Action.Cancel"));
         if (selected is null) return;
 
-        ModBedrockLoader.SetLoader(versionId, selected switch
-        {
-            1 => ModBedrockLoader.LeviLamina,
-            2 => ModBedrockLoader.BLoader,
-            _ => ModBedrockLoader.Vanilla
-        });
+        ModBedrockLoader.SetLoader(versionId, selected == 1
+            ? ModBedrockLoader.LeviLamina
+            : ModBedrockLoader.Vanilla);
         RefreshLocalVersions();
     }
 

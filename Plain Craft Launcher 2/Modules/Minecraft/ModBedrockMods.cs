@@ -2,23 +2,28 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using PeNet;
 
 namespace PCL;
 
 /// <summary>
 ///     基岩版 GDK 便携版的 DLL 模组支持。
-///     GDK 便携版的主程序是磁盘上的普通文件，不受 UWP 的代码完整性限制，因此可以注入 mods 目录内的 DLL。
-///     流程：挂起创建进程 → 恢复主线程让加载器映射 kernel32 → 定位 LoadLibraryW →
-///     CreateRemoteThread(LoadLibraryW) 注入（期间保持主线程运行）→ 交给游戏继续启动。
+///     GDK 便携版的主程序是磁盘上的普通文件，不受 UWP 的代码完整性限制，因此可以改它的导入表。
+///     流程：把要加载的 DLL 放到 exe 同目录 → 用 PE 静态导入写进 Minecraft.Windows.exe →
+///     挂起创建进程（BLoader 的 DllMain 在加载器初始化阶段执行，XUser 管道要先就绪）→ 恢复主线程。
+///     静态导入由系统加载器在 OEP 之前完成，LeviLamina 接管内存分配器时游戏还没开始分配，
+///     这也是 BMCBL 的做法；远程线程晚注入会让游戏先用旧分配器再被接管，随后在 mi_free 里崩溃。
 /// </summary>
 public static class ModBedrockMods
 {
     public const string ModsFolderName = "mods";
 
-    /// <summary>与 BedrockBoot 同名的预加载目录：放这里的 DLL 不区分加载器，启动时一律注入。</summary>
+    /// <summary>与 BedrockBoot 同名的预加载目录：放这里的 DLL 不区分加载器，启动时一律静态导入。</summary>
     public const string PreloadFolderName = "preload";
 
     /// <summary>等待单个注入线程结束的上限。BLoader 首次初始化较慢，给足余量。</summary>
@@ -71,31 +76,33 @@ public static class ModBedrockMods
         }
     }
 
-    /// <summary>启动游戏，并在需要时注入 DLL 模组；找不到主程序以外的失败都会退化为普通启动。</summary>
+    /// <summary>启动游戏，并在需要时把 DLL 模组写进 exe 导入表；找不到主程序以外的失败都会退化为普通启动。</summary>
     public static Process? Launch(string exePath, string workingDirectory, string? arguments,
         IReadOnlyList<string> mods, BLoaderXUserBridge.Session? xuserSession = null)
     {
-        // 跨架构无法注入：ARM64 版启动器写不进 x64 游戏进程
+        // 跨架构无法静态导入：ARM64 版启动器改不了 x64 游戏主程序
         if (xuserSession is not null && RuntimeInformation.ProcessArchitecture != Architecture.X64)
-            throw new PlatformNotSupportedException("基岩版 Xbox 登录需要 x64 启动器来注入 BLoader.dll。");
+            throw new PlatformNotSupportedException("基岩版 Xbox 登录需要 x64 启动器来部署 BLoader.dll。");
         if (xuserSession is not null && mods.Count == 0)
             throw new InvalidOperationException("基岩版登录会话缺少 BLoader.dll，游戏未启动。");
 
         if (mods.Count == 0 || RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {
             if (mods.Count > 0)
-                ModBase.Log("[Bedrock] 当前启动器不是 x64 架构，已跳过 DLL 模组注入", ModBase.LogLevel.Hint,
-                    userSummary: "当前架构不支持基岩版 DLL 模组注入，本次未加载模组");
+                ModBase.Log("[Bedrock] 当前启动器不是 x64 架构，已跳过 DLL 模组静态导入", ModBase.LogLevel.Hint,
+                    userSummary: "当前架构不支持基岩版 DLL 模组加载，本次未加载模组");
+            // 没有模组要加载时把 exe 还原成原版，否则它会继续导入已经不存在的 BLoader.dll
+            TryRestoreExecutable(exePath);
             return StartDirect(exePath, workingDirectory, arguments);
         }
 
         try
         {
-            return StartWithInjection(exePath, workingDirectory, arguments, mods, xuserSession);
+            return StartWithStaticImport(exePath, workingDirectory, arguments, mods, xuserSession);
         }
         catch (InjectionProcessTerminationException)
         {
-            // 不能确认旧进程结束时禁止再启动一份，更不能继续使用仍在执行注入的进程。
+            // 不能确认旧进程结束时禁止再启动一份。
             throw;
         }
         catch (Exception ex)
@@ -104,12 +111,12 @@ public static class ModBedrockMods
                 BedrockLaunchDiagnostics.RecordFailure(injectionException.ModPath, ex.Message);
             if (xuserSession is not null)
             {
-                ModBase.Log(ex, "基岩版 Xbox 会话注入失败，已阻止无登录会话启动", ModBase.LogLevel.Hint,
-                    userSummary: "基岩版登录会话注入失败，游戏未启动");
-                throw new InvalidOperationException("基岩版 Xbox 登录会话注入失败，游戏未启动。", ex);
+                ModBase.Log(ex, "基岩版 Xbox 会话静态导入失败，已阻止无登录会话启动", ModBase.LogLevel.Hint,
+                    userSummary: "基岩版登录会话准备失败，游戏未启动");
+                throw new InvalidOperationException("基岩版 Xbox 登录会话准备失败，游戏未启动。", ex);
             }
-            ModBase.Log(ex, $"注入基岩版 DLL 模组失败（{mods.Count} 个），本次直接启动", ModBase.LogLevel.Hint,
-                userSummary: "注入基岩版 DLL 模组失败，本次未加载模组");
+            ModBase.Log(ex, $"静态导入基岩版 DLL 模组失败（{mods.Count} 个），本次直接启动", ModBase.LogLevel.Hint,
+                userSummary: "加载基岩版 DLL 模组失败，本次未加载模组");
             return StartDirect(exePath, workingDirectory, arguments);
         }
     }
@@ -162,9 +169,39 @@ public static class ModBedrockMods
         return Process.Start(startInfo)!;
     }
 
-    private static Process? StartWithInjection(string exePath, string workingDirectory, string? arguments,
+    private static Process? StartWithStaticImport(string exePath, string workingDirectory, string? arguments,
         IReadOnlyList<string> mods, BLoaderXUserBridge.Session? xuserSession)
     {
+        var exeDirectory = Path.GetDirectoryName(exePath) ?? workingDirectory;
+
+        // 1. 把要加载的 DLL 放到 exe 同目录：导入表里写的是裸文件名，加载器只在应用目录里按名字找
+        var imports = new List<ModBedrockPePatch.ImportEntry>(mods.Count);
+        foreach (var mod in mods)
+        {
+            var fileName = Path.GetFileName(mod);
+            var deployed = DeployMod(mod, exeDirectory);
+            var function = ResolveImportFunction(deployed);
+            if (function is null)
+            {
+                ModBase.Log($"[Bedrock] 模组没有具名导出，无法静态导入，已跳过: {fileName}", ModBase.LogLevel.Hint);
+                continue;
+            }
+            imports.Add(new ModBedrockPePatch.ImportEntry(fileName, function));
+        }
+
+        if (imports.Count == 0)
+        {
+            TryRestoreExecutable(exePath);
+            return StartDirect(exePath, workingDirectory, arguments);
+        }
+
+        // 2. 写进 exe 导入表；系统加载器会在 OEP 之前加载这些 DLL 并执行 DllMain
+        ModBedrockPePatch.EnsurePatched(exePath, imports);
+        ModBase.Log(
+            $"[Bedrock] 已把 {imports.Count} 个 DLL 写入游戏主程序导入表: {string.Join(", ", imports.Select(import => import.Module))}",
+            ModBase.LogLevel.Normal);
+
+        // 3. 挂起创建：BLoader 的 DllMain 在加载器初始化阶段就执行，XUser 管道必须先于它建好
         var commandLine = new StringBuilder();
         commandLine.Append('"').Append(exePath).Append('"');
         if (!string.IsNullOrEmpty(arguments))
@@ -181,27 +218,11 @@ public static class ModBedrockMods
             if (xuserSession is not null)
                 BLoaderXUserBridge.BeginForSuspendedProcess((int)processInfo.dwProcessId, xuserSession);
 
-            // 挂起态下系统加载器还没跑，kernel32 尚未映射，此时无法定位 LoadLibraryW。
-            // 先恢复主线程让加载器完成映射，再定位函数地址。
-            ResumeThread(processInfo.hThread);
-            var remoteLoadLibrary = WaitForRemoteLoadLibrary((int)processInfo.dwProcessId, 5000);
-            if (remoteLoadLibrary == IntPtr.Zero)
-            {
-                ModBase.Log("[Bedrock] 无法定位目标进程中的 LoadLibraryW，跳过 DLL 模组注入", ModBase.LogLevel.Hint,
-                    userSummary: "无法注入基岩版 DLL 模组，本次未加载模组");
-            }
-            else
-            {
-                // 注入期间不挂起主线程：BLoader 的 DllMain 需要游戏主线程继续初始化
-                // （XUser/GDK 运行时未就绪时它会等待），挂起主线程会让注入线程一直卡到超时。
-                // 此时加载器已完成映射、游戏主体尚未开始渲染，注入窗口依然足够早。
-                foreach (var mod in mods)
-                    InjectModule(processInfo.hProcess, remoteLoadLibrary, mod);
-            }
+            if (ResumeThread(processInfo.hThread) == uint.MaxValue)
+                throw new InvalidOperationException($"恢复游戏主线程失败（错误码 {Marshal.GetLastWin32Error()}）");
         }
         catch
         {
-            // 注入线程可能仍使用远程参数。结束且确认本次创建的进程退出后，系统会回收其地址空间。
             // 终止失败时禁止普通启动回退，避免遗留游戏进程与下一次启动并存。
             AbortCreatedProcess(processInfo.hProcess, WaitForSingleObject,
                 handle => TerminateProcess(handle, 1));
@@ -220,6 +241,76 @@ public static class ModBedrockMods
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>把 DLL 复制到 exe 同目录（内容一致时跳过）；导入表按裸文件名解析，加载器只在应用目录里找。</summary>
+    private static string DeployMod(string modPath, string exeDirectory)
+    {
+        var destination = Path.Combine(exeDirectory, Path.GetFileName(modPath));
+        if (string.Equals(Path.GetFullPath(modPath), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+            return destination;
+
+        Directory.CreateDirectory(exeDirectory);
+        if (File.Exists(destination) && FilesEqual(modPath, destination)) return destination;
+        File.Copy(modPath, destination, true);
+        return destination;
+    }
+
+    private static bool FilesEqual(string left, string right)
+    {
+        try
+        {
+            if (new FileInfo(left).Length != new FileInfo(right).Length) return false;
+            using var leftStream = File.OpenRead(left);
+            using var rightStream = File.OpenRead(right);
+            return SHA256.HashData(leftStream).AsSpan().SequenceEqual(SHA256.HashData(rightStream));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     PE 静态导入必须指名一个导出函数（PeNet 只支持按名称导入）：优先 DllMain，
+    ///     没有 DllMain 就用第一个具名导出；完全没有具名导出的 DLL 没法静态导入，返回 null。
+    /// </summary>
+    private static string? ResolveImportFunction(string dllPath)
+    {
+        try
+        {
+            using var stream = new FileStream(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var pe = new PeFile(stream);
+            var names = pe.ExportedFunctions?
+                .Where(function => !string.IsNullOrEmpty(function.Name))
+                .Select(function => function.Name!)
+                .ToList() ?? [];
+            if (names.Count == 0) return null;
+            return names.FirstOrDefault(name => string.Equals(name, "DllMain", StringComparison.OrdinalIgnoreCase))
+                   ?? names[0];
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, $"[Bedrock] 读取模组导出表失败: {Path.GetFileName(dllPath)}", ModBase.LogLevel.Hint);
+            return null;
+        }
+    }
+
+    /// <summary>把 exe 还原成没打导入补丁的原版；没打过补丁时什么也不做。</summary>
+    private static void TryRestoreExecutable(string exePath)
+    {
+        try
+        {
+            if (!ModBedrockPePatch.IsPatched(exePath)) return;
+            if (ModBedrockPePatch.Restore(exePath))
+                ModBase.Log("[Bedrock] 已还原游戏主程序的 DLL 静态导入补丁", ModBase.LogLevel.Normal);
+            else
+                ModBase.Log("[Bedrock] 游戏主程序带有无法还原的导入补丁，跳过还原", ModBase.LogLevel.Hint);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 还原游戏主程序导入补丁失败", ModBase.LogLevel.Debug);
         }
     }
 

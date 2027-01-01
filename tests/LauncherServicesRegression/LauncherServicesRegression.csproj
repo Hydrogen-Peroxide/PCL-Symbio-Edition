@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Plain Craft Launcher 2/Modules/Base/WindowsProcessExecution.cs" Link="WindowsProcessExecution.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockMods.cs" Link="ModBedrockMods.cs" />
+    <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/ModBedrockPePatch.cs" Link="ModBedrockPePatch.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Minecraft/BedrockLaunchDiagnostics.cs" Link="BedrockLaunchDiagnostics.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Updates/UpdatesGitHubModel.cs" Link="UpdatesGitHubModel.cs" />
     <Compile Include="../../Plain Craft Launcher 2/Modules/Updates/UpdatesCnbModel.cs" Link="UpdatesCnbModel.cs" />
@@ -24,6 +25,9 @@
     <Compile Include="../../PCL.Core/App/Configuration/Storage/FileConfigStorage.cs" Link="FileConfigStorage.cs" />
     <Compile Include="../../PCL.Core/App/Configuration/Storage/IKeyValueFileProvider.cs" Link="IKeyValueFileProvider.cs" />
     <Compile Include="$(BaseIntermediateOutputPath)CheckedProcess.cs" Link="CheckedProcess.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../submodule/PeNet/src/PeNet/PeNet.csproj" />
   </ItemGroup>
   <Target Name="ExtractActualProcessMethods" BeforeTargets="CoreCompile">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/ExtractProcessMethods.ps1&quot; -OutputPath &quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)CheckedProcess.cs&quot;" />

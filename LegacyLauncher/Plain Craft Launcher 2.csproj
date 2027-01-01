@@ -85,6 +85,8 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\PCL.Core\PCL.Core.csproj" />
+        <!-- PE 导入表改写用根目录 submodule\PeNet 子模块（Round-Studio 分叉，带 AddImports 写支持） -->
+        <ProjectReference Include="..\submodule\PeNet\src\PeNet\PeNet.csproj" />
     </ItemGroup>
     <ItemGroup>
         <Using Include="System.Text.Json" />

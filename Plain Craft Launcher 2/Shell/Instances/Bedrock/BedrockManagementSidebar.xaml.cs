@@ -469,9 +469,7 @@ public partial class BedrockManagementSidebar
         {
             var loader = RadioLeviLamina.Checked == true
                 ? ModBedrockLoader.LeviLamina
-                : RadioBLoader.Checked == true
-                    ? ModBedrockLoader.BLoader
-                    : ModBedrockLoader.Vanilla;
+                : ModBedrockLoader.Vanilla;
             ModBedrockLoader.SetLoader(version, loader);
             HintService.Hint(Lang.Text("Bedrock.Instance.LoaderSaved", version), HintType.Success);
         }

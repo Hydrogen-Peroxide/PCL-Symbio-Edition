@@ -7,9 +7,11 @@ namespace PCL;
 
 public partial class NavigationEntry
 {
-    public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(nameof(Label), typeof(string), typeof(NavigationEntry));
+    public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(nameof(Label), typeof(string), typeof(NavigationEntry),
+        new PropertyMetadata(string.Empty));
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(string), typeof(NavigationEntry));
-    public static readonly DependencyProperty ActionHintProperty = DependencyProperty.Register(nameof(ActionHint), typeof(string), typeof(NavigationEntry));
+    public static readonly DependencyProperty ActionHintProperty = DependencyProperty.Register(nameof(ActionHint), typeof(string), typeof(NavigationEntry),
+        new PropertyMetadata(string.Empty));
     public static readonly DependencyProperty ActionIconProperty = DependencyProperty.Register(nameof(ActionIcon), typeof(string), typeof(NavigationEntry),
         new PropertyMetadata(null, (d, _) => ((NavigationEntry)d).ConfigureAction()));
     public string Label { get => (string)GetValue(LabelProperty); set => SetValue(LabelProperty, value); }
