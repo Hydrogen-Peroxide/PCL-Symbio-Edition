@@ -841,7 +841,7 @@ internal sealed class BedrockLaunchSession
 
                     var loader = ModBedrockLoader.GetLoader(version);
 
-                    // LeviLamina 需要按游戏版本通过 lip 安装（会给 Minecraft.Windows.exe 打补丁）
+                    // LeviLamina 按游戏版本直接下载安装；PreLoader 交给常驻的 BLoader 预加载
                     if (loader == ModBedrockLoader.LeviLamina)
                     {
                         SetLaunchStage(0.12, Lang.Text("Bedrock.Loader.LeviLamina.Preparing"));
@@ -874,63 +874,25 @@ internal sealed class BedrockLaunchSession
                         throw new InvalidOperationException(Lang.Text("Bedrock.Account.SessionExpired"), ex);
                     }
 
-                    var useBLoader = loader == ModBedrockLoader.BLoader || xuserSession is not null;
-
-                    // BLoader 按需释放并校验 DLL；登录会话存在时即使用户选的是原版加载器也必须启用。
-                    if (useBLoader)
+                    // BLoader 常驻静态导入：登录会话、BLoader 模组与 LeviLamina 的 PreLoader 都依赖它
+                    SetLaunchStage(0.18, Lang.Text("Bedrock.Loader.BLoader.Preparing"));
+                    try
                     {
-                        SetLaunchStage(0.18, Lang.Text("Bedrock.Loader.BLoader.Preparing"));
-                        try
-                        {
-                            ModBedrockBLoader.EnsureInstalled();
-                        }
-                        catch (Exception ex)
-                        {
-                            ModBase.Log(ex, "BLoader 准备失败，本次按原版启动",
-                                ModBase.LogLevel.Hint,
-                                userSummary: Lang.Text("Bedrock.Loader.BLoader.Failed", ex.Message));
-                        }
+                        ModBedrockBLoader.EnsureInstalled();
+                    }
+                    catch (Exception ex)
+                    {
+                        ModBase.Log(ex, "BLoader 准备失败，本次按原版启动",
+                            ModBase.LogLevel.Hint,
+                            userSummary: Lang.Text("Bedrock.Loader.BLoader.Failed", ex.Message));
                     }
 
-                    var cancelLaunch = false;
-                    var hasPreload = ModBedrockMods.GetPreloadFiles(installPath).Length > 0;
-                    var register = BedrockGdkLaunchPolicy.CanActivateRegisteredPackage(
-                        hasXboxSession: xuserSession is not null, hasPreload: hasPreload,
-                        loaderSupportsActivation: loader != ModBedrockLoader.LeviLamina);
-                    if (xuserSession is not null)
-                        ModBase.Log("[Bedrock] 由启动器直接启动 GDK，以满足 Xbox 会话的父进程校验");
-                    var beforeRegistration = register ? BedrockWindowMonitor.CaptureGameProcesses() : null;
+                    // BLoader 靠改写 exe 导入表在游戏入口前加载，注册式启动由系统拉起进程无法先打补丁，这里始终直接启动
+                    var beforeRegistration = (HashSet<int>?)null;
                     string? registeredAppId = null;
-                    var registeredProcess = register
-                        ? TryLaunchGdkRegistered(installPath, version, out cancelLaunch, out registeredAppId)
-                        : null;
-
-                    if (cancelLaunch)
-                    {
-                        EndLaunchProgress(false, Lang.Text("Minecraft.Launch.Cancelled"), "", cancelled: true);
-                        return;
-                    }
-
-                    if (registeredProcess is null && registeredAppId != null)
-                    {
-                        // 系统已接受包激活，无法读取主模块时仍需等待应用标识，不能再启动第二份游戏。
-                        SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
-                    }
-                    else if (registeredProcess is not null)
-                    {
-                        var mods = ModBedrockGdk.GetMods(installPath, version, xuserSession: null);
-                        if (mods.Count > 0)
-                            registeredProcess = ModBedrockMods.AttachToExistingProcess(registeredProcess, mods);
-
-                        process = registeredProcess;
-                        SetLaunchStage(0.6, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
-                    }
-                    else
-                    {
-                        process = ModBedrockGdk.Launch(installPath, null, version, xuserSession)
-                                  ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
-                        SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
-                    }
+                    process = ModBedrockGdk.Launch(installPath, null, version, xuserSession)
+                              ?? throw new FileNotFoundException(Lang.Text("Bedrock.Gdk.ExecutableMissing"));
+                    SetLaunchStage(0.55, Lang.Text("Bedrock.Launch.Stage.WaitingWindow"), waitingForWindow: true);
 
                     CountLaunch();
 

@@ -21,6 +21,20 @@ public partial class PageBedrockInstanceSetupPage : IRefreshable
         BtnGotoActions.Click += (_, _) => ModMain.frmBedrockInstanceLeft?.PageChange(FormMain.PageSubType.BedrockActions);
     }
 
+    private void DebugConsole_Change(object sender, bool user)
+    {
+        if (!user) return;
+        try
+        {
+            ModBedrockBLoader.SetDebugConsoleEnabled(CheckDebugConsole.Checked == true);
+        }
+        catch (Exception ex)
+        {
+            ModBase.Log(ex, "[Bedrock] 保存 BLoader 控制台开关失败", ModBase.LogLevel.Feedback,
+                userSummary: Lang.Text("Bedrock.Instance.Settings.Console.Failed", ex.Message));
+        }
+    }
+
     public void Refresh()
     {
         RefreshData();
@@ -42,6 +56,7 @@ public partial class PageBedrockInstanceSetupPage : IRefreshable
         LabDataFolder.Text = PageBedrockInstanceLeft.FoldPath(dataFolder);
         LabDataFolder.ToolTip = dataFolder;
         BtnOpenData.IsEnabled = Directory.Exists(dataFolder);
+        CheckDebugConsole.Checked = ModBedrockBLoader.IsDebugConsoleEnabled();
 
         if (string.IsNullOrWhiteSpace(version))
         {

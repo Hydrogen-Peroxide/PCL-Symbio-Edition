@@ -14,7 +14,7 @@ namespace PCL
     {
         public const string versionBaseName = "1.0.0";
         public const int versionCode = 10000;
-        public enum LogLevel { Normal, Hint, Developer }
+        public enum LogLevel { Debug, Normal, Hint, Developer }
         public static void Log(string message, LogLevel level = LogLevel.Normal, string? userSummary = null) { }
         public static void Log(Exception error, string message, LogLevel level = LogLevel.Normal, string? userSummary = null) { }
     }

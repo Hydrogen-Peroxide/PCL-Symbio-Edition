@@ -766,12 +766,7 @@ public partial class BedrockManagementView
             return;
 
         var current = ModBedrockLoader.GetLoader(versionId);
-        var currentIndex = current switch
-        {
-            ModBedrockLoader.LeviLamina => 1,
-            ModBedrockLoader.BLoader => 2,
-            _ => 0
-        };
+        var currentIndex = current == ModBedrockLoader.LeviLamina ? 1 : 0;
         List<MyMsgCardOption> options =
         [
             new()
@@ -787,13 +782,6 @@ public partial class BedrockManagementView
                 Description = Lang.Text("Bedrock.Loader.LeviLamina.Description"),
                 SvgIcon = "lucide/puzzle",
                 Tag = currentIndex == 1 ? Lang.Text("Bedrock.Loader.CurrentTag") : ""
-            },
-            new()
-            {
-                Title = Lang.Text("Bedrock.Loader.BLoader"),
-                Description = Lang.Text("Bedrock.Loader.BLoader.Description"),
-                SvgIcon = "lucide/boxes",
-                Tag = currentIndex == 2 ? Lang.Text("Bedrock.Loader.CurrentTag") : ""
             }
         ];
 
@@ -803,12 +791,9 @@ public partial class BedrockManagementView
             button2: Lang.Text("Common.Action.Cancel"));
         if (selected is null) return;
 
-        ModBedrockLoader.SetLoader(versionId, selected switch
-        {
-            1 => ModBedrockLoader.LeviLamina,
-            2 => ModBedrockLoader.BLoader,
-            _ => ModBedrockLoader.Vanilla
-        });
+        ModBedrockLoader.SetLoader(versionId, selected == 1
+            ? ModBedrockLoader.LeviLamina
+            : ModBedrockLoader.Vanilla);
         RefreshLocalVersions();
     }
 

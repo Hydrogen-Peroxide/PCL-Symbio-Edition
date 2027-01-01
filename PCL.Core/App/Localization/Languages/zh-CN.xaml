@@ -207,7 +207,7 @@
     <sys:String x:Key="Bedrock.Loader.BLoader.Preparing">正在释放 BLoader…</sys:String>
     <sys:String x:Key="Bedrock.Loader.CurrentTag">当前</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina">LeviLamina</sys:String>
-    <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">按游戏版本通过 lip 自动安装并加载 LeviLamina（首次约 50 MB，会修改游戏 exe）</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">按游戏版本自动下载安装；启动时由常驻的 BLoader 在游戏入口前拉起它的 PreLoader</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Failed">LeviLamina 安装失败，本次按原版启动：{0}</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Preparing">正在安装 LeviLamina…</sys:String>
     <sys:String x:Key="Bedrock.Loader.Missing">已选择 LeviLamina，但没有找到 DLL 模组，本次按原版启动</sys:String>
@@ -1061,6 +1061,17 @@
     <sys:String x:Key="Download.Bedrock.Finished">{0} 下载完成，可在「启动 → 基岩版」中安装</sys:String>
     <sys:String x:Key="Download.Bedrock.ResolveFailed">无法解析 {0} 的下载地址</sys:String>
     <sys:String x:Key="Download.Bedrock.Failed">基岩版下载失败：{0}</sys:String>
+    <sys:String x:Key="Download.Bedrock.SelectLoaderTitle">选择加载器</sys:String>
+    <sys:String x:Key="Download.Bedrock.SelectLoaderHint">下载前选择是否启用 LeviLamina；不勾选则只保留常驻的 BLoader 底层。</sys:String>
+    <sys:String x:Key="Download.Bedrock.BLoaderResident">BLoader 作为底层常驻加载，无需单独选择；勾选 LeviLamina 时由 BLoader 拉起它的 PreLoader。</sys:String>
+    <sys:String x:Key="Download.Bedrock.LoaderUnavailable">LeviLamina 暂未适配该版本，已置灰</sys:String>
+    <sys:String x:Key="Download.Bedrock.Installed">{0} 已下载并安装完成</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstalledLoader">{0} 已下载并安装完成，LeviLamina 已就绪</sys:String>
+    <sys:String x:Key="Download.Bedrock.LoaderIssue">已安装 {0}，但 LeviLamina 安装失败：{1}</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameTitle">版本名称</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameHint">留空则使用版本号作为显示名称</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameInvalid">名称不能超过 32 个字符，也不能包含控制字符。</sys:String>
+    <sys:String x:Key="Download.Bedrock.DownloadingLoader">正在下载 LeviLamina</sys:String>
     <sys:String x:Key="Download.Left.World">世界</sys:String>
 
     <!-- Download.Source -->
@@ -4423,6 +4434,10 @@
 <sys:String x:Key="Bedrock.Instance.Settings.Location">数据位置</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.InstancePath">实例路径</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.OpenData">打开数据目录</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Launch.Title">启动选项</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console">打开控制台</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console.Hint">启动时显示 BLoader 调试控制台窗口，用于查看加载器日志。该开关写入 BLoader 配置，对所有使用 BLoader 的基岩版实例生效。</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console.Failed">保存控制台开关失败：{0}</sys:String>
 <sys:String x:Key="Bedrock.Instance.Stats.Modified">最后修改</sys:String>
 <sys:String x:Key="Bedrock.Instance.Stats.Refresh">重新统计</sys:String>
 <sys:String x:Key="Bedrock.Instance.Actions.Danger">危险操作</sys:String>

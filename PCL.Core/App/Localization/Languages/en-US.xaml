@@ -207,7 +207,7 @@
     <sys:String x:Key="Bedrock.Loader.BLoader.Preparing">Unpacking BLoader…</sys:String>
     <sys:String x:Key="Bedrock.Loader.CurrentTag">Current</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina">LeviLamina</sys:String>
-    <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">Installs and loads LeviLamina for the current game version via lip (about 50 MB on first use; patches the game exe)</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">Downloaded and installed automatically for the current game version; the always-on BLoader starts its PreLoader before the game launches</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Failed">Could not install LeviLamina; launching vanilla this time: {0}</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Preparing">Installing LeviLamina…</sys:String>
     <sys:String x:Key="Bedrock.Loader.Missing">LeviLamina is selected but no DLL mods were found; launching vanilla this time</sys:String>
@@ -1061,6 +1061,17 @@
     <sys:String x:Key="Download.Bedrock.Finished">{0} downloaded; install it from Launch → Bedrock</sys:String>
     <sys:String x:Key="Download.Bedrock.ResolveFailed">Unable to resolve the download URL for {0}</sys:String>
     <sys:String x:Key="Download.Bedrock.Failed">Bedrock download failed: {0}</sys:String>
+    <sys:String x:Key="Download.Bedrock.SelectLoaderTitle">Select loader</sys:String>
+    <sys:String x:Key="Download.Bedrock.SelectLoaderHint">Choose whether to enable LeviLamina before downloading; leave it unchecked to use only the always-on BLoader base.</sys:String>
+    <sys:String x:Key="Download.Bedrock.BLoaderResident">BLoader is always loaded as the base layer; when LeviLamina is checked, BLoader starts its PreLoader before the game launches.</sys:String>
+    <sys:String x:Key="Download.Bedrock.LoaderUnavailable">No LeviLamina build supports this version yet; the option is disabled</sys:String>
+    <sys:String x:Key="Download.Bedrock.Installed">{0} has been downloaded and installed</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstalledLoader">{0} has been downloaded and installed; LeviLamina is ready</sys:String>
+    <sys:String x:Key="Download.Bedrock.LoaderIssue">Installed {0}, but LeviLamina installation failed: {1}</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameTitle">Instance name</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameHint">Leave blank to use the version ID as the display name</sys:String>
+    <sys:String x:Key="Download.Bedrock.InstanceNameInvalid">The name must not exceed 32 characters or contain control characters.</sys:String>
+    <sys:String x:Key="Download.Bedrock.DownloadingLoader">Downloading LeviLamina</sys:String>
     <sys:String x:Key="Download.Left.World">Worlds</sys:String>
 
     <!-- Download.Source -->
@@ -4423,6 +4434,10 @@
 <sys:String x:Key="Bedrock.Instance.Settings.Location">Storage location</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.InstancePath">Instance path</sys:String>
 <sys:String x:Key="Bedrock.Instance.Settings.OpenData">Open data folder</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Launch.Title">Launch options</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console">Open console</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console.Hint">Show the BLoader debug console window on launch to inspect loader logs. This option is written to BLoader's config and applies to all Bedrock instances using BLoader.</sys:String>
+<sys:String x:Key="Bedrock.Instance.Settings.Console.Failed">Failed to save the console option: {0}</sys:String>
 <sys:String x:Key="Bedrock.Instance.Stats.Modified">Last modified</sys:String>
 <sys:String x:Key="Bedrock.Instance.Stats.Refresh">Recalculate</sys:String>
 <sys:String x:Key="Bedrock.Instance.Actions.Danger">Danger zone</sys:String>

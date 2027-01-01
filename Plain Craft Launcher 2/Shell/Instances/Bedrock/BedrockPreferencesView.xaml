@@ -69,6 +69,17 @@
                 </Grid>
             </local:WorkspaceCard>
 
+            <!-- 启动选项 -->
+            <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Bedrock.Instance.Settings.Launch.Title}">
+                <StackPanel Margin="25,40,25,15">
+                    <local:SymbioCheck x:Name="CheckDebugConsole"
+                                       Text="{DynamicResource Bedrock.Instance.Settings.Console}"
+                                       Change="DebugConsole_Change" />
+                    <TextBlock Text="{DynamicResource Bedrock.Instance.Settings.Console.Hint}" FontSize="11.5"
+                               Opacity="0.6" TextWrapping="Wrap" Margin="24,6,0,0" />
+                </StackPanel>
+            </local:WorkspaceCard>
+
             <!-- 危险操作 -->
             <local:WorkspaceCard Margin="0,0,0,15" Title="{DynamicResource Bedrock.Instance.Settings.Actions.Title}">
                 <StackPanel Margin="25,40,25,15">

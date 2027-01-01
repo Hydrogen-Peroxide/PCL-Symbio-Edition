@@ -397,7 +397,7 @@ internal static class BedrockModpackV2
     ///     为缺少本体的模组补齐文件。优先走启动器自带的 LL 模组下载模块（ModBedrockLipRegistry，
     ///     会处理依赖、写 tooth_lock.json 供「DLL 模组与插件」页启停管理），注册表不可达或找不到该包时
     ///     回退到整合包 manifest 记录的 GitHub Release 资产。
-    ///     注意：LeviLamina 本体（ll.mods/LeviLamina）不在此处处理，由 ModBedrockLeviLamina 通过 lip 安装。
+    ///     注意：LeviLamina 本体（ll.mods/LeviLamina）不在此处处理，由 ModBedrockLeviLamina 自动下载安装。
     /// </summary>
     internal static int InstallMissingMods(ModManifestInfo manifest, string versionDirectory, string gameVersion,
         Action<string>? onProgress, CancellationToken token)

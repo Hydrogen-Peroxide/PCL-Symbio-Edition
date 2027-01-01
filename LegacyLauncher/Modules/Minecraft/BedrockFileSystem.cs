@@ -55,13 +55,22 @@ internal static class BedrockFileSystem
 
     internal static bool Exists(string path)
     {
-        try { _ = File.GetAttributes(path); return true; }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
+        // Path.Exists 不抛异常：解包时每个尚未创建的路径分量都要检查，用 GetAttributes 会产生大量首次异常噪音
+        return Path.Exists(path);
     }
 
-    internal static bool IsReparsePoint(string path) =>
-        Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+    internal static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // 检查与创建之间存在竞争时按不存在处理
+            return false;
+        }
+    }
 
     internal static void EnsureNoReparsePoints(string root, string path)
     {

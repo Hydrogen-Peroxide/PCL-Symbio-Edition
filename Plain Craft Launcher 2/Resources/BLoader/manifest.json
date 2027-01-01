@@ -1,16 +1,20 @@
 {
   "name": "BLoader",
-  "version": "0.2.80",
+  "version": "0.2.136",
   "target": "x86_64-pc-windows-msvc",
   "profile": "release",
-  "source_commit": "3d2db1fab96b2eaec0eefcb086456a7ee220fef0",
-  "workflow_commit": "3d2db1fab96b2eaec0eefcb086456a7ee220fef0",
-  "github_run_id": "39922597755",
-  "built_at_utc": "2026-10-23T08:12:06Z",
+  "source_commit": "51653002f1b68bc91289f81828d7a0f3c1f0d873",
+  "workflow_commit": "51653002f1b68bc91289f81828d7a0f3c1f0d873",
+  "github_run_id": "52965776741",
+  "built_at_utc": "2026-12-31T12:39:00Z",
   "files": {
     "BLoader.dll": {
-      "size": 1495552,
-      "sha256": "fc99379bc3ba3338c4e74850ccc178edf37aea285867840453af4aa2ac78ca9b"
+      "size": 3096576,
+      "sha256": "db61bae7542a05b2923141a6e9a604c7a93b2d9a0e99cd46d15216a02aa3259f"
+    },
+    "BLoaderCrashLogger.exe": {
+      "size": 314368,
+      "sha256": "0d2b5f8f9abaf5c246511a889d31b7f431ab1a08d374f556014372ef7a2fb4bf"
     }
   },
   "console": {

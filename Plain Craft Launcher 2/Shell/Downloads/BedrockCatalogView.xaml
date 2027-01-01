@@ -9,6 +9,43 @@
         <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
             <StackPanel x:Name="PanMain" Margin="{StaticResource SePageScrollMargin}" />
         </ScrollViewer>
+        <Grid x:Name="PanSelect" Visibility="Collapsed">
+            <ScrollViewer local:ScrollInput.Enabled="True" Style="{StaticResource SyScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="{StaticResource SePageScrollMargin}">
+                    <local:WorkspaceCard Margin="0,8,0,8" UseAnimation="False" Height="64" CornerRadius="{StaticResource SyRadiusOverlay}">
+                        <local:SymbioIconButton HorizontalAlignment="Left" Theme="Black" Opacity="0.6" x:Name="BtnSelectBack"
+                                                Margin="13,0,0,0" Height="26" Width="26" LogoScale="0.87"
+                                                SvgIcon="lucide/arrow-left" />
+                        <TextBlock x:Name="LabSelectTitle" Margin="52,0,16,0" VerticalAlignment="Center" FontSize="15"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    </local:WorkspaceCard>
+                    <local:WorkspaceCard Title="{DynamicResource Download.Bedrock.InstanceNameTitle}" Margin="0,12,0,0">
+                        <StackPanel Margin="20,40,18,15">
+                            <local:SymbioTextField x:Name="TextInstanceName" MaxLength="32" HasBackground="False"
+                                                   HintText="{DynamicResource Download.Bedrock.InstanceNameHint}" />
+                        </StackPanel>
+                    </local:WorkspaceCard>
+                    <local:WorkspaceCard Title="{DynamicResource Download.Bedrock.SelectLoaderTitle}" Margin="0,12,0,0">
+                        <StackPanel Margin="20,40,18,15">
+                            <TextBlock Text="{DynamicResource Download.Bedrock.SelectLoaderHint}" FontSize="11.5"
+                                       TextWrapping="Wrap" Opacity="0.6" />
+                            <local:SymbioCheck x:Name="CheckLeviLamina" Margin="0,14,0,0"
+                                               Text="{DynamicResource Bedrock.Loader.LeviLamina}" />
+                            <TextBlock Text="{DynamicResource Bedrock.Loader.LeviLamina.Description}" FontSize="11.5"
+                                       TextWrapping="Wrap" Opacity="0.6" Margin="24,6,0,0" />
+                            <TextBlock x:Name="LabLeviUnavailable" Text="{DynamicResource Download.Bedrock.LoaderUnavailable}"
+                                       FontSize="11.5" TextWrapping="Wrap" Opacity="0.6" Margin="24,8,0,0"
+                                       Visibility="Collapsed" />
+                            <TextBlock Text="{DynamicResource Download.Bedrock.BLoaderResident}" FontSize="11.5"
+                                       TextWrapping="Wrap" Opacity="0.6" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </local:WorkspaceCard>
+                </StackPanel>
+            </ScrollViewer>
+            <local:ProminentAction x:Name="BtnStartDownload" Text="{DynamicResource Download.Install.StartDownload}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                   LogoScale="0.95" SvgIcon="lucide/download" />
+        </Grid>
         <local:WorkspaceCard HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40,0" x:Name="PanLoad"
                       UseAnimation="False" Visibility="Collapsed">
             <local:LoadingIndicator Text="{DynamicResource Download.Bedrock.Loading}" Margin="20,20,20,17"
