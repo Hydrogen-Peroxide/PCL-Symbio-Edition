@@ -209,6 +209,8 @@
     <sys:String x:Key="Bedrock.Loader.LeviLamina">LeviLamina</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">按游戏版本自动下载安装；启动时由常驻的 BLoader 在游戏入口前拉起它的 PreLoader</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Failed">LeviLamina 安装失败，本次按原版启动：{0}</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Incomplete">LeviLamina 安装包缺少必要文件 {0}，请重新下载。</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Rollback">未能完整恢复 LeviLamina，备份已保留在 {0}。</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Preparing">正在安装 LeviLamina…</sys:String>
     <sys:String x:Key="Bedrock.Loader.Missing">已选择 LeviLamina，但没有找到 DLL 模组，本次按原版启动</sys:String>
     <sys:String x:Key="Bedrock.Loader.SelectCaption">为版本 {0} 选择启动时使用的加载器，修改后下次启动生效</sys:String>

@@ -209,6 +209,8 @@
     <sys:String x:Key="Bedrock.Loader.LeviLamina">LeviLamina</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Description">Downloaded and installed automatically for the current game version; the always-on BLoader starts its PreLoader before the game launches</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Failed">Could not install LeviLamina; launching vanilla this time: {0}</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Incomplete">A required file is missing from the LeviLamina package ({0}). Download the package again.</sys:String>
+    <sys:String x:Key="Bedrock.Loader.LeviLamina.Rollback">LeviLamina could not be fully restored. Backups are available at {0}.</sys:String>
     <sys:String x:Key="Bedrock.Loader.LeviLamina.Preparing">Installing LeviLamina…</sys:String>
     <sys:String x:Key="Bedrock.Loader.Missing">LeviLamina is selected but no DLL mods were found; launching vanilla this time</sys:String>
     <sys:String x:Key="Bedrock.Loader.SelectCaption">Choose the loader used when launching version {0}. Changes take effect on the next launch.</sys:String>

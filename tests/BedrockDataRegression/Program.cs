@@ -27,6 +27,7 @@ if (selectedSuite is "all" or "data")
     LaunchLeaseTests.Run(suite);
     BedrockGameWindowTests.Run(suite);
     InstallTransactionTests.Run(suite);
+    LeviLaminaInstallTests.Run(suite);
     BedrockModsTests.Run(suite);
     ModpackExportTests.Run(suite);
 }

@@ -18,7 +18,7 @@ namespace PCL;
 ///     LeviLamina / PreLoader / CrashLogger / 运行时数据，释放到对应目录；
 ///     PreLoader 交给常驻的 BLoader 在游戏入口前加载，不再用 PeEditor 给游戏 exe 打补丁。
 /// </summary>
-internal static class ModBedrockLeviLamina
+internal static partial class ModBedrockLeviLamina
 {
     private const string ReleaseApi = "https://api.github.com/repos/LiteLDev/LeviLamina/releases?per_page=100";
 
@@ -78,8 +78,6 @@ internal static class ModBedrockLeviLamina
         AppDomain.CurrentDomain.BaseDirectory, ".minecraft", "bedrock", "tools", "lip");
 
     internal static string GetLipPath() => Path.Combine(GetLipDirectory(), "lip.exe");
-
-    private static string GetMarkerPath(string gameDirectory) => Path.Combine(gameDirectory, ".pcl-levilamina.json");
 
     /// <summary>该游戏目录是否已按指定版本安装 LeviLamina。</summary>
     internal static bool IsInstalled(string gameDirectory, string version)
@@ -231,17 +229,7 @@ internal static class ModBedrockLeviLamina
                 File.Delete(rootDll);
             }
 
-            var descriptor = new JsonObject
-            {
-                ["name"] = "PreLoader",
-                ["entry"] = "PreLoader.dll",
-                ["type"] = "preloader-bootstrap"
-            };
-            // 版本优先用安装时记下的 PreLoader 包版本（和 BMCBL 一样取 lip 包版本）；
-            // PreLoader.dll 本身不带版本资源，退回文件版本只对少数构建有效
-            var version = GetPreLoaderVersion(gameDirectory, targetDll);
-            if (!string.IsNullOrWhiteSpace(version)) descriptor["version"] = version;
-            var text = descriptor.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            var text = PreLoaderDescriptor(GetPreLoaderVersion(gameDirectory, targetDll));
             var descriptorPath = Path.Combine(modsDirectory, "bloader.json");
             if (!File.Exists(descriptorPath) || File.ReadAllText(descriptorPath) != text)
                 File.WriteAllText(descriptorPath, text);
@@ -335,14 +323,6 @@ internal static class ModBedrockLeviLamina
         }
     }
 
-    /// <summary>已下载到缓存目录的单个 LeviLamina 安装包及其释放位置。</summary>
-    internal sealed record LeviLaminaArchive(string Label, string ArchivePath, bool IsDirectory, string EntryOrPrefix,
-        string TargetPath, string? PackageVersion = null);
-
-    /// <summary>下载完成、等待释放到游戏目录的 LeviLamina 安装包集合。</summary>
-    internal sealed record LeviLaminaPackageSet(string Version, IReadOnlyList<LeviLaminaArchive> Archives,
-        string? PreLoaderVersion = null);
-
     private sealed record ArchivePlan(string Label, string Url, string FileName, bool IsDirectory, string EntryOrPrefix,
         string TargetPath, Func<ZipArchive, bool> Validate, string? PackageVersion = null);
 
@@ -416,26 +396,7 @@ internal static class ModBedrockLeviLamina
                         "请先在「启动 → 基岩版」里完成该版本的安装，再安装 LeviLamina。");
 
                 ModBase.Log($"[Bedrock] 正在安装 LeviLamina {packages.Version} 及运行时依赖...", ModBase.LogLevel.Normal);
-                foreach (var archive in packages.Archives)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var target = Path.Combine(gameDirectory, archive.TargetPath);
-                    using var zip = ZipFile.OpenRead(archive.ArchivePath);
-                    if (archive.IsDirectory) ExtractZipDirectory(zip, archive.EntryOrPrefix, target, token);
-                    else ExtractZipFile(zip, archive.EntryOrPrefix, target);
-                }
-
-                if (!File.Exists(Path.Combine(gameDirectory, "mods", "LeviLamina", "LeviLamina.dll")))
-                    throw new InvalidDataException("LeviLamina 安装完成，但没有找到 mods\\LeviLamina\\LeviLamina.dll。");
-                if (!File.Exists(Path.Combine(gameDirectory, "mods", "PreLoader", "PreLoader.dll")))
-                    throw new InvalidDataException("LeviLamina 依赖清单中没有可用的 PreLoader，无法准备 BLoader 预加载。");
-
-                Directory.CreateDirectory(Path.GetDirectoryName(GetMarkerPath(gameDirectory))!);
-                var marker = new JsonObject { ["version"] = packages.Version };
-                // 记下 PreLoader 的包版本，BLoader 的 bloader.json 用它填 version（PreLoader.dll 没有版本资源）
-                if (!string.IsNullOrWhiteSpace(packages.PreLoaderVersion))
-                    marker["preloaderVersion"] = packages.PreLoaderVersion;
-                File.WriteAllText(GetMarkerPath(gameDirectory), marker.ToJsonString());
+                InstallPackages(gameDirectory, packages, token);
                 ModBase.Log($"[Bedrock] LeviLamina {packages.Version} 安装完成", ModBase.LogLevel.Normal);
             }
 
@@ -624,42 +585,6 @@ internal static class ModBedrockLeviLamina
         // 形如 26.60.5-client.22：只取前面的数字部分比较大小
         var core = version.Split('-', '+')[0];
         return Version.TryParse(core, out var parsed) ? parsed : null;
-    }
-
-    private static void ExtractZipFile(ZipArchive archive, string entryName, string destinationPath)
-    {
-        var entry = archive.GetEntry(entryName)
-                    ?? throw new InvalidDataException($"压缩包中缺少 {entryName}。");
-        var directory = Path.GetDirectoryName(destinationPath);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        entry.ExtractToFile(destinationPath, true);
-    }
-
-    private static void ExtractZipDirectory(ZipArchive archive, string prefix, string destinationDirectory,
-        CancellationToken token)
-    {
-        var root = Path.GetFullPath(destinationDirectory);
-        Directory.CreateDirectory(root);
-        var extracted = 0;
-        foreach (var entry in archive.Entries)
-        {
-            if (!entry.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-            if (entry.FullName.EndsWith('/')) continue;
-            token.ThrowIfCancellationRequested();
-
-            var relative = entry.FullName[prefix.Length..].Replace('/', Path.DirectorySeparatorChar);
-            var target = Path.GetFullPath(Path.Combine(root, relative));
-            if (!target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"压缩包条目越出目标目录：{entry.FullName}");
-
-            var directory = Path.GetDirectoryName(target);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            entry.ExtractToFile(target, true);
-            extracted++;
-        }
-
-        if (extracted == 0)
-            throw new InvalidDataException($"压缩包中缺少 {prefix} 目录内容。");
     }
 
     /// <summary>供模组下载页调用：确保 lip 就绪后在指定目录执行 lip 命令。</summary>
