@@ -3062,7 +3062,9 @@
     <!-- Setup.About -->
 
     <sys:String x:Key="Setup.About.Community.Info">Plain Craft Launcher Community Edition 的开发团队！</sys:String>
-    <sys:String x:Key="Setup.About.Community.Name">PCL CE</sys:String>
+    <sys:String x:Key="Setup.About.Community.Name">PCL Community</sys:String>
+    <sys:String x:Key="Setup.About.Maintainer.Info">PCL Symbio Edition 的维护者</sys:String>
+    <sys:String x:Key="Setup.About.Maintainer.Name">过氧化氢 Hydrogen</sys:String>
     <sys:String x:Key="Setup.About.GitHubHome">GitHub 主页</sys:String>
     <sys:String x:Key="Setup.About.Licenses.Title">许可与版权声明</sys:String>
     <sys:String x:Key="Setup.About.Licenses.ViewLicense">查看许可文档</sys:String>
@@ -3123,12 +3125,14 @@
     <sys:String x:Key="Setup.About.SpecialThanks.Info.BedrockBoot">提供了基岩版旧版本启动方案与实现参考</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Bmclapi">提供 BMCLAPI 镜像源和 Forge 安装工具，详见 https://bmclapi.bangbang93.com</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Cloud">提供了 PCL CE 的相关云服务</sys:String>
-    <sys:String x:Key="Setup.About.SpecialThanks.Info.Hydrogen">PCL Symbio Edition 的维护者</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcim">提供了 MCIM 中国模组下载镜像源和帮助库图床！</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Info.DDZmumo">改进了基岩版安装和下载进度显示</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcappx">提供基岩版在线版本列表数据</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Info.Mcmod">提供了模组名称的中文翻译和更多相关信息！</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.BedrockBoot">BedrockBoot @ Round Studio</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.Bangbang93">bangbang93</sys:String>
-    <sys:String x:Key="Setup.About.SpecialThanks.Name.Hydrogen">过氧化氢 Hydrogen</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Name.DDZmumo">DDZmumo</sys:String>
+    <sys:String x:Key="Setup.About.SpecialThanks.Name.Mcappx">MCAPPX 版本库 · mcappx.com</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.Mcmod">MC 百科</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.Pysio">Pysio @ Akaere Network</sys:String>
     <sys:String x:Key="Setup.About.SpecialThanks.Name.Yunmoan">云默安 @ 至远光辉</sys:String>

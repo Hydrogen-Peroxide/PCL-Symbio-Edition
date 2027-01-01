@@ -41,9 +41,9 @@
                         Grid.Row="1"
                         Grid.Column="1"
                         Margin="-5,0,15,0"
-                        Info="{DynamicResource Setup.About.Community.Info}"
+                        Info="{DynamicResource Setup.About.Maintainer.Info}"
                         IsHitTestVisible="False"
-                        Title="{DynamicResource Setup.About.Community.Name}" />
+                        Title="{DynamicResource Setup.About.Maintainer.Name}" />
                     <local:SelectionRow
                         x:Name="ItemAboutPcl"
                         Grid.Row="2"
@@ -76,10 +76,16 @@
                         </Image.Clip>
                     </Image>
                     <Image
-                        x:Name="ImgPCLCommunity"
-                        Grid.Row="1"  MouseLeftButtonDown="ImgPCLCommunity_Click"
+                        Grid.Row="1"
                         Margin="3"
-                        Source="/Plain Craft Launcher 2;component/Images/Heads/PCL-Community.png" />
+                        Source="/Plain Craft Launcher 2;component/Images/Heads/Hydrogen.jpg">
+                        <Image.Clip>
+                            <EllipseGeometry
+                                Center="17 17"
+                                RadiusX="17"
+                                RadiusY="17" />
+                        </Image.Clip>
+                    </Image>
                     <local:SymbioButton
                         Grid.Row="0"
                         Grid.Column="2"
@@ -91,7 +97,7 @@
                         Grid.Row="1"
                         Grid.Column="2"
                         Height="35"
-                        local:CustomEventService.EventData="https://github.com/PCL-Community"
+                        local:CustomEventService.EventData="https://github.com/Hydrogen-Peroxide"
                         local:CustomEventService.EventType="OpenUrl"
                         Text="{DynamicResource Setup.About.GitHubHome}" />
                     <local:SymbioButton
@@ -108,6 +114,8 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="45" />
                         <RowDefinition x:Name="RowMcmod" Height="45" />
+                        <RowDefinition Height="45" />
+                        <RowDefinition Height="45" />
                         <RowDefinition Height="45" />
                         <RowDefinition Height="45" />
                         <RowDefinition Height="45" />
@@ -191,16 +199,15 @@
                     <local:SelectionRow
                         Grid.Row="5"
                         Grid.Column="1"
-                        Grid.ColumnSpan="2"
-                        Margin="-5,0,0,0"
-                        Info="{DynamicResource Setup.About.SpecialThanks.Info.Hydrogen}"
+                        Margin="-5,0,15,0"
+                        Info="{DynamicResource Setup.About.Community.Info}"
                         IsHitTestVisible="False"
-                        Title="{DynamicResource Setup.About.SpecialThanks.Name.Hydrogen}" />
+                        Title="{DynamicResource Setup.About.Community.Name}" />
                     <local:SymbioButton
                         Grid.Row="5"
                         Grid.Column="2"
                         Height="35"
-                        local:CustomEventService.EventData="https://github.com/Hydrogen-Peroxide"
+                        local:CustomEventService.EventData="https://github.com/PCL-Community"
                         local:CustomEventService.EventType="OpenUrl"
                         Text="{DynamicResource Setup.About.GitHubHome}" />
                     <local:SelectionRow
@@ -218,6 +225,34 @@
                         local:CustomEventService.EventData="https://github.com/Round-Studio/BedrockBoot"
                         local:CustomEventService.EventType="OpenUrl"
                         Text="{DynamicResource Setup.About.SpecialThanks.OpenRepo}" />
+                    <local:SelectionRow
+                        Grid.Row="7"
+                        Grid.Column="1"
+                        Margin="-5,0,15,0"
+                        Info="{DynamicResource Setup.About.SpecialThanks.Info.Mcappx}"
+                        IsHitTestVisible="False"
+                        Title="{DynamicResource Setup.About.SpecialThanks.Name.Mcappx}" />
+                    <local:SymbioButton
+                        Grid.Row="7"
+                        Grid.Column="2"
+                        Height="35"
+                        local:CustomEventService.EventData="https://www.mcappx.com/"
+                        local:CustomEventService.EventType="OpenUrl"
+                        Text="{DynamicResource Setup.About.SpecialThanks.OpenWebsite}" />
+                    <local:SelectionRow
+                        Grid.Row="8"
+                        Grid.Column="1"
+                        Margin="-5,0,15,0"
+                        Info="{DynamicResource Setup.About.SpecialThanks.Info.DDZmumo}"
+                        IsHitTestVisible="False"
+                        Title="{DynamicResource Setup.About.SpecialThanks.Name.DDZmumo}" />
+                    <local:SymbioButton
+                        Grid.Row="8"
+                        Grid.Column="2"
+                        Height="35"
+                        local:CustomEventService.EventData="https://github.com/DDZmumo"
+                        local:CustomEventService.EventType="OpenUrl"
+                        Text="{DynamicResource Setup.About.GitHubHome}" />
                     <Image
                         Grid.Row="0"
                         Margin="3"
@@ -275,9 +310,15 @@
                         </Image.Clip>
                     </Image>
                     <Image
+                        x:Name="ImgPCLCommunity"
                         Grid.Row="5"
+                        MouseLeftButtonDown="ImgPCLCommunity_Click"
                         Margin="3"
-                        Source="/Plain Craft Launcher 2;component/Images/Heads/Hydrogen.jpg">
+                        Source="/Plain Craft Launcher 2;component/Images/Heads/PCL-Community.png" />
+                    <Image
+                        Grid.Row="6"
+                        Margin="3"
+                        Source="/Plain Craft Launcher 2;component/Images/Heads/BedrockBoot.png">
                         <Image.Clip>
                             <EllipseGeometry
                                 Center="17 17"
@@ -286,9 +327,13 @@
                         </Image.Clip>
                     </Image>
                     <Image
-                        Grid.Row="6"
+                        Grid.Row="7"
                         Margin="3"
-                        Source="/Plain Craft Launcher 2;component/Images/Heads/BedrockBoot.png">
+                        Source="/Plain Craft Launcher 2;component/Images/Heads/Mcappx.png" />
+                    <Image
+                        Grid.Row="8"
+                        Margin="3"
+                        Source="/Plain Craft Launcher 2;component/Images/Heads/DDZmumo.png">
                         <Image.Clip>
                             <EllipseGeometry
                                 Center="17 17"
