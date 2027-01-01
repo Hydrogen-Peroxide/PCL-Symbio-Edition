@@ -55,6 +55,8 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 
 ### 基岩版
 
+基岩版線上版本清單的資料由 [mcappx.com](https://www.mcappx.com/) 提供。
+
 - 讀取系統中已安裝的 Minecraft 基岩版，區分 UWP 舊版與 GDK 新版
 - 支援匯入安裝包並解包到獨立目錄，不影響其他版本
 - 內建 Xbox 帳號登入，登入後可直接啟動
@@ -183,6 +185,7 @@ PCL SE 與 PCL 官方版沒有隸屬關係，請不要向官方儲存庫回報 P
 
 - [PCL](https://github.com/Meloong-Git/PCL) — 原作者 龍騰貓躍
 - PCL CE — 社群維護分支，本專案的直接上游
+- [mcappx.com](https://www.mcappx.com/) — 感謝提供 Minecraft 基岩版版本資料
 - [BedrockBoot](https://github.com/Round-Studio/BedrockBoot) 與 [BedrockLauncher.Core](https://github.com/Round-Studio/BedrockLauncher.Core) — Round Studio 開發的基岩版專案（GPL-3.0），本專案基岩版安裝、解密與啟動方案的移植參考，來源與適用範圍見 [NOTICE](NOTICE)
 - [BLoader](https://github.com/Chlna6666/BLoader) — Chlna6666 開發的基岩版 Mod 載入器（GPL-3.0），隨啟動器分發並注入，授權條款見 [THIRD-PARTY/BLoader/LICENSE](<Plain Craft Launcher 2/THIRD-PARTY/BLoader/LICENSE>)
 - [LeviLamina](https://github.com/LiteLDev/LeviLamina) 與 [lip](https://github.com/LiteLDev/lip) — 依遊戲版本透過官方 lip 安裝的 LeviLamina 客戶端（LGPL-3.0 / GPL-3.0），不隨本專案分發
